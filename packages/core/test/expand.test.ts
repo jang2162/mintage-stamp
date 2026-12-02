@@ -1,0 +1,168 @@
+import example from './fixtures/manifest.example.json' with { type: 'json' }
+import { expandManifest, expandProfile, outputKeyId } from '../src/expand.ts'
+import type { SourceIndex } from '../src/expand.ts'
+import { parseManifest } from '../src/manifest.ts'
+import type { Manifest } from '../src/manifest.ts'
+import { builtinPresets } from '../src/presets/data.ts'
+import { builtinTemplates } from '../src/template/builtin.ts'
+
+const ctx = { presets: builtinPresets, templates: builtinTemplates, fontHashes: ['font-a', 'font-b'] }
+
+const baseSources: SourceIndex = {
+  logo: { '*': 'h-logo' },
+  'screen-home': { ko: 'h-home-ko', en: 'h-home-en' },
+  'screen-list': { ko: 'h-list-ko', en: 'h-list-en' },
+}
+
+function manifest(edit?: (m: any) => void): Manifest {
+  const m = structuredClone(example) as any
+  edit?.(m)
+  return parseManifest(m, builtinPresets)
+}
+
+function sources(edit?: (s: SourceIndex) => void): SourceIndex {
+  const s = structuredClone(baseSources)
+  edit?.(s)
+  return s
+}
+
+describe('expandProfile', () => {
+  it('appstore expands locale x device x shot', () => {
+    const out = expandProfile('appstore', manifest(), sources(), ctx)
+    expect(out).toHaveLength(8)
+    expect(out.every((o) => !o.error)).toBe(true)
+    const paths = out.map((o) => o.outPath)
+    expect(paths).toContain('fastlane/screenshots/en-US/iphone-6.9-home.png')
+    expect(paths).toContain('fastlane/screenshots/ko/ipad-13-list.png')
+    expect(new Set(paths).size).toBe(8)
+
+    const ipad = out.find((o) => outputKeyId(o.key) === 'appstore/home/ipad-13/en')!
+    expect([ipad.output.width, ipad.output.height]).toEqual([2064, 2752])
+    expect(ipad.device?.title).toBe('iPad 13"')
+    expect(ipad.templateId).toBe('builtin/appstore-frame')
+    expect(ipad.images).toEqual({ screen: 'h-home-en' })
+    expect(ipad.vars.title).toBe('Everything at a glance')
+    expect(ipad.fingerprint).toMatch(/^[0-9a-f]{64}$/)
+    // builtin preset objects are shared; expansion must not mutate them
+    expect(builtinPresets.get('appstore')!.outputs[0].width).toBe(1320)
+  })
+
+  it('missing localized var fails only that locale', () => {
+    const m = manifest((m) => delete m.profiles.appstore.shots[0].vars.title.en)
+    const out = expandProfile('appstore', m, sources(), ctx)
+    const failed = out.filter((o) => o.error)
+    expect(failed.map((o) => outputKeyId(o.key)).sort()).toEqual(['appstore/home/iphone-6.9/en', 'appstore/home/ipad-13/en'].sort())
+    expect(failed.every((o) => o.fingerprint === '')).toBe(true)
+    expect(failed[0].error).toContain('title')
+    expect(out.filter((o) => !o.error)).toHaveLength(6)
+  })
+
+  it('localized source falls back to shared then default', () => {
+    const onlyKo = sources((s) => (s['screen-home'] = { ko: 'h-home-ko' }))
+    const en = expandProfile('appstore', manifest(), onlyKo, ctx).find((o) => outputKeyId(o.key) === 'appstore/home/iphone-6.9/en')!
+    expect(en.error).toBeUndefined()
+    expect(en.images.screen).toBe('h-home-ko')
+    expect(en.notes.join('\n')).toContain('screen-home: en 없음 → ko 판 사용')
+
+    const withShared = sources((s) => (s['screen-home'] = { ko: 'h-home-ko', '*': 'h-home-shared' }))
+    const en2 = expandProfile('appstore', manifest(), withShared, ctx).find((o) => outputKeyId(o.key) === 'appstore/home/iphone-6.9/en')!
+    expect(en2.images.screen).toBe('h-home-shared')
+    expect(en2.notes.join('\n')).toContain('screen-home: en 없음 → 공통 판 사용')
+  })
+
+  it('missing source fails the output', () => {
+    const none = sources((s) => delete s['screen-list'])
+    const out = expandProfile('appstore', manifest(), none, ctx)
+    expect(out.filter((o) => o.error)).toHaveLength(4)
+    expect(out.find((o) => o.error)!.error).toContain('screen-list')
+  })
+
+  it('non-localized preset expands once', () => {
+    const out = expandProfile('favicon', manifest(), sources(), ctx)
+    expect(out).toHaveLength(1)
+    expect(out[0].key).toEqual({ profile: 'favicon', shot: null, device: null, locale: null })
+    expect(out[0].templateId).toBeNull()
+    expect(out[0].images).toEqual({ icon: 'h-logo' })
+    expect(out[0].outPath).toBe('public/')
+    expect(out[0].output.name).toBe('favicon')
+  })
+
+  it('logo resize notes missing logo-dark and expands once', () => {
+    const m = manifest((m) => (m.profiles.logo = { preset: 'logo', out: 'brand/' }))
+    const out = expandProfile('logo', m, sources(), ctx)
+    expect(out).toHaveLength(1)
+    expect(out[0].images).toEqual({ logo: 'h-logo' })
+    expect(out[0].notes).toContain('logo-dark 없음')
+
+    const withDark = expandProfile(
+      'logo',
+      m,
+      sources((s) => (s['logo-dark'] = { '*': 'h-dark' })),
+      ctx,
+    )
+    expect(withDark[0].images).toEqual({ logo: 'h-logo', 'logo-dark': 'h-dark' })
+    expect(withDark[0].fingerprint).not.toBe(out[0].fingerprint)
+  })
+
+  it('fingerprint stable and specific', () => {
+    const a = expandProfile('appstore', manifest(), sources(), ctx)
+    const b = expandProfile('appstore', manifest(), sources(), ctx)
+    expect(a.map((o) => o.fingerprint)).toEqual(b.map((o) => o.fingerprint))
+    expect(new Set(a.map((o) => o.fingerprint)).size).toBe(8)
+
+    const changed = expandProfile(
+      'appstore',
+      manifest(),
+      sources((s) => (s['screen-list'] = { ko: 'h-list-ko-2', en: 'h-list-en-2' })),
+      ctx,
+    )
+    for (let i = 0; i < a.length; i++) {
+      const same = a[i].fingerprint === changed[i].fingerprint
+      expect(same, outputKeyId(a[i].key)).toBe(a[i].key.shot === 'home')
+    }
+  })
+
+  it('fingerprint changes with fonts and template', () => {
+    const a = expandProfile('readme-banner', manifest(), sources(), ctx)[0]
+    const fonts = expandProfile('readme-banner', manifest(), sources(), { ...ctx, fontHashes: ['font-c'] })[0]
+    expect(fonts.fingerprint).not.toBe(a.fingerprint)
+    const reordered = expandProfile('readme-banner', manifest(), sources(), {
+      ...ctx,
+      fontHashes: ['font-b', 'font-a'],
+    })[0]
+    expect(reordered.fingerprint).toBe(a.fingerprint)
+  })
+
+  it('readme-banner limited to en', () => {
+    const out = expandProfile('readme-banner', manifest(), sources(), ctx)
+    expect(out).toHaveLength(1)
+    expect(out[0].key.locale).toBe('en')
+    expect(out[0].outPath).toBe('docs/images/banner.png')
+    expect(out[0].images).toEqual({ logo: 'h-logo' })
+    expect(out[0].vars).toEqual({ title: 'Tote Notes', 'brand.background': '#0f172a' })
+  })
+
+  it('missing template fails the output', () => {
+    const m = manifest((m) => (m.profiles['readme-banner'].template = 'nope'))
+    const out = expandProfile('readme-banner', m, sources(), ctx)
+    expect(out[0].error).toContain('nope')
+    expect(out[0].fingerprint).toBe('')
+  })
+
+  it('directory out gets output name', () => {
+    const m = manifest((m) => (m.profiles['readme-banner'].out = 'docs/images/'))
+    expect(expandProfile('readme-banner', m, sources(), ctx)[0].outPath).toBe('docs/images/readme-banner.png')
+  })
+})
+
+describe('outputKeyId', () => {
+  it('uses - for empty axes', () => {
+    expect(outputKeyId({ profile: 'favicon', shot: null, device: null, locale: null })).toBe('favicon/-/-/-')
+  })
+})
+
+describe('expandManifest', () => {
+  it('expands every profile', () => {
+    expect(expandManifest(manifest(), sources(), ctx)).toHaveLength(1 + 1 + 8)
+  })
+})
