@@ -6,15 +6,18 @@ import { BlobStore } from './blobs.ts'
 import { ConfigError, loadConfig } from './config.ts'
 import { openDb } from './db.ts'
 import { currentFontHashes, reconcileAll } from './reconcile.ts'
-import { JobQueue } from './worker.ts'
+import { JobQueue, type JobQueueDeps } from './worker.ts'
 
 export type Running = { url: string; close: () => Promise<void> }
 
 /**
  * 설정 → DB → blob 저장소 → 작업 큐 → 전체 재조정 → HTTP 순으로 띄운다.
- * opts.port 는 테스트가 빈 포트(0)를 쓰려고 줄 때만 쓴다 — 운영은 PORT 설정을 따른다.
+ * opts 는 테스트용이다 — port 는 빈 포트(0), generate 는 생성을 늦추거나 바꿔 끼울 때. 운영은 설정만 따른다.
  */
-export async function start(env: Record<string, string | undefined>, opts: { port?: number } = {}): Promise<Running> {
+export async function start(
+  env: Record<string, string | undefined>,
+  opts: { port?: number; generate?: JobQueueDeps['generate'] } = {},
+): Promise<Running> {
   const config = loadConfig(env)
   mkdirSync(config.dataDir, { recursive: true })
   // 바인드 마운트한 호스트 디렉터리를 컨테이너 사용자가 못 쓰면 SQLite 는 「unable to open database file」 만 남긴다.
@@ -26,7 +29,7 @@ export async function start(env: Record<string, string | undefined>, opts: { por
   }
   const db = openDb(join(config.dataDir, 'mintage.sqlite'))
   const blobs = new BlobStore(join(config.dataDir, 'blobs'))
-  const queue = new JobQueue({ db, blobs, concurrency: config.workers })
+  const queue = new JobQueue({ db, blobs, concurrency: config.workers, generate: opts.generate })
   queue.start()
 
   // 새 core 가 지문을 바꿨으면 여기서 다시 넣는다. 한 프로젝트가 실패해도 나머지와 기동은 계속 간다.
@@ -45,9 +48,18 @@ export async function start(env: Record<string, string | undefined>, opts: { por
   return {
     url: `http://127.0.0.1:${port}`,
     close: async () => {
-      // 새 요청을 막고, 도는 작업이 끝나기를 기다린 뒤 DB 를 닫는다.
-      await new Promise<void>((resolve) => server.close(() => resolve()))
-      await queue.stop()
+      // 큐를 먼저 멈춰 jobs?wait 장기 대기를 지금 상태로 풀어 준다 — 아니면 server.close 가 그 대기(최대 60초)를 기다린다.
+      // 도는 작업은 끝나기를 기다리고, 끝내지 못하고 죽으면 다음 기동이 queued 로 되돌린다.
+      const stopped = queue.stop()
+      await new Promise<void>((resolve) => {
+        // close() 는 부르는 순간의 유휴 연결만 끊는다. 방금 풀린 대기의 연결은 응답 뒤 keep-alive 로 남으므로 닫힐 때까지 거듭 끊는다.
+        const sweep = setInterval(() => ('closeIdleConnections' in server ? server.closeIdleConnections() : undefined), 50)
+        server.close(() => {
+          clearInterval(sweep)
+          resolve()
+        })
+      })
+      await stopped
       db.close()
     },
   }

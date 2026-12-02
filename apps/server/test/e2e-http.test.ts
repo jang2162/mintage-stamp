@@ -113,3 +113,40 @@ describe('start', () => {
     await expect(start(env, { port: 0 })).rejects.toThrow(`MINTAGE_DATA_DIR: ${dataDir} 에 쓸 수 없다`)
   })
 })
+
+describe('shutdown', () => {
+  it('close releases an open jobs?wait=60 promptly', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'mintage-stop-'))
+    // 작업 하나에 300ms — 대기가 풀리지 않으면 60초를 기다리게 된다.
+    const slow = async () => {
+      await new Promise((r) => setTimeout(r, 300))
+      return [{ name: 'x.png', bytes: new Uint8Array([1]), contentType: 'image/png' }]
+    }
+    const env = {
+      MINTAGE_ADMIN_TOKEN: ADMIN,
+      MINTAGE_PUBLIC_URL: 'https://stamp.example.com',
+      MINTAGE_DATA_DIR: dataDir,
+      MINTAGE_WORKERS: '1',
+    }
+    const s = await start(env, { port: 0, generate: slow })
+    const send = (method: string, path: string, body?: BodyInit, headers: Record<string, string> = {}) =>
+      fetch(new URL(path, s.url), { method, body, headers: { Authorization: `Bearer ${ADMIN}`, ...headers } })
+
+    expect((await send('PUT', `/api/v1/projects/${P}`)).status).toBe(200)
+    expect((await send('PUT', `/api/v1/projects/${P}/sources/logo`, LOGO)).status).toBe(201)
+    const pushed = await send('PUT', `/api/v1/projects/${P}/manifest`, manifest, { 'content-type': 'application/json' })
+    expect(((await pushed.json()) as ManifestPushResponse).queued).toBeGreaterThan(1)
+
+    const t = Date.now()
+    const waiting = send('GET', `/api/v1/projects/${P}/jobs?wait=60`)
+    await new Promise((r) => setTimeout(r, 100))
+    const closing = s.close()
+    const res = await waiting
+    // 대기는 곧바로 풀리고, 종료도 도는 작업 하나(300ms)를 기다리는 만큼만 걸린다.
+    expect(Date.now() - t).toBeLessThan(1000)
+    await closing
+    expect(Date.now() - t).toBeLessThan(2000)
+    expect(res.status).toBe(200)
+    expect(((await res.json()) as JobsResponse).done).toBe(false)
+  })
+})

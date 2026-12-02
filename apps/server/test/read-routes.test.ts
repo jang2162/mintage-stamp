@@ -78,6 +78,24 @@ describe('jobs wait', () => {
     await env.queue.stop()
   })
 
+  it('stopping the queue releases open waits at once', async () => {
+    const env = await withOutputs()
+    // 시작하지 않은 큐: 작업이 끝나지 않으므로 60초를 다 기다릴 대기다.
+    const t = Date.now()
+    const waiting = env.get(`/api/v1/projects/${P}/jobs?wait=60`)
+    await new Promise((r) => setTimeout(r, 50))
+    await env.queue.stop()
+    const res = await waiting
+    expect(Date.now() - t).toBeLessThan(1000)
+    expect(res.status).toBe(200)
+    expect(((await res.json()) as JobsResponse).done).toBe(false)
+
+    // 멈춘 뒤에 들어온 대기는 기다리지 않는다.
+    const after = Date.now()
+    expect((await env.get(`/api/v1/projects/${P}/jobs?wait=60`)).status).toBe(200)
+    expect(Date.now() - after).toBeLessThan(1000)
+  })
+
   it('failed outputs reported separately', async () => {
     const env = await withOutputs()
     const rows = outputs.list(env.db, P)

@@ -24,9 +24,11 @@ export class JobQueue {
   readonly #generate: NonNullable<JobQueueDeps['generate']>
   readonly #running = new Set<Promise<void>>()
   #started = false
+  #stopping = false
   #timer: ReturnType<typeof setInterval> | undefined
   #idleWaiters: (() => void)[] = []
   readonly #settledListeners = new Set<() => void>()
+  readonly #stopListeners = new Set<() => void>()
   #fonts: { key: string; set: Promise<FontSet> } | undefined
 
   constructor(deps: JobQueueDeps) {
@@ -40,6 +42,7 @@ export class JobQueue {
   start(): void {
     if (this.#started) return
     jobs.requeueRunning(this.#deps.db)
+    this.#stopping = false
     this.#started = true
     this.#timer = setInterval(() => this.#pump(), IDLE_WAKE_MS)
     this.#timer.unref()
@@ -49,6 +52,9 @@ export class JobQueue {
   /** 새 작업을 꺼내지 않고, 도는 작업이 끝날 때까지 기다린다. */
   async stop(): Promise<void> {
     this.#started = false
+    this.#stopping = true
+    // 기다리는 쪽(jobs?wait)을 먼저 풀어 준다 — 종료가 장기 대기에 묶이지 않게.
+    this.#emit(this.#stopListeners, 'onStop')
     if (this.#timer) clearInterval(this.#timer)
     this.#timer = undefined
     await Promise.all(this.#running)
@@ -59,6 +65,17 @@ export class JobQueue {
   onSettled(listener: () => void): () => void {
     this.#settledListeners.add(listener)
     return () => this.#settledListeners.delete(listener)
+  }
+
+  /** stop() 이 불렸는가. 멈춘 큐를 두고는 끝나기를 기다리지 않는다. */
+  get stopping(): boolean {
+    return this.#stopping
+  }
+
+  /** stop() 이 불리는 순간 한 번 불린다. 돌려준 함수로 해제한다. */
+  onStop(listener: () => void): () => void {
+    this.#stopListeners.add(listener)
+    return () => this.#stopListeners.delete(listener)
   }
 
   /** 새 작업이 들어왔음을 알린다. */
@@ -84,7 +101,7 @@ export class JobQueue {
           this.#running.delete(p)
           this.#pump()
           this.#notifyIdle()
-          this.#emitSettled()
+          this.#emit(this.#settledListeners, 'onSettled')
         })
         this.#running.add(p)
       }
@@ -95,12 +112,12 @@ export class JobQueue {
   }
 
   /** 리스너의 예외는 큐에 닿지 않게 여기서 삼키고 남긴다. */
-  #emitSettled(): void {
-    for (const l of this.#settledListeners) {
+  #emit(listeners: Set<() => void>, name: string): void {
+    for (const l of listeners) {
       try {
         l()
       } catch (e) {
-        console.error('[worker] onSettled 리스너가 실패했다', e)
+        console.error(`[worker] ${name} 리스너가 실패했다`, e)
       }
     }
   }

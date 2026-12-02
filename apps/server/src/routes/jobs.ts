@@ -25,13 +25,16 @@ export function jobRoutes(): Hono<AppEnv> {
     }
 
     let state = snapshot()
-    if (wait > 0 && !state.done) {
+    // 서버가 멈추는 중이면 기다리지 않고 지금 상태를 돌려준다.
+    if (wait > 0 && !state.done && !queue.stopping) {
       const deadline = Date.now() + wait * 1000
       await new Promise<void>((resolve) => {
         let off: () => void = () => {}
+        let offStop: () => void = () => {}
         let timer: ReturnType<typeof setTimeout> | undefined
         const finish = () => {
           off()
+          offStop()
           clearTimeout(timer)
           c.req.raw.signal.removeEventListener('abort', finish)
           resolve()
@@ -41,6 +44,7 @@ export function jobRoutes(): Hono<AppEnv> {
           if (state.done) finish()
         }
         off = queue.onSettled(check)
+        offStop = queue.onStop(finish)
         timer = setTimeout(finish, Math.max(0, deadline - Date.now()))
         // 클라이언트가 끊으면 더 기다리지 않는다.
         c.req.raw.signal.addEventListener('abort', finish)
