@@ -1,0 +1,45 @@
+{
+  "version": 3,
+  "form": "ruler",
+  "agents": [
+    "claude"
+  ],
+  "sources": {
+    "default": {
+      "server": "https://guideline.develma.com",
+      "items": [
+        "mcp/codegraph",
+        "mcp/context7",
+        "mcp/playwright-neo",
+        "rules/base",
+        "rules/base/orca",
+        "rules/browser",
+        "rules/browser/browseros-neo",
+        "rules/codegraph",
+        "rules/container-deploy",
+        "rules/lefthook",
+        "rules/mise",
+        "rules/oxc",
+        "rules/public-docs",
+        "rules/ruler",
+        "rules/web",
+        "skills/guideline-export",
+        "skills/guideline-sync",
+        "skills/orca-worker"
+      ],
+      "required": [
+        "mcp/codegraph",
+        "mcp/context7",
+        "rules/base",
+        "rules/browser",
+        "rules/container-deploy",
+        "rules/lefthook",
+        "rules/mise",
+        "rules/oxc",
+        "rules/public-docs",
+        "rules/ruler",
+        "rules/web"
+      ]
+    }
+  }
+}

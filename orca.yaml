@@ -1,0 +1,16 @@
+# Orca 가 새 워크트리를 만들 때 도는 스크립트. 주 체크아웃의 이 파일만 읽힌다.
+setupAgentStartupPolicy: wait-for-setup
+scripts:
+  # 런타임 → 지침 생성물 → codegraph 인덱스 순서다. package.json 이 생기면 의존성 설치를 런타임 다음에 넣고,
+  # prepare 가 `guideline apply` 를 부르게 되면 아래 `guideline apply` 줄을 뺀다.
+  setup: |
+    set -e
+    if command -v mise >/dev/null; then
+      mise trust --quiet
+      mise install
+      eval "$(mise env -s bash)"
+    else
+      echo 'mise 가 없어 런타임 버전을 맞추지 못했다'
+    fi
+    guideline apply
+    npx -y @colbymchenry/codegraph init || echo "codegraph init 실패: 인덱스 없이 진행"
