@@ -1,1 +1,31 @@
 export const CORE_VERSION = '0.1.0'
+
+export { canonicalJson, fingerprint, RENDERER_VERSION, sha256Hex } from './hash.ts'
+export type { FingerprintInput } from './hash.ts'
+
+export { isLocaleCode, isLocalizedMap, LOCALE_PATTERN } from './locale.ts'
+export type { Localized } from './locale.ts'
+
+export { ManifestError, parseManifest } from './manifest.ts'
+export type { Manifest, ManifestIssue, ProfileDecl, ShotDecl } from './manifest.ts'
+
+export { builtinPresets } from './presets/data.ts'
+export { formatPresetTable } from './presets/table.ts'
+export type { DeviceSpec, OutputSpec, Preset, PresetKind, PresetRegistry } from './presets/types.ts'
+
+export { builtinTemplates } from './template/builtin.ts'
+export { parseTemplate, TemplateError, templateSlots, templateVars } from './template/schema.ts'
+export type { FontRef, Layer, TemplateDoc, TemplateIssue } from './template/schema.ts'
+
+export { FontError, FontSet, loadBundledFonts, MissingGlyphError, parseFontFile } from './fonts.ts'
+export type { FontFace } from './fonts.ts'
+
+export { RenderError, renderTemplate } from './render/template.ts'
+export type { MissingInputs, RenderInput } from './render/template.ts'
+export { finishImage, pngChunkTypes } from './render/finish.ts'
+
+export { generateOutput } from './generate/index.ts'
+export type { GenerateContext, GeneratedFile } from './generate/index.ts'
+
+export { expandManifest, expandProfile, outputKeyId } from './expand.ts'
+export type { ExpandContext, ExpandedOutput, OutputKey, SourceIndex } from './expand.ts'
