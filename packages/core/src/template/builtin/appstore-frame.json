@@ -15,6 +15,6 @@
       "align": "center",
       "maxLines": 2
     },
-    { "type": "device-frame", "slot": "screen", "x": 195, "y": 560, "h": 2100 }
+    { "type": "device-frame", "slot": "screen", "x": 160.5, "y": 560, "h": 2100 }
   ]
 }
