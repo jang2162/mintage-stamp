@@ -7,6 +7,7 @@ import type { Db } from './db.ts'
 import { fontRoutes } from './routes/fonts.ts'
 import { healthRoutes } from './routes/health.ts'
 import { jobRoutes } from './routes/jobs.ts'
+import { llmsRoutes } from './routes/llms.ts'
 import { manifestRoutes } from './routes/manifest.ts'
 import { outputRoutes } from './routes/outputs.ts'
 import { presetRoutes } from './routes/presets.ts'
@@ -34,6 +35,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
     await next()
   })
   app.route('/', healthRoutes())
+  app.route('/', llmsRoutes())
   app.route('/', tokenRoutes())
   app.route('/', projectRoutes())
   app.route('/', sourceRoutes())
