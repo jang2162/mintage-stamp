@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest'
+import { createApp } from '../src/app.ts'
+import { scopeAllows, requireScope } from '../src/auth.ts'
+import { loadConfig } from '../src/config.ts'
+import { openDb } from '../src/db.ts'
+
+const ADMIN = 'a'.repeat(32)
+
+function setup() {
+  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: 'https://stamp.example.com' })
+  const db = openDb(':memory:')
+  const app = createApp({ config, db })
+  // 보호 경로는 이후 태스크에서 붙는다. 지금은 테스트 전용 라우트를 쓴다.
+  app.get('/t/read', requireScope('read'), (c) => c.json({ ok: true }))
+  app.put('/t/source', requireScope('push'), (c) => c.json({ ok: true }))
+  app.put('/t/font', requireScope('admin'), (c) => c.json({ ok: true }))
+  return { app, db }
+}
+
+const call = (app: ReturnType<typeof setup>['app'], method: string, path: string, token?: string) =>
+  app.request(path, { method, headers: token === undefined ? {} : { Authorization: `Bearer ${token}` } })
+
+async function issue(app: ReturnType<typeof setup>['app'], scope: 'read' | 'push') {
+  const res = await app.request('/api/v1/tokens', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${ADMIN}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 't', scope }),
+  })
+  expect(res.status).toBe(201)
+  return (await res.json()) as { id: string; name: string; scope: string; token: string }
+}
+
+describe('scope matrix', () => {
+  it('scopeAllows is admin ⊃ push ⊃ read', () => {
+    expect(scopeAllows('admin', 'read')).toBe(true)
+    expect(scopeAllows('push', 'read')).toBe(true)
+    expect(scopeAllows('read', 'push')).toBe(false)
+    expect(scopeAllows('push', 'admin')).toBe(false)
+  })
+
+  it('status per token × route', async () => {
+    const { app } = setup()
+    const read = (await issue(app, 'read')).token
+    const push = (await issue(app, 'push')).token
+    const routes: [string, string][] = [
+      ['GET', '/t/read'],
+      ['PUT', '/t/source'],
+      ['PUT', '/t/font'],
+    ]
+    const table: [string, string | undefined, number[]][] = [
+      ['none', undefined, [401, 401, 401]],
+      ['wrong', 'ms_nope', [401, 401, 401]],
+      ['read', read, [200, 403, 403]],
+      ['push', push, [200, 200, 403]],
+      ['admin', ADMIN, [200, 200, 200]],
+    ]
+    for (const [label, token, expected] of table) {
+      for (const [i, [method, path]] of routes.entries()) {
+        const res = await call(app, method, path, token)
+        expect(res.status, `${label} ${method} ${path}`).toBe(expected[i])
+      }
+    }
+  })
+
+  it('error bodies use ApiError codes', async () => {
+    const { app } = setup()
+    expect(await (await call(app, 'GET', '/t/read')).json()).toMatchObject({ error: { code: 'unauthorized' } })
+    const read = (await issue(app, 'read')).token
+    expect(await (await call(app, 'PUT', '/t/source', read)).json()).toMatchObject({ error: { code: 'forbidden' } })
+  })
+
+  it('malformed Authorization header is 401', async () => {
+    const { app } = setup()
+    for (const h of ['Basic abc', 'Bearer', 'Bearer  ', ADMIN]) {
+      const res = await app.request('/t/read', { headers: { Authorization: h } })
+      expect(res.status, h).toBe(401)
+    }
+  })
+
+  it('admin token of a different length is rejected', async () => {
+    const { app } = setup()
+    expect((await call(app, 'GET', '/t/read', ADMIN + 'x')).status).toBe(401)
+    expect((await call(app, 'GET', '/t/read', 'a')).status).toBe(401)
+  })
+})
+
+describe('token management', () => {
+  it('token has ms_ prefix and 32 bytes base64url', async () => {
+    const { app } = setup()
+    const t = await issue(app, 'push')
+    expect(t.token).toMatch(/^ms_[A-Za-z0-9_-]{43}$/)
+    expect(t).toMatchObject({ name: 't', scope: 'push' })
+  })
+
+  it('rejects bad bodies and non-admin callers', async () => {
+    const { app } = setup()
+    const push = (await issue(app, 'push')).token
+    const post = (token: string | undefined, body: unknown) =>
+      app.request('/api/v1/tokens', {
+        method: 'POST',
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+    expect((await post(push, { name: 'x', scope: 'read' })).status).toBe(403)
+    expect((await post(undefined, { name: 'x', scope: 'read' })).status).toBe(401)
+    expect((await post(ADMIN, { name: 'x', scope: 'admin' })).status).toBe(400)
+    expect((await post(ADMIN, { scope: 'read' })).status).toBe(400)
+    const bad = await app.request('/api/v1/tokens', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${ADMIN}`, 'content-type': 'application/json' },
+      body: '{',
+    })
+    expect(bad.status).toBe(400)
+  })
+
+  it('revoked token is 401', async () => {
+    const { app } = setup()
+    const t = await issue(app, 'read')
+    expect((await call(app, 'GET', '/t/read', t.token)).status).toBe(200)
+    const del = await call(app, 'DELETE', `/api/v1/tokens/${t.id}`, ADMIN)
+    expect(del.status).toBe(204)
+    expect((await call(app, 'GET', '/t/read', t.token)).status).toBe(401)
+  })
+
+  it('delete of unknown id is 404 and needs admin', async () => {
+    const { app } = setup()
+    const read = (await issue(app, 'read')).token
+    expect((await call(app, 'DELETE', '/api/v1/tokens/nope', ADMIN)).status).toBe(404)
+    expect((await call(app, 'DELETE', '/api/v1/tokens/nope', read)).status).toBe(403)
+  })
+
+  it('token secret stored hashed', async () => {
+    const { app, db } = setup()
+    const t = await issue(app, 'read')
+    const rows = db.prepare('SELECT * FROM tokens').all() as Record<string, unknown>[]
+    expect(rows).toHaveLength(1)
+    expect(JSON.stringify(rows)).not.toContain(t.token)
+    expect(rows[0]!.hash).toMatch(/^[0-9a-f]{64}$/)
+  })
+})
