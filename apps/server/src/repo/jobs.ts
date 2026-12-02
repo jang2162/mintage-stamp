@@ -83,3 +83,12 @@ export function supersedeQueued(db: Db, project: string, outputId: string): void
 export function requeueRunning(db: Db): number {
   return Number(db.prepare(`UPDATE jobs SET status = 'queued', started_at = NULL WHERE status = 'running'`).run().changes)
 }
+
+/** 같은 출력·지문의 queued 또는 running 작업이 있는가. */
+export function hasActive(db: Db, project: string, outputId: string, fingerprint: string): boolean {
+  return (
+    db
+      .prepare(`SELECT 1 FROM jobs WHERE project = ? AND output_id = ? AND fingerprint = ? AND status IN ('queued', 'running') LIMIT 1`)
+      .get(project, outputId, fingerprint) !== undefined
+  )
+}

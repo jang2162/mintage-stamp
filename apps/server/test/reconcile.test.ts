@@ -1,0 +1,214 @@
+import { mkdtempSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { canonicalJson, sha256Hex } from '@mintage/core'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { BlobStore } from '../src/blobs.ts'
+import { openDb } from '../src/db.ts'
+import type { Db } from '../src/db.ts'
+import { loadFontSet, projectTemplates, reconcile, reconcileAll, sourceIndex } from '../src/reconcile.ts'
+import * as jobs from '../src/repo/jobs.ts'
+import type { JobRow } from '../src/repo/jobs.ts'
+import * as manifests from '../src/repo/manifests.ts'
+import * as outputs from '../src/repo/outputs.ts'
+import * as projects from '../src/repo/projects.ts'
+import * as sources from '../src/repo/sources.ts'
+import * as templates from '../src/repo/templates.ts'
+
+const FIXTURES = new URL('../../../packages/core/test/fixtures/', import.meta.url)
+const image = (name: string): Uint8Array => new Uint8Array(readFileSync(new URL(`images/${name}`, FIXTURES)))
+const exampleManifest = (): Record<string, any> => JSON.parse(readFileSync(new URL('manifest.example.json', FIXTURES), 'utf8'))
+
+const P = 'tote-notes'
+// readme-banner 1(en) + favicon 1 + appstore 2 기기 × 2 장 × 2 언어
+const TOTAL = 10
+
+let fontHashes: string[]
+
+type Env = { db: Db; blobs: BlobStore; deps: { db: Db; blobs: BlobStore; fontHashes: string[] } }
+
+function setup(manifest: Record<string, any> = exampleManifest()): Env {
+  const db = openDb(':memory:')
+  const blobs = new BlobStore(mkdtempSync(join(tmpdir(), 'mintage-reconcile-')))
+  projects.ensure(db, P)
+  const put = (slot: string, locale: string, file: string, contentType = 'image/png'): void => {
+    sources.put(db, { project: P, slot, locale, hash: blobs.put(image(file)), contentType })
+  }
+  put('logo', '*', 'logo.svg', 'image/svg+xml')
+  for (const locale of ['ko', 'en']) {
+    put('screen-home', locale, 'screen-portrait.png')
+    put('screen-list', locale, 'screen-portrait.png')
+  }
+  manifests.put(db, P, JSON.stringify(manifest))
+  return { db, blobs, deps: { db, blobs, fontHashes } }
+}
+
+function jobsOf(db: Db): JobRow[] {
+  return (db.prepare('SELECT id FROM jobs ORDER BY id').all() as { id: number }[]).map((r) => jobs.get(db, r.id)!)
+}
+
+/** 워커 대신: 대기 작업을 모두 꺼내 산출물을 done 으로 만든다. */
+function completeAll(db: Db): void {
+  for (let job = jobs.claimNext(db); job; job = jobs.claimNext(db)) {
+    const o = outputs.get(db, job.project, job.outputId)!
+    outputs.upsert(db, { ...o, status: 'done', fingerprint: job.fingerprint })
+    jobs.finish(db, job.id, 'done')
+  }
+}
+
+beforeAll(async () => {
+  fontHashes = (await loadFontSet(openDb(':memory:'), new BlobStore(mkdtempSync(join(tmpdir(), 'mintage-fonts-'))))).hashes
+})
+
+describe('reconcile', () => {
+  it('first reconcile queues every output', () => {
+    const { db, deps } = setup()
+    expect(reconcile(deps, P)).toEqual({ outputs: TOTAL, queued: TOTAL, unchanged: 0, failed: 0, removed: 0 })
+    const rows = outputs.list(db, P)
+    expect(rows).toHaveLength(TOTAL)
+    expect(rows.every((o) => o.status === 'pending' && o.fingerprint !== '' && o.error === null)).toBe(true)
+    const queued = jobsOf(db).filter((j) => j.status === 'queued')
+    expect(queued).toHaveLength(TOTAL)
+    expect(new Set(queued.map((j) => j.outputId))).toEqual(new Set(rows.map((o) => o.id)))
+    for (const o of rows) expect(queued.find((j) => j.outputId === o.id)?.fingerprint).toBe(o.fingerprint)
+  })
+
+  it('second reconcile without changes queues nothing', () => {
+    const { db, deps } = setup()
+    reconcile(deps, P)
+    completeAll(db)
+    const before = jobsOf(db).length
+    expect(reconcile(deps, P)).toEqual({ outputs: TOTAL, queued: 0, unchanged: TOTAL, failed: 0, removed: 0 })
+    expect(jobsOf(db)).toHaveLength(before)
+    expect(outputs.list(db, P).every((o) => o.status === 'done')).toBe(true)
+  })
+
+  it('changing one source requeues only its outputs', () => {
+    const { db, blobs, deps } = setup()
+    reconcile(deps, P)
+    completeAll(db)
+    const files = JSON.stringify([{ path: 'x.png', hash: 'h', contentType: 'image/png', size: 1 }])
+    for (const o of outputs.list(db, P)) outputs.upsert(db, { ...o, filesJson: files })
+    sources.put(db, { project: P, slot: 'screen-list', locale: 'en', hash: blobs.put(image('wide.png')), contentType: 'image/png' })
+
+    expect(reconcile(deps, P)).toEqual({ outputs: TOTAL, queued: 2, unchanged: TOTAL - 2, failed: 0, removed: 0 })
+    const pending = outputs.list(db, P).filter((o) => o.status === 'pending')
+    expect(pending.map((o) => o.id).sort()).toEqual(['appstore/list/ipad-13/en', 'appstore/list/iphone-6.9/en'])
+    // 새로 만들어질 때까지 이전 파일은 그대로 둔다.
+    for (const o of pending) expect(o.filesJson).toBe(files)
+    expect(jobsOf(db).filter((j) => j.status === 'queued')).toHaveLength(2)
+  })
+
+  it('removed profile deletes outputs', () => {
+    const { db, deps } = setup()
+    reconcile(deps, P)
+    const m = exampleManifest()
+    delete m.profiles.appstore
+    manifests.put(db, P, JSON.stringify(m))
+
+    expect(reconcile(deps, P)).toEqual({ outputs: 2, queued: 2, unchanged: 0, failed: 0, removed: 8 })
+    expect(outputs.list(db, P).map((o) => o.id)).toEqual(['favicon/-/-/-', 'readme-banner/-/-/en'])
+    const appstoreJobs = jobsOf(db).filter((j) => j.outputId.startsWith('appstore/'))
+    expect(appstoreJobs).toHaveLength(8)
+    expect(appstoreJobs.every((j) => j.status === 'superseded')).toBe(true)
+    // 남은 프로필은 같은 지문의 작업이 대기 중이라 다시 넣지 않고 queued 로 센다.
+    expect(jobsOf(db).filter((j) => j.status === 'queued')).toHaveLength(2)
+  })
+
+  it('expansion error stored as failed', () => {
+    const { db, deps } = setup()
+    reconcile(deps, P)
+    const m = exampleManifest()
+    delete m.profiles.appstore.shots[0].vars.title.en
+    manifests.put(db, P, JSON.stringify(m))
+
+    expect(reconcile(deps, P)).toEqual({ outputs: TOTAL, queued: TOTAL - 2, unchanged: 0, failed: 2, removed: 0 })
+    const failed = outputs.list(db, P).filter((o) => o.status === 'failed')
+    expect(failed.map((o) => o.id).sort()).toEqual(['appstore/home/ipad-13/en', 'appstore/home/iphone-6.9/en'])
+    for (const o of failed) {
+      expect(o.error).toBe('변수 title 에 en 값이 없습니다')
+      expect(o.filesJson).toBe('[]')
+      expect(o.fingerprint).toBe('')
+    }
+    // 먼저 넣었던 작업은 superseded, 새 작업은 없다.
+    for (const o of failed) {
+      const forOutput = jobsOf(db).filter((j) => j.outputId === o.id)
+      expect(forOutput.map((j) => j.status)).toEqual(['superseded'])
+    }
+  })
+
+  it('no duplicate job for same fingerprint', () => {
+    const { db, deps } = setup()
+    reconcile(deps, P)
+    const first = jobsOf(db)
+    // running 작업도 같은 지문이면 새로 넣지 않는다.
+    jobs.claimNext(db)
+    expect(reconcile(deps, P)).toEqual({ outputs: TOTAL, queued: TOTAL, unchanged: 0, failed: 0, removed: 0 })
+    const second = jobsOf(db)
+    expect(second).toHaveLength(first.length)
+    expect(second.filter((j) => j.status === 'superseded')).toHaveLength(0)
+  })
+
+  it('a changed fingerprint supersedes the queued job', () => {
+    const { db, blobs, deps } = setup()
+    reconcile(deps, P)
+    const id = 'appstore/list/iphone-6.9/en'
+    const old = jobsOf(db).find((j) => j.outputId === id)!
+    sources.put(db, { project: P, slot: 'screen-list', locale: 'en', hash: blobs.put(image('wide.png')), contentType: 'image/png' })
+    reconcile(deps, P)
+    const forOutput = jobsOf(db).filter((j) => j.outputId === id)
+    expect(forOutput.map((j) => [j.id === old.id, j.status])).toEqual([
+      [true, 'superseded'],
+      [false, 'queued'],
+    ])
+    expect(forOutput[1].fingerprint).toBe(outputs.get(db, P, id)!.fingerprint)
+  })
+
+  it('project without manifest returns zeros', () => {
+    const { db, deps } = setup()
+    projects.ensure(db, 'empty')
+    expect(reconcile(deps, 'empty')).toEqual({ outputs: 0, queued: 0, unchanged: 0, failed: 0, removed: 0 })
+  })
+
+  it('reconcileAll covers every project', () => {
+    const { db, deps } = setup()
+    projects.ensure(db, 'empty')
+    reconcileAll(deps)
+    expect(outputs.list(db, P)).toHaveLength(TOTAL)
+    expect(jobsOf(db).filter((j) => j.status === 'queued')).toHaveLength(TOTAL)
+  })
+})
+
+describe('reconcile helpers', () => {
+  it('sourceIndex maps the latest version per slot and locale', () => {
+    const { db, blobs } = setup()
+    const wide = blobs.put(image('wide.png'))
+    sources.put(db, { project: P, slot: 'screen-list', locale: 'en', hash: wide, contentType: 'image/png' })
+    const index = sourceIndex(db, P)
+    expect(index.logo).toEqual({ '*': sha256Hex(image('logo.svg')) })
+    expect(index['screen-list']).toEqual({ ko: sha256Hex(image('screen-portrait.png')), en: wide })
+  })
+
+  it('projectTemplates adds project templates under project/', () => {
+    const { db, blobs } = setup()
+    const doc = projectTemplates(db, blobs, P)['builtin/og-basic']
+    const hash = blobs.put(new TextEncoder().encode(canonicalJson(doc)))
+    templates.put(db, P, 'mine', hash)
+    const all = projectTemplates(db, blobs, P)
+    expect(all['project/mine']).toEqual(doc)
+    expect(all['builtin/banner-basic']).toBeDefined()
+  })
+
+  it('loadFontSet adds stored fonts to the bundled set', async () => {
+    const db = openDb(':memory:')
+    const blobs = new BlobStore(mkdtempSync(join(tmpdir(), 'mintage-fonts-')))
+    const bundled = await loadFontSet(db, blobs)
+    expect(bundled.hashes).toHaveLength(bundled.fonts.faces().length)
+    const hash = blobs.put(new Uint8Array(readFileSync(new URL('fonts/inter-latin-400-normal.woff', FIXTURES))))
+    const { put } = await import('../src/repo/fonts.ts')
+    put(db, { name: 'Inter', weight: 400, style: 'normal', hash })
+    const loaded = await loadFontSet(db, blobs)
+    expect(loaded.hashes).toEqual([...bundled.hashes, hash])
+    expect(loaded.fonts.faces().at(-1)).toMatchObject({ name: 'Inter', weight: 400, style: 'normal', hash })
+  })
+})
