@@ -95,7 +95,7 @@ function crossCheck(m: Manifest, presets: PresetRegistry): ManifestIssue[] {
       add(`${base}.preset`, `알 수 없는 프리셋입니다: ${p.preset}`)
     } else {
       p.devices?.forEach((d, i) => {
-        if (!preset.devices || !(d in preset.devices)) {
+        if (!preset.devices || !Object.hasOwn(preset.devices, d)) {
           add(`${base}.devices.${i}`, `프리셋 ${p.preset} 에 없는 기기입니다: ${d}`)
         }
       })
@@ -107,7 +107,7 @@ function crossCheck(m: Manifest, presets: PresetRegistry): ManifestIssue[] {
 
     const checkSlots = (path: string, s: Record<string, string> | undefined) => {
       for (const [slot, ref] of Object.entries(s ?? {})) {
-        if (!(ref in m.sources)) add(`${path}.${slot}`, `sources 에 없는 원본입니다: ${ref}`)
+        if (!Object.hasOwn(m.sources, ref)) add(`${path}.${slot}`, `sources 에 없는 원본입니다: ${ref}`)
       }
     }
     checkSlots(`${base}.sources`, p.sources)

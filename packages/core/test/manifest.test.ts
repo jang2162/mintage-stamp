@@ -68,6 +68,13 @@ describe('parseManifest', () => {
     expect(issuesOf(variant((m) => (m.profiles.appstore.devices = ['iphone-6.9', 'tv'])))[0].path).toBe('profiles.appstore.devices.1')
   })
 
+  it('rejects Object.prototype names as slot or device', () => {
+    expect(issuesOf(variant((m) => (m.profiles.appstore.shots[0].sources.screen = 'constructor')))[0].path).toBe(
+      'profiles.appstore.shots.0.sources.screen',
+    )
+    expect(issuesOf(variant((m) => (m.profiles.appstore.devices = ['iphone-6.9', 'toString'])))[0].path).toBe('profiles.appstore.devices.1')
+  })
+
   it('rejects bad project, defaultLocale and shot ids', () => {
     expect(issuesOf(variant((m) => (m.project = 'Bad_Name')))[0].path).toBe('project')
     expect(issuesOf(variant((m) => (m.defaultLocale = 'ja')))[0].path).toBe('defaultLocale')
