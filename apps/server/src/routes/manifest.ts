@@ -26,11 +26,13 @@ export function manifestRoutes(): Hono<AppEnv> {
     }
     const { db } = writeDeps(c)
     // 기본값을 채우기 전, 받은 형태로 저장한다 — 재조정이 매번 다시 파싱한다.
-    const { counts } = await writeAndReconcile(c, project, () => {
+    const { counts, reconcileError } = await writeAndReconcile(c, project, () => {
       manifests.put(db, project, JSON.stringify(json))
       return { value: undefined, changed: true }
     })
-    return c.json(counts!)
+    // 방금 검증한 매니페스트라 여기서 실패하면 서버 쪽 문제다. 응답이 재조정 결과이므로 500 으로 드러낸다.
+    if (!counts) throw reconcileError
+    return c.json(counts)
   })
   return app
 }

@@ -48,6 +48,14 @@ export class ManifestError extends Error {
 /** 프로젝트 slug 규칙. 서버의 URL 경로도 같은 규칙을 쓴다. */
 export const PROJECT_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/
 
+/**
+ * 원본 자리 이름과 프로젝트 템플릿 이름(project/<name> 의 name) 규칙.
+ * 서버 URL 경로 한 칸으로 올라가므로 서버 라우트도 같은 상수를 쓴다.
+ */
+export const SLOT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
+
+const SLOT_RULE = '영문·숫자로 시작하고 영문·숫자·. _ - 만, 128자 이하여야 합니다'
+
 /** custom 프리셋 size 의 한 변 최대값. */
 export const MAX_CUSTOM_SIDE = 8192
 
@@ -97,8 +105,15 @@ function crossCheck(m: Manifest, presets: PresetRegistry): ManifestIssue[] {
     add('defaultLocale', `locales 에 없는 언어입니다: ${m.defaultLocale}`)
   }
 
+  for (const key of Object.keys(m.sources)) {
+    if (!SLOT_PATTERN.test(key)) add(`sources.${key}`, `원본 이름이 올바르지 않습니다(${SLOT_RULE}): ${key}`)
+  }
+
   for (const [name, p] of Object.entries(m.profiles)) {
     const base = `profiles.${name}`
+    if (p.template?.startsWith('project/') && !SLOT_PATTERN.test(p.template.slice('project/'.length))) {
+      add(`${base}.template`, `프로젝트 템플릿 이름이 올바르지 않습니다(${SLOT_RULE}): ${p.template}`)
+    }
     const preset = presets.get(p.preset)
     if (!preset) {
       add(`${base}.preset`, `알 수 없는 프리셋입니다: ${p.preset}`)
@@ -141,7 +156,8 @@ function crossCheck(m: Manifest, presets: PresetRegistry): ManifestIssue[] {
 
     const checkSlots = (path: string, s: Record<string, string> | undefined) => {
       for (const [slot, ref] of Object.entries(s ?? {})) {
-        if (!Object.hasOwn(m.sources, ref)) add(`${path}.${slot}`, `sources 에 없는 원본입니다: ${ref}`)
+        if (!SLOT_PATTERN.test(ref)) add(`${path}.${slot}`, `원본 이름이 올바르지 않습니다(${SLOT_RULE}): ${ref}`)
+        else if (!Object.hasOwn(m.sources, ref)) add(`${path}.${slot}`, `sources 에 없는 원본입니다: ${ref}`)
       }
     }
     checkSlots(`${base}.sources`, p.sources)

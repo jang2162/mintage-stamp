@@ -1,8 +1,8 @@
-import { canonicalJson, parseTemplate, TemplateError } from '@mintage/core'
+import { canonicalJson, parseTemplate, SLOT_PATTERN, TemplateError } from '@mintage/core'
 import { Hono } from 'hono'
 import { apiError, requireScope, type AppEnv } from '../auth.ts'
 import * as templates from '../repo/templates.ts'
-import { bodyJson, existingProject, NAME_PATTERN, uploadLimit, writeAndReconcile, writeDeps } from './common.ts'
+import { bodyJson, existingProject, uploadLimit, writeAndReconcile, writeDeps } from './common.ts'
 
 export function templateRoutes(): Hono<AppEnv> {
   const app = new Hono<AppEnv>()
@@ -10,7 +10,7 @@ export function templateRoutes(): Hono<AppEnv> {
   app.put('/api/v1/projects/:p/templates/:name', requireScope('push'), existingProject, uploadLimit, async (c) => {
     const project = c.req.param('p')
     const name = c.req.param('name')
-    if (!NAME_PATTERN.test(name)) return apiError(c, 400, 'invalid_request', `템플릿 이름이 올바르지 않다: ${name}`)
+    if (!SLOT_PATTERN.test(name)) return apiError(c, 400, 'invalid_request', `템플릿 이름이 올바르지 않다: ${name}`)
     const json = await bodyJson(c)
     if (json === undefined) {
       return apiError(c, 422, 'invalid_template', '본문이 JSON 이 아니다', [{ path: '', message: 'JSON 을 읽을 수 없습니다' }])

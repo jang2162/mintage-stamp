@@ -164,6 +164,26 @@ describe('sources', () => {
     expect(list[0]).toMatchObject({ slot: 'logo', version: 2, contentType: 'image/svg+xml' })
   })
 
+  it('upload survives a reconcile failure (R22)', async () => {
+    const { app, db } = await withProject()
+    expect((await putJson(app, `/api/v1/projects/${P}/manifest`, exampleManifest())).status).toBe(200)
+    // 저장된 매니페스트를 읽을 수 없게 만든다(새 core 가 옛 매니페스트를 거부하는 경우).
+    db.prepare('UPDATE manifests SET json = ? WHERE project = ?').run('{', P)
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const res = await call(app, 'PUT', `/api/v1/projects/${P}/sources/logo`, PNG)
+      expect(res.status).toBe(201)
+      expect(await res.json()).toMatchObject({ slot: 'logo', version: 1, created: true })
+      const tmpl = await putJson(app, `/api/v1/projects/${P}/templates/hero`, builtinTemplates['builtin/banner-basic'])
+      expect(tmpl.status).toBe(200)
+      expect(logged).toHaveBeenCalledTimes(2)
+    } finally {
+      logged.mockRestore()
+    }
+    const list = (await (await call(app, 'GET', `/api/v1/projects/${P}/sources`)).json()) as SourceInfo[]
+    expect(list.map((s) => s.slot)).toEqual(['logo'])
+  })
+
   it('unknown project is 404', async () => {
     const { app } = setup()
     expect((await call(app, 'PUT', `/api/v1/projects/${P}/sources/logo`, PNG)).status).toBe(404)

@@ -1,5 +1,5 @@
 import example from './fixtures/manifest.example.json' with { type: 'json' }
-import { ManifestError, parseManifest } from '../src/manifest.ts'
+import { ManifestError, parseManifest, SLOT_PATTERN } from '../src/manifest.ts'
 import { builtinPresets } from '../src/presets/data.ts'
 
 const registry = builtinPresets
@@ -113,6 +113,16 @@ describe('parseManifest', () => {
   it('custom with size is accepted', () => {
     const json = variant((m) => (m.profiles.hero = { preset: 'custom', size: [800, 400], format: 'jpeg', out: 'c/{locale}.jpg' }))
     expect(parseManifest(json, registry).profiles.hero.size).toEqual([800, 400])
+  })
+
+  it('source keys and project template names follow SLOT_PATTERN (R21)', () => {
+    const spaced = issuesOf(variant((m) => (m.sources['my logo'] = 'brand/logo.svg')))
+    expect(spaced.map((i) => i.path)).toEqual(['sources.my logo'])
+    const tmpl = issuesOf(variant((m) => (m.profiles['readme-banner'].template = 'project/bad name')))
+    expect(tmpl.map((i) => i.path)).toEqual(['profiles.readme-banner.template'])
+    const ok = variant((m) => (m.profiles['readme-banner'].template = 'project/hero.v2'))
+    expect(parseManifest(ok, registry).profiles['readme-banner'].template).toBe('project/hero.v2')
+    expect(SLOT_PATTERN.test('screen-home')).toBe(true)
   })
 
   it('custom size must be 1–8192 on each side', () => {

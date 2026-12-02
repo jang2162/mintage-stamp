@@ -9,9 +9,6 @@ import { currentFontHashes, inTransaction, reconcile, reconcileAll, type Reconci
 import * as projects from '../repo/projects.ts'
 import type { JobQueue } from '../worker.ts'
 
-/** 자리·템플릿 이름. 경로 한 칸에 들어가고 파일 이름으로도 안전한 글자만 받는다. */
-export const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
-
 /** 쓰기 라우트가 쓰는 의존성. 없으면 설정 오류이므로 500 으로 드러낸다. */
 export function writeDeps(c: Context<AppEnv>): { db: Db; blobs: BlobStore; queue: JobQueue } {
   const { db, blobs, queue } = c.get('deps')
@@ -45,23 +42,28 @@ async function reconcileDeps(c: Context<AppEnv>): Promise<ReconcileDeps & { queu
 }
 
 /**
- * write 와 그 프로젝트의 재조정을 한 트랜잭션으로 돌리고 워커를 깨운다.
- * write 가 changed: false 를 돌려주면(바뀐 것이 없으면) 재조정도 깨우기도 하지 않는다.
- * 재조정이 실패하면 write 도 되돌린다 — 저장됐는데 산출물이 따라오지 않은 상태를 남기지 않는다.
+ * write 를 먼저 커밋하고, 바뀐 것이 있으면 그 뒤에 프로젝트를 재조정하고 워커를 깨운다.
+ * write 가 changed: false 를 돌려주면 재조정도 깨우기도 하지 않는다.
+ * 재조정 실패(저장된 매니페스트를 새 core 가 거부하는 등)는 쓰기를 되돌리지 않는다 — 남기고 reconcileError 로 돌려준다.
+ * 업로드는 성공으로 답하고, 매니페스트 push 처럼 재조정 결과가 응답인 쪽만 그 오류를 던진다.
  */
 export async function writeAndReconcile<T>(
   c: Context<AppEnv>,
   project: string,
   write: () => { value: T; changed: boolean },
-): Promise<{ value: T; changed: boolean; counts: ManifestPushResponse | undefined }> {
-  // 폰트 해시는 비동기라 트랜잭션 밖에서 먼저 구한다. 트랜잭션 안에는 await 가 없다.
+): Promise<{ value: T; changed: boolean; counts?: ManifestPushResponse; reconcileError?: unknown }> {
+  // 폰트 해시는 비동기라 트랜잭션 밖에서 먼저 구한다.
   const deps = await reconcileDeps(c)
-  const out = inTransaction(deps.db, () => {
-    const w = write()
-    return { ...w, counts: w.changed ? reconcile(deps, project) : undefined }
-  })
-  if (out.changed) deps.queue.kick()
-  return out
+  const w = inTransaction(deps.db, write)
+  if (!w.changed) return w
+  try {
+    return { ...w, counts: reconcile(deps, project) }
+  } catch (reconcileError) {
+    console.error(`[reconcile] ${project} 재조정 실패 — 쓰기는 저장됐다`, reconcileError)
+    return { ...w, reconcileError }
+  } finally {
+    deps.queue.kick()
+  }
 }
 
 /** 모든 프로젝트를 재조정하고 워커를 깨운다. 실패한 프로젝트는 남기고 나머지는 계속 간다. */

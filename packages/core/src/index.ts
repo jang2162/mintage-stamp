@@ -6,7 +6,7 @@ export type { FingerprintInput } from './hash.ts'
 export { isLocaleCode, isLocalizedMap, LOCALE_PATTERN } from './locale.ts'
 export type { Localized } from './locale.ts'
 
-export { ManifestError, MAX_CUSTOM_SIDE, parseManifest, PROJECT_PATTERN } from './manifest.ts'
+export { ManifestError, MAX_CUSTOM_SIDE, parseManifest, PROJECT_PATTERN, SLOT_PATTERN } from './manifest.ts'
 export type { Manifest, ManifestIssue, ProfileDecl, ShotDecl } from './manifest.ts'
 
 export { builtinPresets } from './presets/data.ts'
