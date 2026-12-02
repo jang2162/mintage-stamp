@@ -39,6 +39,17 @@ describe('parseManifest', () => {
     expect(issues[0].message).toContain('{device}')
   })
 
+  it('requires {device} when devices is omitted and the preset has several', () => {
+    const issues = issuesOf(
+      variant((m) => {
+        delete m.profiles.appstore.devices
+        m.profiles.appstore.out = 'f/{locale}/{shot}.png'
+      }),
+    )
+    expect(issues[0].path).toBe('profiles.appstore.out')
+    expect(issues[0].message).toContain('{device}')
+  })
+
   it('requires {shot}', () => {
     const issues = issuesOf(variant((m) => (m.profiles.appstore.out = 'f/{locale}/{device}.png')))
     expect(issues[0].path).toBe('profiles.appstore.out')

@@ -118,7 +118,8 @@ function crossCheck(m: Manifest, presets: PresetRegistry): ManifestIssue[] {
 
     const axes: [string, number][] = [
       ['{locale}', preset?.localized ? (p.locales ?? m.locales).length : 1],
-      ['{device}', p.devices?.length ?? 1],
+      // devices 를 생략하면 전개가 프리셋의 기기를 전부 쓰므로 그 수로 센다.
+      ['{device}', p.devices?.length ?? (preset?.devices ? Object.keys(preset.devices).length : 1)],
       ['{shot}', p.shots?.length ?? 1],
     ]
     for (const [token, count] of axes) {
