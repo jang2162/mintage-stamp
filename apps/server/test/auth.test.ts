@@ -84,6 +84,14 @@ describe('scope matrix', () => {
   })
 })
 
+describe('createApp deps', () => {
+  it('rejects a missing db instead of falling back to memory', () => {
+    const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: 'https://stamp.example.com' })
+    // @ts-expect-error db 는 필수다
+    expect(() => createApp({ config })).toThrow(/db/)
+  })
+})
+
 describe('token management', () => {
   it('token has ms_ prefix and 32 bytes base64url', async () => {
     const { app } = setup()
