@@ -70,6 +70,20 @@ describe('expandProfile', () => {
     expect(en2.notes.join('\n')).toContain('screen-home: en 없음 → 공통 판 사용')
   })
 
+  it('shared-only source slot leaves no fallback note', () => {
+    const outs = expandManifest(manifest(), sources(), ctx)
+    const usingLogo = outs.filter((o) => Object.values(o.images).includes('h-logo'))
+    expect(usingLogo.map((o) => outputKeyId(o.key)).sort()).toEqual(['favicon/-/-/-', 'readme-banner/-/-/en'])
+    for (const o of usingLogo) expect(o.notes).toEqual([])
+  })
+
+  it('localized slot falling to the shared copy still notes it', () => {
+    const shared = sources((s) => (s['screen-home'] = { ja: 'h-home-ja', '*': 'h-home-shared' }))
+    const out = expandProfile('appstore', manifest(), shared, ctx).find((o) => outputKeyId(o.key) === 'appstore/home/iphone-6.9/en')!
+    expect(out.images.screen).toBe('h-home-shared')
+    expect(out.notes).toEqual(['screen-home: en 없음 → 공통 판 사용'])
+  })
+
   it('missing source fails the output', () => {
     const none = sources((s) => delete s['screen-list'])
     const out = expandProfile('appstore', manifest(), none, ctx)

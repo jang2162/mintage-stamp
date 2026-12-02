@@ -112,9 +112,11 @@ export function expandProfile(name: string, manifest: Manifest, sources: SourceI
     for (const { slot, optional } of requiredSlots(preset, template)) {
       const ref = mapping[slot] ?? slot
       const entry = sources[ref]
+      // 공통 판만 있는 자리는 공통 판이 정상 경로다. 언어별 판이 있는 자리에서 공통 판으로 내려갈 때만 대체로 적는다.
+      const localizedSlot = entry !== undefined && Object.keys(entry).some((k) => k !== '*')
       const order: [string, string][] = [
         [lang, ''],
-        ['*', `${ref}: ${lang} 없음 → 공통 판 사용`],
+        ['*', localizedSlot ? `${ref}: ${lang} 없음 → 공통 판 사용` : ''],
         [manifest.defaultLocale, `${ref}: ${lang} 없음 → ${manifest.defaultLocale} 판 사용`],
       ]
       const hit = entry ? order.find(([l]) => Object.hasOwn(entry, l)) : undefined
