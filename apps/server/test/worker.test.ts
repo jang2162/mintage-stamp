@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { generateOutput, sha256Hex } from '@mintage/core'
 import type { ExpandedOutput, GenerateContext, GeneratedFile, OutputFile } from '@mintage/core'
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { BlobStore } from '../src/blobs.ts'
 import { openDb } from '../src/db.ts'
 import type { Db } from '../src/db.ts'
@@ -197,6 +197,71 @@ describe('JobQueue', () => {
     // 다른 작업은 계속 돈다.
     expect(outputs.get(env.db, P, 'readme-banner/-/-/en')!.status).toBe('done')
     expect(jobsOf(env.db).find((j) => j.outputId === 'readme-banner/-/-/en')!.status).toBe('done')
+  }, 60_000)
+
+  it('corrupted expanded_json fails only that job without an unhandled rejection', async () => {
+    const env = setup(smallManifest())
+    reconcile(env.deps, P)
+    const favicon = 'favicon/-/-/-'
+    outputs.upsert(env.db, { ...outputs.get(env.db, P, favicon)!, expandedJson: '{ not json' })
+    const rejections: unknown[] = []
+    const onRejection = (r: unknown): void => void rejections.push(r)
+    process.on('unhandledRejection', onRejection)
+    try {
+      const q = startQueue(env, 1)
+      await q.drain()
+      // 처리되지 않은 거부는 다음 틱에 보고된다.
+      await new Promise((r) => setTimeout(r, 10))
+    } finally {
+      process.off('unhandledRejection', onRejection)
+    }
+    expect(rejections).toEqual([])
+    const o = outputs.get(env.db, P, favicon)!
+    expect(o.status).toBe('failed')
+    expect(o.error).toBeTypeOf('string')
+    const job = jobsOf(env.db).find((j) => j.outputId === favicon)!
+    expect(job.status).toBe('failed')
+    expect(job.error).toBe(o.error)
+    expect(outputs.get(env.db, P, 'readme-banner/-/-/en')!.status).toBe('done')
+  }, 60_000)
+
+  it('a failure while recording the result is logged and the queue keeps going', async () => {
+    const env = setup(smallManifest())
+    reconcile(env.deps, P)
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const rejections: unknown[] = []
+    const onRejection = (r: unknown): void => void rejections.push(r)
+    process.on('unhandledRejection', onRejection)
+    let loggedCalls: unknown[][] = []
+    let calls = 0
+    const generate: Generate = async (out) => {
+      // 첫 작업의 결과 기록이 DB 오류로 실패하게 만든다(기록 트랜잭션 안의 첫 쓰기가 막힌다).
+      if (calls++ === 0)
+        env.db.exec(`CREATE TEMP TRIGGER block_outputs BEFORE UPDATE ON outputs BEGIN SELECT RAISE(ABORT, 'disk on fire'); END`)
+      else env.db.exec('DROP TRIGGER IF EXISTS block_outputs')
+      return [{ name: out.outPath, bytes: new TextEncoder().encode(out.fingerprint), contentType: 'image/png' }]
+    }
+    try {
+      const q = startQueue(env, 1, generate)
+      await q.drain()
+      await new Promise((r) => setTimeout(r, 10))
+    } finally {
+      process.off('unhandledRejection', onRejection)
+      // mockRestore 는 호출 기록을 지우므로 먼저 옮겨 둔다.
+      loggedCalls = [...logged.mock.calls]
+      logged.mockRestore()
+    }
+    expect(rejections).toEqual([])
+    expect(calls).toBe(2)
+    expect(loggedCalls).toHaveLength(1)
+    const [, detail] = loggedCalls[0] as [string, { recordError: Error }]
+    expect(detail.recordError.message).toContain('disk on fire')
+    // 기록에 실패한 작업은 running 으로 남는다(재시작 때 다시 돈다). 다른 작업은 끝난다.
+    expect(
+      jobsOf(env.db)
+        .map((j) => j.status)
+        .sort(),
+    ).toEqual(['done', 'running'])
   }, 60_000)
 
   it('concurrency respected', async () => {

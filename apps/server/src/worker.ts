@@ -69,15 +69,20 @@ export class JobQueue {
   }
 
   #pump(): void {
-    while (this.#started && this.#running.size < this.#deps.concurrency) {
-      const job = jobs.claimNext(this.#deps.db)
-      if (!job) break
-      const p: Promise<void> = this.#run(job).finally(() => {
-        this.#running.delete(p)
-        this.#pump()
-        this.#notifyIdle()
-      })
-      this.#running.add(p)
+    try {
+      while (this.#started && this.#running.size < this.#deps.concurrency) {
+        const job = jobs.claimNext(this.#deps.db)
+        if (!job) break
+        const p: Promise<void> = this.#run(job).finally(() => {
+          this.#running.delete(p)
+          this.#pump()
+          this.#notifyIdle()
+        })
+        this.#running.add(p)
+      }
+    } catch (e) {
+      // 꺼내기 자체가 실패해도(DB 오류) 프로세스를 죽이지 않는다. 다음 kick·타이머에 다시 본다.
+      console.error('[worker] 작업을 꺼내지 못했다', e)
     }
   }
 
@@ -88,7 +93,27 @@ export class JobQueue {
     for (const w of waiters) w()
   }
 
+  /**
+   * 어떤 경로로도 거부하지 않는다. #pump 는 finally 만 붙이므로 여기서 새는 예외는 처리되지 않은 거부가 되어 서버를 죽인다.
+   * 작업의 실패는 그 작업을 failed 로 닫고, 그 기록마저 실패하면(DB 오류) 남기기만 하고 다음 작업으로 간다 — 작업은 running 으로 남아 재시작 때 다시 돈다.
+   */
   async #run(job: JobRow): Promise<void> {
+    try {
+      await this.#execute(job)
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e)
+      try {
+        this.#settle(job, (current) => {
+          outputs.upsert(this.#deps.db, { ...current, status: 'failed', error: message })
+          jobs.finishIf(this.#deps.db, job.id, 'running', 'failed', message)
+        })
+      } catch (recordError) {
+        console.error(`[worker] 작업 ${job.id} 의 실패를 기록하지 못했다`, { cause: e, recordError })
+      }
+    }
+  }
+
+  async #execute(job: JobRow): Promise<void> {
     const { db, blobs } = this.#deps
     const out = outputs.get(db, job.project, job.outputId)
     if (!out || out.fingerprint !== job.fingerprint) {
@@ -96,18 +121,13 @@ export class JobQueue {
       return
     }
     const expanded = JSON.parse(out.expandedJson) as ExpandedOutput
-    let stored: OutputFile[]
-    try {
-      const files = await this.#generate(expanded, await this.#context(job.project, expanded))
-      stored = files.map((f) => ({ path: f.name, hash: blobs.put(f.bytes), contentType: f.contentType, size: f.bytes.length }))
-    } catch (e) {
-      const message = e instanceof Error ? e.message : String(e)
-      this.#settle(job, (current) => {
-        outputs.upsert(db, { ...current, status: 'failed', error: message })
-        jobs.finishIf(db, job.id, 'running', 'failed', message)
-      })
-      return
-    }
+    const files = await this.#generate(expanded, await this.#context(job.project, expanded))
+    const stored: OutputFile[] = files.map((f) => ({
+      path: f.name,
+      hash: blobs.put(f.bytes),
+      contentType: f.contentType,
+      size: f.bytes.length,
+    }))
     this.#settle(job, (current) => {
       outputs.upsert(db, { ...current, status: 'done', filesJson: JSON.stringify(stored), error: null })
       jobs.finishIf(db, job.id, 'running', 'done')
