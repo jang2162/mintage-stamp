@@ -47,16 +47,16 @@ const localizedString = z.union([z.string(), z.record(locale, z.string())])
 const vars = z.record(z.string(), localizedString)
 const slots = z.record(z.string(), z.string())
 
-const shotSchema = z.object({
+const shotSchema = z.strictObject({
   id: z.string().regex(/^[a-z0-9-]+$/, '소문자·숫자·하이픈만 쓸 수 있습니다'),
   sources: slots.optional(),
   vars: vars.optional(),
 })
 
-const profileSchema = z.object({
+const profileSchema = z.strictObject({
   preset: z.string(),
   template: z.string().optional(),
-  locales: z.array(locale).optional(),
+  locales: z.array(locale).min(1).optional(),
   devices: z.array(z.string()).optional(),
   sources: slots.optional(),
   vars: vars.optional(),
@@ -65,7 +65,7 @@ const profileSchema = z.object({
   background: z.string().optional(),
 })
 
-const manifestSchema = z.object({
+const manifestSchema = z.strictObject({
   server: z.string(),
   project: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/, '소문자·숫자·하이픈, 63자 이하'),
   capture: z.string().optional(),
@@ -91,11 +91,29 @@ function crossCheck(m: Manifest, presets: PresetRegistry): ManifestIssue[] {
     if (!preset) {
       add(`${base}.preset`, `알 수 없는 프리셋입니다: ${p.preset}`)
     } else {
+      // custom 처럼 출력이 아직 정해지지 않은 프리셋은 산출물 0개로 조용히 지나가지 않게 막는다.
+      if (preset.outputs.length === 0) add(`${base}.preset`, `아직 지원하지 않는 프리셋입니다: ${preset.id}`)
+      // 묶음은 생성기가 정한 이름들을 out 아래에 쓰므로 out 이 디렉터리여야 한다.
+      if (preset.kind !== 'template' && !p.out.endsWith('/')) {
+        add(`${base}.out`, `프리셋 ${preset.id} 는 여러 파일을 만들므로 out 이 / 로 끝나야 합니다`)
+      }
+      const seenDevices = new Set<string>()
       p.devices?.forEach((d, i) => {
         if (!preset.devices || !Object.hasOwn(preset.devices, d)) {
           add(`${base}.devices.${i}`, `프리셋 ${p.preset} 에 없는 기기입니다: ${d}`)
+        } else if (seenDevices.has(d)) {
+          add(`${base}.devices.${i}`, `기기가 겹칩니다: ${d}`)
         }
+        seenDevices.add(d)
       })
+      const { minCount, maxCount } = preset.constraints ?? {}
+      const shots = p.shots?.length
+      if (shots !== undefined && maxCount !== undefined && shots > maxCount) {
+        add(`${base}.shots`, `프리셋 ${preset.id} 는 최대 ${maxCount}장입니다 (지금 ${shots}장)`)
+      }
+      if (shots !== undefined && minCount !== undefined && shots < minCount) {
+        add(`${base}.shots`, `프리셋 ${preset.id} 는 최소 ${minCount}장입니다 (지금 ${shots}장)`)
+      }
     }
 
     p.locales?.forEach((l, i) => {
@@ -134,7 +152,12 @@ function crossCheck(m: Manifest, presets: PresetRegistry): ManifestIssue[] {
 export function parseManifest(json: unknown, presets: PresetRegistry): Manifest {
   const parsed = manifestSchema.safeParse(json)
   if (!parsed.success) {
-    throw new ManifestError(parsed.error.issues.map((i) => ({ path: dot(i.path), message: i.message })))
+    throw new ManifestError(
+      parsed.error.issues.map((i) => ({
+        path: dot(i.path),
+        message: i.code === 'unrecognized_keys' ? `알 수 없는 키입니다: ${i.keys.join(', ')}` : i.message,
+      })),
+    )
   }
   const d = parsed.data
   const m: Manifest = { ...d, defaultLocale: d.defaultLocale ?? d.locales[0] }

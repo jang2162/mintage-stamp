@@ -95,6 +95,48 @@ describe('parseManifest', () => {
     expect(issues.length).toBeGreaterThanOrEqual(2)
   })
 
+  it('rejects more shots than the preset allows', () => {
+    const issues = issuesOf(
+      variant((m) => {
+        m.profiles.appstore.shots = Array.from({ length: 11 }, (_, i) => ({ id: `s${i}`, sources: { screen: 'screen-home' } }))
+      }),
+    )
+    expect(issues.map((i) => i.path)).toEqual(['profiles.appstore.shots'])
+    expect(issues[0].message).toContain('10')
+  })
+
+  it('rejects presets without outputs', () => {
+    const issues = issuesOf(variant((m) => (m.profiles.custom = { preset: 'custom', out: 'c/{locale}.png' })))
+    expect(issues).toEqual([{ path: 'profiles.custom.preset', message: '아직 지원하지 않는 프리셋입니다: custom' }])
+  })
+
+  it('bundle presets need a directory out', () => {
+    const issues = issuesOf(variant((m) => (m.profiles.logo = { preset: 'logo', out: 'brand/logo.png' })))
+    expect(issues.map((i) => i.path)).toEqual(['profiles.logo.out'])
+    expect(issues[0].message).toContain('/')
+    expect(issuesOf(variant((m) => (m.profiles.favicon.out = 'public')))[0].path).toBe('profiles.favicon.out')
+    expect(() =>
+      parseManifest(
+        variant((m) => (m.profiles.logo = { preset: 'logo', out: 'brand/' })),
+        registry,
+      ),
+    ).not.toThrow()
+  })
+
+  it('rejects unknown keys at every level', () => {
+    expect(issuesOf(variant((m) => (m.extra = 1)))[0].path).toBe('')
+    expect(issuesOf(variant((m) => (m.profiles.appstore.device = ['ipad-13'])))[0].path).toBe('profiles.appstore')
+    expect(issuesOf(variant((m) => (m.profiles.appstore.shots[0].var = {})))[0].path).toBe('profiles.appstore.shots.0')
+  })
+
+  it('rejects empty locales and duplicate devices', () => {
+    expect(issuesOf(variant((m) => (m.profiles.appstore.locales = [])))[0].path).toBe('profiles.appstore.locales')
+    expect(issuesOf(variant((m) => (m.locales = [])))[0].path).toBe('locales')
+    const dup = issuesOf(variant((m) => (m.profiles.appstore.devices = ['ipad-13', 'iphone-6.9', 'ipad-13'])))
+    expect(dup.map((i) => i.path)).toEqual(['profiles.appstore.devices.2'])
+    expect(dup[0].message).toContain('ipad-13')
+  })
+
   it("locales default to ['en']", () => {
     const m = parseManifest({ server: 's', project: 'p', sources: {}, profiles: {} }, registry)
     expect(m.locales).toEqual(['en'])
