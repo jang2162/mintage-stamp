@@ -1,3 +1,5 @@
+import { posix } from 'node:path'
+
 import type { ExpandedOutput } from '../expand.ts'
 import type { FontSet } from '../fonts.ts'
 import { finishImage } from '../render/finish.ts'
@@ -5,28 +7,13 @@ import { renderTemplate } from '../render/template.ts'
 import type { TemplateDoc } from '../template/schema.ts'
 import { generateFavicon } from './favicon.ts'
 import { generateLogo } from './logo.ts'
+import { contentTypeOf } from './types.ts'
+import type { GeneratedFile } from './types.ts'
 
-export type GeneratedFile = { name: string; bytes: Uint8Array; contentType: string }
+export type { GeneratedFile } from './types.ts'
 
 /** templates 는 내장 + 프로젝트 업로드분(키 `builtin/…` 또는 `project/<이름>`). */
 export type GenerateContext = { loadBlob(hash: string): Promise<Uint8Array>; fonts: FontSet; templates: Record<string, TemplateDoc> }
-
-const CONTENT_TYPES: Record<string, string> = {
-  png: 'image/png',
-  jpeg: 'image/jpeg',
-  jpg: 'image/jpeg',
-  svg: 'image/svg+xml',
-  ico: 'image/x-icon',
-  webmanifest: 'application/manifest+json',
-  html: 'text/html',
-}
-
-export function contentTypeOf(name: string): string {
-  const ext = /\.([^./]+)$/.exec(name)?.[1]?.toLowerCase() ?? ''
-  const type = CONTENT_TYPES[ext]
-  if (!type) throw new Error(`알 수 없는 확장자입니다: ${name}`)
-  return type
-}
 
 async function generateTemplate(out: ExpandedOutput, ctx: GenerateContext): Promise<GeneratedFile[]> {
   const doc = out.templateId !== null ? ctx.templates[out.templateId] : undefined
@@ -53,8 +40,13 @@ export async function generateOutput(out: ExpandedOutput, ctx: GenerateContext):
     case 'template':
       return generateTemplate(out, ctx)
     case 'resize':
-      return generateLogo(out, ctx.loadBlob)
+      return underOutPath(out, await generateLogo(out, ctx.loadBlob))
     case 'favicon':
-      return generateFavicon(out, ctx.loadBlob)
+      return underOutPath(out, await generateFavicon(out, ctx.loadBlob))
   }
+}
+
+// 묶음 생성기는 파일 이름만 정한다. 서버와 CLI 가 각자 잇지 않도록 레포 기준 경로로 바꿔 돌려준다.
+function underOutPath(out: ExpandedOutput, files: GeneratedFile[]): GeneratedFile[] {
+  return files.map((f) => ({ ...f, name: posix.join(out.outPath, f.name) }))
 }

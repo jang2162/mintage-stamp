@@ -10,8 +10,8 @@ import { getNodeImageAdapter } from '@realfavicongenerator/image-adapter-node'
 import sharp from 'sharp'
 
 import type { ExpandedOutput } from '../expand.ts'
-import { contentTypeOf } from './index.ts'
-import type { GeneratedFile } from './index.ts'
+import { contentTypeOf } from './types.ts'
+import type { GeneratedFile } from './types.ts'
 
 async function toBytes(value: string | Buffer | Blob): Promise<Uint8Array> {
   if (typeof value === 'string') return new TextEncoder().encode(value)

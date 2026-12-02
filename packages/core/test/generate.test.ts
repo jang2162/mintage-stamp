@@ -70,7 +70,7 @@ describe('generateOutput', () => {
       const files = await generateOutput(bundle('logo', { logo: hash }), ctx)
       expect(files).toHaveLength(7)
       expect(files.every((f) => f.contentType === 'image/png')).toBe(true)
-      const big = files.find((f) => f.name === 'logo-512.png')!
+      const big = files.find((f) => f.name === 'public/logo-512.png')!
       expect(await size(big.bytes)).toEqual([512, 512])
       const meta = await sharp(big.bytes).metadata()
       expect(meta.hasAlpha).toBe(true)
@@ -81,36 +81,46 @@ describe('generateOutput', () => {
   it('logo-dark slot adds dark files', async () => {
     const files = await generateOutput(bundle('logo', { logo: 'h-logo-svg', 'logo-dark': 'h-logo-png' }), ctx)
     expect(files).toHaveLength(14)
-    expect(files.map((f) => f.name)).toContain('logo-dark-1024.png')
+    expect(files.map((f) => f.name)).toContain('public/logo-dark-1024.png')
+  })
+
+  it('logo file names come from the preset output names', async () => {
+    const out = bundle('logo', { logo: 'h-logo-svg', 'logo-dark': 'h-logo-png' })
+    out.preset = { ...out.preset, outputs: [{ name: 'mark-small.png', width: 16, height: 16, format: 'png', alpha: true }] }
+    out.outPath = 'brand/icons/'
+    const files = await generateOutput(out, ctx)
+    expect(files.map((f) => f.name)).toEqual(['brand/icons/mark-small.png', 'brand/icons/mark-dark-small.png'])
   })
 
   it('favicon bundle', async () => {
     const files = await generateOutput(bundle('favicon', { icon: 'h-logo-svg' }), ctx)
     expect(new Set(files.map((f) => f.name))).toEqual(
-      new Set([
-        'favicon.ico',
-        'favicon.svg',
-        'favicon-96x96.png',
-        'apple-touch-icon.png',
-        'web-app-manifest-192x192.png',
-        'web-app-manifest-512x512.png',
-        'site.webmanifest',
-        'favicon.html',
-      ]),
+      new Set(
+        [
+          'favicon.ico',
+          'favicon.svg',
+          'favicon-96x96.png',
+          'apple-touch-icon.png',
+          'web-app-manifest-192x192.png',
+          'web-app-manifest-512x512.png',
+          'site.webmanifest',
+          'favicon.html',
+        ].map((n) => `public/${n}`),
+      ),
     )
-    const html = new TextDecoder().decode(files.find((f) => f.name === 'favicon.html')!.bytes)
+    const html = new TextDecoder().decode(files.find((f) => f.name === 'public/favicon.html')!.bytes)
     expect(html).toContain('<link rel="icon"')
     const types = Object.fromEntries(files.map((f) => [f.name, f.contentType]))
-    expect(types['favicon.ico']).toBe('image/x-icon')
-    expect(types['favicon.svg']).toBe('image/svg+xml')
-    expect(types['site.webmanifest']).toBe('application/manifest+json')
-    expect(types['favicon.html']).toBe('text/html')
+    expect(types['public/favicon.ico']).toBe('image/x-icon')
+    expect(types['public/favicon.svg']).toBe('image/svg+xml')
+    expect(types['public/site.webmanifest']).toBe('application/manifest+json')
+    expect(types['public/favicon.html']).toBe('text/html')
     expect(metadataChunks(files)).toEqual([])
   })
 
   it('favicon accepts png source', async () => {
     const files = await generateOutput(bundle('favicon', { icon: 'h-logo-png' }), ctx)
-    expect(files.map((f) => f.name)).toContain('favicon.ico')
+    expect(files.map((f) => f.name)).toContain('public/favicon.ico')
     expect(metadataChunks(files)).toEqual([])
   })
 
