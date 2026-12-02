@@ -173,9 +173,26 @@ describe('reconcile', () => {
   it('reconcileAll covers every project', () => {
     const { db, deps } = setup()
     projects.ensure(db, 'empty')
-    reconcileAll(deps)
+    expect(reconcileAll(deps)).toEqual([
+      { project: 'empty', result: { outputs: 0, queued: 0, unchanged: 0, failed: 0, removed: 0 } },
+      { project: P, result: { outputs: TOTAL, queued: TOTAL, unchanged: 0, failed: 0, removed: 0 } },
+    ])
     expect(outputs.list(db, P)).toHaveLength(TOTAL)
     expect(jobsOf(db).filter((j) => j.status === 'queued')).toHaveLength(TOTAL)
+  })
+
+  it('reconcileAll isolates a project whose manifest no longer parses', () => {
+    const { db, deps } = setup()
+    // 'a-broken' 이 P 보다 먼저 돌아 실패 뒤에도 계속 가는지 본다.
+    projects.ensure(db, 'a-broken')
+    manifests.put(db, 'a-broken', JSON.stringify({ project: 'a-broken', profiles: { x: { preset: 'nope' } } }))
+    const results = reconcileAll(deps)
+    expect(results.map((r) => r.project)).toEqual(['a-broken', P])
+    const broken = results[0]
+    expect('error' in broken && broken.error).toBeInstanceOf(Error)
+    expect(results[1]).toEqual({ project: P, result: { outputs: TOTAL, queued: TOTAL, unchanged: 0, failed: 0, removed: 0 } })
+    expect(outputs.list(db, 'a-broken')).toHaveLength(0)
+    expect(outputs.list(db, P)).toHaveLength(TOTAL)
   })
 })
 

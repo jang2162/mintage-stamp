@@ -3,6 +3,7 @@ import type { Db } from '../db.ts'
 export type SourceRow = {
   project: string
   slot: string
+  /** 언어 코드. 공통 판은 '*' */
   locale: string
   version: number
   hash: string

@@ -46,11 +46,11 @@ export function projectTemplates(db: Db, blobs: BlobStore, project: string): Rec
   return all
 }
 
-/** 자리 → 언어 → 최신 판 해시. 공통 판은 '*' 로 둔다(빈 문자열로 저장된 것도 공통 판으로 읽는다). */
+/** 자리 → 언어 → 최신 판 해시. 공통 판은 DB 에도 '*' 로 저장돼 있다. */
 export function sourceIndex(db: Db, project: string): SourceIndex {
   const index: SourceIndex = {}
   for (const s of sources.latest(db, project)) {
-    ;(index[s.slot] ??= {})[s.locale === '' ? '*' : s.locale] = s.hash
+    ;(index[s.slot] ??= {})[s.locale] = s.hash
   }
   return index
 }
@@ -128,7 +128,18 @@ export function reconcile(deps: ReconcileDeps, project: string): ManifestPushRes
   })
 }
 
-/** 모든 프로젝트를 재조정한다(기동 시, 폰트가 바뀌었을 때). */
-export function reconcileAll(deps: ReconcileDeps): void {
-  for (const project of projects.list(deps.db)) reconcile(deps, project)
+export type ProjectReconcileResult = { project: string; result: ManifestPushResponse } | { project: string; error: unknown }
+
+/**
+ * 모든 프로젝트를 재조정한다(기동 시, 폰트가 바뀌었을 때).
+ * 한 프로젝트가 실패해도(저장된 매니페스트를 새 코어가 거부하는 등) 나머지는 계속 돌고, 결과는 프로젝트마다 돌려준다.
+ */
+export function reconcileAll(deps: ReconcileDeps): ProjectReconcileResult[] {
+  return projects.list(deps.db).map((project) => {
+    try {
+      return { project, result: reconcile(deps, project) }
+    } catch (error) {
+      return { project, error }
+    }
+  })
 }
