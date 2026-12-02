@@ -130,13 +130,17 @@ export function reconcile(deps: ReconcileDeps, project: string): ManifestPushRes
       const keep =
         prev !== undefined &&
         prev.fingerprint === e.fingerprint &&
-        (prev.status === 'done' || (prev.status === 'pending' && jobs.hasActive(db, project, id, e.fingerprint)))
+        // 생성 실패(failed 인데 지문이 있음)는 입력이 같으면 다시 돌려도 같으므로 재시도하지 않는다.
+        // 전개 오류로 failed 인 행은 지문이 '' 라 여기 걸리지 않는다.
+        (prev.status === 'done' ||
+          prev.status === 'failed' ||
+          (prev.status === 'pending' && jobs.hasActive(db, project, id, e.fingerprint)))
       if (keep) {
         // 작업은 만들지 않되, 지문에 안 드는 전개값(notes 등)은 최신으로 맞춘다.
         if (prev.expandedJson !== row.expandedJson || prev.notesJson !== row.notesJson || prev.keyJson !== row.keyJson) {
           outputs.upsert(db, { ...prev, ...row })
         }
-        if (prev.status === 'done') counts.unchanged++
+        if (prev.status !== 'pending') counts.unchanged++
         else counts.queued++
         continue
       }

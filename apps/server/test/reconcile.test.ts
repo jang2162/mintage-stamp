@@ -181,6 +181,29 @@ describe('reconcile', () => {
     expect(banner.error).not.toContain('알 수 없는 템플릿')
   })
 
+  it('generation-failed output is not requeued until its fingerprint changes', () => {
+    const { db, blobs, deps } = setup()
+    reconcile(deps, P)
+    completeAll(db)
+    // 워커가 생성에 실패한 것처럼: 지문은 그대로, 상태만 failed.
+    const id = 'appstore/list/iphone-6.9/en'
+    const o = outputs.get(db, P, id)!
+    outputs.upsert(db, { ...o, status: 'failed', error: '생성 실패' })
+    const before = jobsOf(db).length
+
+    expect(reconcile(deps, P)).toEqual({ outputs: TOTAL, queued: 0, unchanged: TOTAL, failed: 0, removed: 0 })
+    expect(jobsOf(db)).toHaveLength(before)
+    expect(outputs.get(db, P, id)).toMatchObject({ status: 'failed', error: '생성 실패', fingerprint: o.fingerprint })
+
+    sources.put(db, { project: P, slot: 'screen-list', locale: 'en', hash: blobs.put(image('wide.png')), contentType: 'image/png' })
+    expect(reconcile(deps, P)).toEqual({ outputs: TOTAL, queued: 2, unchanged: TOTAL - 2, failed: 0, removed: 0 })
+    const after = outputs.get(db, P, id)!
+    expect(after.status).toBe('pending')
+    expect(after.error).toBeNull()
+    expect(after.fingerprint).not.toBe(o.fingerprint)
+    expect(jobsOf(db).filter((j) => j.outputId === id && j.status === 'queued')).toHaveLength(1)
+  })
+
   it('no duplicate job for same fingerprint', () => {
     const { db, deps } = setup()
     reconcile(deps, P)
