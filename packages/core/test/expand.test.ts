@@ -149,6 +149,18 @@ describe('expandProfile', () => {
     expect(reordered.fingerprint).toBe(a.fingerprint)
   })
 
+  it('fingerprint changes with out path', () => {
+    const a = expandProfile('readme-banner', manifest(), sources(), ctx)[0]
+    const moved = expandProfile(
+      'readme-banner',
+      manifest((m) => (m.profiles['readme-banner'].out = 'docs/banner-2.png')),
+      sources(),
+      ctx,
+    )[0]
+    expect(moved.outPath).toBe('docs/banner-2.png')
+    expect(moved.fingerprint).not.toBe(a.fingerprint)
+  })
+
   it('readme-banner limited to en', () => {
     const out = expandProfile('readme-banner', manifest(), sources(), ctx)
     expect(out).toHaveLength(1)

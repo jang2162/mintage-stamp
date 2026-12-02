@@ -34,16 +34,31 @@ export async function loadFontSet(db: Db, blobs: BlobStore): Promise<{ fonts: Fo
   return { fonts: new FontSet(faces), hashes: faces.map((f) => f.hash) }
 }
 
-/** 내장 템플릿에 프로젝트 템플릿을 project/<name> 으로 더한다. */
-export function projectTemplates(db: Db, blobs: BlobStore, project: string): Record<string, TemplateDoc> {
+/**
+ * 내장 템플릿에 프로젝트 템플릿을 project/<name> 으로 더한다.
+ * 읽지 못한 템플릿은 templates 에서 빼고 errors 에 원인을 남긴다 — 재조정이 그 템플릿을 쓰는 산출물만 원인과 함께 실패시킨다.
+ */
+export function loadProjectTemplates(
+  db: Db,
+  blobs: BlobStore,
+  project: string,
+): { templates: Record<string, TemplateDoc>; errors: Record<string, string> } {
   const all: Record<string, TemplateDoc> = { ...builtinTemplates }
+  const errors: Record<string, string> = {}
   for (const t of templates.list(db, project)) {
-    // 업로드 때 검사를 마친 문서다. 그래도 읽을 수 없으면 빼 두어 전개가 「알 수 없는 템플릿」으로 그 산출물만 실패시키게 한다.
+    const id = `project/${t.name}`
     try {
-      all[`project/${t.name}`] = parseTemplate(JSON.parse(new TextDecoder().decode(blobs.get(t.hash))))
-    } catch {}
+      all[id] = parseTemplate(JSON.parse(new TextDecoder().decode(blobs.get(t.hash))))
+    } catch (e) {
+      errors[id] = e instanceof Error ? e.message : String(e)
+    }
   }
-  return all
+  return { templates: all, errors }
+}
+
+/** 내장 템플릿 + 읽을 수 있는 프로젝트 템플릿. */
+export function projectTemplates(db: Db, blobs: BlobStore, project: string): Record<string, TemplateDoc> {
+  return loadProjectTemplates(db, blobs, project).templates
 }
 
 /** 자리 → 언어 → 최신 판 해시. 공통 판은 DB 에도 '*' 로 저장돼 있다. */
@@ -77,11 +92,19 @@ export function reconcile(deps: ReconcileDeps, project: string): ManifestPushRes
     if (!stored) return counts
 
     const manifest = parseManifest(JSON.parse(stored.json), builtinPresets)
+    const loaded = loadProjectTemplates(db, blobs, project)
     const expanded = expandManifest(manifest, sourceIndex(db, project), {
       presets: builtinPresets,
-      templates: projectTemplates(db, blobs, project),
+      templates: loaded.templates,
       fontHashes: deps.fontHashes,
     })
+    // 읽지 못한 템플릿은 전개가 「알 수 없는 템플릿」으로 적는다. 실제 원인으로 바꿔 쓴다.
+    for (const e of expanded) {
+      const cause = e.templateId !== null ? loaded.errors[e.templateId] : undefined
+      if (cause !== undefined && e.error !== undefined) {
+        e.error = e.error.replace(`알 수 없는 템플릿입니다: ${e.templateId}`, `템플릿을 읽을 수 없음: ${e.templateId}: ${cause}`)
+      }
+    }
     counts.outputs = expanded.length
 
     const seen = new Set<string>()
@@ -103,12 +126,17 @@ export function reconcile(deps: ReconcileDeps, project: string): ManifestPushRes
         counts.failed++
         continue
       }
-      if (prev?.status === 'done' && prev.fingerprint === e.fingerprint) {
-        counts.unchanged++
-        continue
-      }
-      if (prev?.status === 'pending' && prev.fingerprint === e.fingerprint && jobs.hasActive(db, project, id, e.fingerprint)) {
-        counts.queued++
+      const keep =
+        prev !== undefined &&
+        prev.fingerprint === e.fingerprint &&
+        (prev.status === 'done' || (prev.status === 'pending' && jobs.hasActive(db, project, id, e.fingerprint)))
+      if (keep) {
+        // 작업은 만들지 않되, 지문에 안 드는 전개값(notes 등)은 최신으로 맞춘다.
+        if (prev.expandedJson !== row.expandedJson || prev.notesJson !== row.notesJson || prev.keyJson !== row.keyJson) {
+          outputs.upsert(db, { ...prev, ...row })
+        }
+        if (prev.status === 'done') counts.unchanged++
+        else counts.queued++
         continue
       }
       // 새로 만들어질 때까지 이전 파일은 그대로 내려준다.

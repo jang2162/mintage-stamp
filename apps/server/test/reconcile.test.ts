@@ -137,6 +137,50 @@ describe('reconcile', () => {
     }
   })
 
+  it('changing only out requeues that profile', () => {
+    const { db, deps } = setup()
+    reconcile(deps, P)
+    completeAll(db)
+    const m = exampleManifest()
+    m.profiles['readme-banner'].out = 'docs/images/banner-2.png'
+    manifests.put(db, P, JSON.stringify(m))
+
+    expect(reconcile(deps, P)).toEqual({ outputs: TOTAL, queued: 1, unchanged: TOTAL - 1, failed: 0, removed: 0 })
+    const banner = outputs.get(db, P, 'readme-banner/-/-/en')!
+    expect(banner.status).toBe('pending')
+    expect(JSON.parse(banner.expandedJson).outPath).toBe('docs/images/banner-2.png')
+  })
+
+  it('matching fingerprint still refreshes stored expansion and notes', () => {
+    const { db, deps } = setup()
+    reconcile(deps, P)
+    completeAll(db)
+    for (const o of outputs.list(db, P)) outputs.upsert(db, { ...o, expandedJson: '{}', notesJson: '["stale"]' })
+    const before = jobsOf(db).length
+
+    expect(reconcile(deps, P)).toEqual({ outputs: TOTAL, queued: 0, unchanged: TOTAL, failed: 0, removed: 0 })
+    expect(jobsOf(db)).toHaveLength(before)
+    for (const o of outputs.list(db, P)) {
+      expect(o.status).toBe('done')
+      expect(JSON.parse(o.expandedJson).outPath).toBeTypeOf('string')
+      expect(o.notesJson).not.toBe('["stale"]')
+    }
+  })
+
+  it('unreadable project template fails its outputs with the cause', () => {
+    const { db, blobs, deps } = setup()
+    templates.put(db, P, 'broken', blobs.put(new TextEncoder().encode('{ not json')))
+    const m = exampleManifest()
+    m.profiles['readme-banner'].template = 'project/broken'
+    manifests.put(db, P, JSON.stringify(m))
+
+    expect(reconcile(deps, P)).toMatchObject({ outputs: TOTAL, failed: 1 })
+    const banner = outputs.get(db, P, 'readme-banner/-/-/en')!
+    expect(banner.status).toBe('failed')
+    expect(banner.error).toMatch(/^템플릿을 읽을 수 없음: project\/broken: .+/)
+    expect(banner.error).not.toContain('알 수 없는 템플릿')
+  })
+
   it('no duplicate job for same fingerprint', () => {
     const { db, deps } = setup()
     reconcile(deps, P)

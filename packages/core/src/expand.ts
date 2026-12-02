@@ -174,7 +174,7 @@ export function expandProfile(name: string, manifest: Manifest, sources: SourceI
           sources: usedSources,
           template: templateHash,
           preset: { id: preset.id, version: preset.version },
-          settings: { output, device, vars, background: profile.background, key, locale: lang },
+          settings: { output, device, vars, background: profile.background, key, locale: lang, outPath: result.outPath },
           renderer: RENDERER_VERSION,
           fonts: ctx.fontHashes,
         })
