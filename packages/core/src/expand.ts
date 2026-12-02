@@ -3,7 +3,7 @@ import { isLocalizedMap } from './locale.ts'
 import type { Localized } from './locale.ts'
 import type { Manifest, ShotDecl } from './manifest.ts'
 import type { DeviceSpec, OutputSpec, Preset, PresetRegistry } from './presets/types.ts'
-import { templateSlots } from './template/schema.ts'
+import { templateSlots, templateVars } from './template/schema.ts'
 import type { TemplateDoc } from './template/schema.ts'
 
 /** 원본 자리 → ('*' 또는 언어) → 원본 해시. 서버가 저장된 원본으로 만든다. */
@@ -73,7 +73,21 @@ export function expandProfile(name: string, manifest: Manifest, sources: SourceI
   const devices = profile.devices ?? (preset.devices ? Object.keys(preset.devices) : [null])
   const shots = profile.shots ?? [null]
   // 템플릿 종류만 출력 항목마다 늘어난다. 묶음 종류는 조합마다 하나이고 outputs[0] 이 기준 크기다.
-  const outputs = preset.kind === 'template' ? preset.outputs : preset.outputs.slice(0, 1)
+  // custom 은 프리셋에 출력이 없고 프로필의 size·format 으로 하나를 만든다(size 는 parseManifest 가 강제한다).
+  const outputs: OutputSpec[] =
+    preset.id === 'custom' && profile.size
+      ? [
+          {
+            name: 'custom',
+            width: profile.size[0],
+            height: profile.size[1],
+            format: profile.format ?? 'png',
+            alpha: profile.format !== 'jpeg',
+          },
+        ]
+      : preset.kind === 'template'
+        ? preset.outputs
+        : preset.outputs.slice(0, 1)
 
   const templateId = preset.kind === 'template' ? (profile.template ?? preset.defaultTemplate ?? null) : null
   const template = templateId !== null ? ctx.templates[templateId] : undefined
@@ -105,6 +119,10 @@ export function expandProfile(name: string, manifest: Manifest, sources: SourceI
         vars[k] = v as string
       }
     }
+
+    // 선언됐지만 언어 값이 없는 변수는 위에서 이미 적었으므로 아예 선언되지 않은 것만 모은다.
+    const missingVars = template ? templateVars(template).filter((v) => vars[v] === undefined && !Object.hasOwn(declared, v)) : []
+    if (missingVars.length > 0) errors.push(`변수 없음: ${missingVars.join(', ')}`)
 
     const images: Record<string, string> = {}
     const usedSources: Record<string, string> = {}

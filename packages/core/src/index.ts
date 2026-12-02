@@ -29,3 +29,15 @@ export type { GenerateContext, GeneratedFile } from './generate/index.ts'
 
 export { expandManifest, expandProfile, outputKeyId } from './expand.ts'
 export type { ExpandContext, ExpandedOutput, OutputKey, SourceIndex } from './expand.ts'
+
+export { API_LEVEL } from './api.ts'
+export type {
+  ApiError,
+  HealthResponse,
+  JobsResponse,
+  ManifestPushResponse,
+  OutputFile,
+  OutputInfo,
+  OutputStatus,
+  SourceInfo,
+} from './api.ts'

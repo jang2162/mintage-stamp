@@ -19,6 +19,9 @@ export type ProfileDecl = {
   shots?: ShotDecl[]
   out: string
   background?: string
+  /** custom 프리셋만 쓴다. [너비, 높이] */
+  size?: [number, number]
+  format?: 'png' | 'jpeg'
 }
 
 export type Manifest = {
@@ -57,12 +60,14 @@ const profileSchema = z.strictObject({
   preset: z.string(),
   template: z.string().optional(),
   locales: z.array(locale).min(1).optional(),
-  devices: z.array(z.string()).optional(),
+  devices: z.array(z.string()).min(1).optional(),
   sources: slots.optional(),
   vars: vars.optional(),
-  shots: z.array(shotSchema).optional(),
+  shots: z.array(shotSchema).min(1).optional(),
   out: z.string(),
   background: z.string().optional(),
+  size: z.tuple([z.number().int().positive(), z.number().int().positive()]).optional(),
+  format: z.enum(['png', 'jpeg']).optional(),
 })
 
 const manifestSchema = z.strictObject({
@@ -91,8 +96,12 @@ function crossCheck(m: Manifest, presets: PresetRegistry): ManifestIssue[] {
     if (!preset) {
       add(`${base}.preset`, `알 수 없는 프리셋입니다: ${p.preset}`)
     } else {
-      // custom 처럼 출력이 아직 정해지지 않은 프리셋은 산출물 0개로 조용히 지나가지 않게 막는다.
-      if (preset.outputs.length === 0) add(`${base}.preset`, `아직 지원하지 않는 프리셋입니다: ${preset.id}`)
+      // custom 은 크기를 프로필에서 받는다. 그 밖에 출력이 없는 프리셋은 산출물 0개로 조용히 지나가지 않게 막는다.
+      if (preset.id === 'custom') {
+        if (!p.size) add(`${base}.size`, `프리셋 custom 은 size([너비, 높이])가 필요합니다`)
+      } else if (preset.outputs.length === 0) {
+        add(`${base}.preset`, `아직 지원하지 않는 프리셋입니다: ${preset.id}`)
+      }
       // 묶음은 생성기가 정한 이름들을 out 아래에 쓰므로 out 이 디렉터리여야 한다.
       if (preset.kind !== 'template' && !p.out.endsWith('/')) {
         add(`${base}.out`, `프리셋 ${preset.id} 는 여러 파일을 만들므로 out 이 / 로 끝나야 합니다`)

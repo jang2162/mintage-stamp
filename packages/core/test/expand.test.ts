@@ -172,6 +172,67 @@ describe('expandProfile', () => {
   })
 })
 
+describe('custom and template vars', () => {
+  it('custom with size expands to that size', () => {
+    const m = manifest((m) => {
+      m.profiles.hero = {
+        preset: 'custom',
+        template: 'builtin/banner-basic',
+        locales: ['en'],
+        size: [800, 400],
+        vars: { title: 'Hero', 'brand.background': '#000000', 'brand.foreground': '#ffffff' },
+        out: 'docs/hero.png',
+      }
+    })
+    const out = expandProfile('hero', m, sources(), ctx)
+    expect(out).toHaveLength(1)
+    expect(out[0].error).toBeUndefined()
+    expect(out[0].output).toEqual({ name: 'custom', width: 800, height: 400, format: 'png', alpha: true })
+    expect(out[0].outPath).toBe('docs/hero.png')
+    expect(out[0].fingerprint).toMatch(/^[0-9a-f]{64}$/)
+    expect(builtinPresets.get('custom')!.outputs).toEqual([])
+  })
+
+  it('custom jpeg has no alpha', () => {
+    const m = manifest((m) => {
+      m.profiles.hero = {
+        preset: 'custom',
+        template: 'builtin/banner-basic',
+        locales: ['en'],
+        size: [10, 20],
+        format: 'jpeg',
+        out: 'h.jpg',
+      }
+      m.profiles.hero.vars = m.profiles['readme-banner'].vars
+    })
+    expect(expandProfile('hero', m, sources(), ctx)[0].output).toEqual({
+      name: 'custom',
+      width: 10,
+      height: 20,
+      format: 'jpeg',
+      alpha: false,
+    })
+  })
+
+  it('missing template var fails that output only', () => {
+    const m = manifest((m) => {
+      m.profiles.other = structuredClone(m.profiles['readme-banner'])
+      m.profiles.other.out = 'docs/other.png'
+      delete m.profiles['readme-banner'].vars.title
+    })
+    const [broken] = expandProfile('readme-banner', m, sources(), ctx)
+    expect(broken.error).toBe('변수 없음: title')
+    expect(broken.fingerprint).toBe('')
+    const [ok] = expandProfile('other', m, sources(), ctx)
+    expect(ok.error).toBeUndefined()
+  })
+
+  it('lists several missing template vars sorted', () => {
+    const m = manifest((m) => (m.profiles['readme-banner'].vars = { 'brand.background': '#000000' }))
+    expect(expandProfile('readme-banner', m, sources(), ctx)[0].error).toBe('변수 없음: brand.foreground, title')
+  })
+})
+
 describe('outputKeyId', () => {
   it('uses - for empty axes', () => {
     expect(outputKeyId({ profile: 'favicon', shot: null, device: null, locale: null })).toBe('favicon/-/-/-')

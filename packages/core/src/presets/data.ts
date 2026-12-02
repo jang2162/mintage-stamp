@@ -121,7 +121,7 @@ const presets: Preset[] = [
     title: '사용자 정의',
     kind: 'template',
     localized: true,
-    // 크기·형식을 프로필에서 정하는 방법은 계획 2 에서 정한다. 지금은 산출물 0개다.
+    // 크기·형식은 프로필의 size·format 으로 정한다(expandProfile 이 출력 하나를 만든다).
     outputs: [],
     sources: [src('https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Formats/Image_types')],
   },

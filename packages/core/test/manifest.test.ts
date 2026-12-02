@@ -105,9 +105,33 @@ describe('parseManifest', () => {
     expect(issues[0].message).toContain('10')
   })
 
-  it('rejects presets without outputs', () => {
-    const issues = issuesOf(variant((m) => (m.profiles.custom = { preset: 'custom', out: 'c/{locale}.png' })))
-    expect(issues).toEqual([{ path: 'profiles.custom.preset', message: '아직 지원하지 않는 프리셋입니다: custom' }])
+  it('custom without size is rejected', () => {
+    const issues = issuesOf(variant((m) => (m.profiles.hero = { preset: 'custom', out: 'c/{locale}.png' })))
+    expect(issues.map((i) => i.path)).toEqual(['profiles.hero.size'])
+  })
+
+  it('custom with size is accepted', () => {
+    const json = variant((m) => (m.profiles.hero = { preset: 'custom', size: [800, 400], format: 'jpeg', out: 'c/{locale}.jpg' }))
+    expect(parseManifest(json, registry).profiles.hero.size).toEqual([800, 400])
+  })
+
+  it('rejects other presets without outputs', () => {
+    const empty = { ...builtinPresets.get('web/og')!, id: 'empty', outputs: [] }
+    const withEmpty = { get: (id: string) => (id === 'empty' ? empty : registry.get(id)), list: () => [...registry.list(), empty] }
+    const json = variant((m) => (m.profiles.e = { preset: 'empty', size: [10, 10], out: 'e/{locale}.png' }))
+    try {
+      parseManifest(json, withEmpty)
+      throw new Error('expected ManifestError')
+    } catch (e) {
+      expect((e as ManifestError).issues).toEqual([{ path: 'profiles.e.preset', message: '아직 지원하지 않는 프리셋입니다: empty' }])
+    }
+  })
+
+  it('empty locales/devices/shots rejected', () => {
+    expect(issuesOf(variant((m) => (m.locales = [])))[0].path).toBe('locales')
+    expect(issuesOf(variant((m) => (m.profiles.appstore.locales = [])))[0].path).toBe('profiles.appstore.locales')
+    expect(issuesOf(variant((m) => (m.profiles.appstore.devices = [])))[0].path).toBe('profiles.appstore.devices')
+    expect(issuesOf(variant((m) => (m.profiles.appstore.shots = [])))[0].path).toBe('profiles.appstore.shots')
   })
 
   it('bundle presets need a directory out', () => {
