@@ -26,6 +26,7 @@ export class JobQueue {
   #started = false
   #timer: ReturnType<typeof setInterval> | undefined
   #idleWaiters: (() => void)[] = []
+  readonly #settledListeners = new Set<() => void>()
   #fonts: { key: string; set: Promise<FontSet> } | undefined
 
   constructor(deps: JobQueueDeps) {
@@ -54,6 +55,12 @@ export class JobQueue {
     this.#notifyIdle()
   }
 
+  /** 작업이 하나 끝날 때마다 불린다(성공·실패·대체 모두). 돌려준 함수로 해제한다. */
+  onSettled(listener: () => void): () => void {
+    this.#settledListeners.add(listener)
+    return () => this.#settledListeners.delete(listener)
+  }
+
   /** 새 작업이 들어왔음을 알린다. */
   kick(): void {
     this.#pump()
@@ -75,6 +82,7 @@ export class JobQueue {
         if (!job) break
         const p: Promise<void> = this.#run(job).finally(() => {
           this.#running.delete(p)
+          for (const l of this.#settledListeners) l()
           this.#pump()
           this.#notifyIdle()
         })

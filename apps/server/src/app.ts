@@ -6,7 +6,10 @@ import type { Config } from './config.ts'
 import type { Db } from './db.ts'
 import { fontRoutes } from './routes/fonts.ts'
 import { healthRoutes } from './routes/health.ts'
+import { jobRoutes } from './routes/jobs.ts'
 import { manifestRoutes } from './routes/manifest.ts'
+import { outputRoutes } from './routes/outputs.ts'
+import { presetRoutes } from './routes/presets.ts'
 import { projectRoutes } from './routes/projects.ts'
 import { sourceRoutes } from './routes/sources.ts'
 import { templateRoutes } from './routes/templates.ts'
@@ -37,6 +40,9 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   app.route('/', manifestRoutes())
   app.route('/', templateRoutes())
   app.route('/', fontRoutes())
+  app.route('/', outputRoutes())
+  app.route('/', jobRoutes())
+  app.route('/', presetRoutes())
   // 모든 오류를 ApiError 모양으로 돌려준다. 원인은 로그에만 남기고 본문에 내부 정보를 싣지 않는다.
   app.notFound((c) => apiError(c, 404, 'not_found', `없는 경로다: ${c.req.method} ${c.req.path}`))
   app.onError((err, c) => {
