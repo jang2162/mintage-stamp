@@ -1,0 +1,26 @@
+{
+  "name": "mintage-stamp",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -b",
+    "fmt": "oxfmt",
+    "fmt:check": "oxfmt --check",
+    "lint": "oxlint",
+    "prepare": "if git rev-parse --git-dir >/dev/null 2>&1; then lefthook install && guideline apply; fi"
+  },
+  "devDependencies": {
+    "@intellectronica/ruler": "0.3.44",
+    "guideline-manage": "0.30.0",
+    "lefthook": "2.2.4",
+    "oxfmt": "0.81.0",
+    "oxlint": "1.96.0",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@10.0.0"
+}

@@ -98,3 +98,7 @@
 /.playwright-mcp/
 # codegraph 인덱스(로컬에서 다시 만드는 생성물)
 /.codegraph/
+
+# 의존성 설치본
+node_modules/
+*.tsbuildinfo

@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 140,
+  "semi": false,
+  "singleQuote": true,
+  "trailingComma": "all",
+  "ignorePatterns": [
+    "**/*.md",
+    "pnpm-lock.yaml",
+    "guideline-lock.json",
+    "guideline.json",
+    "docs/guideline/**",
+    ".ruler/**",
+    ".guideline/**"
+  ]
+}
