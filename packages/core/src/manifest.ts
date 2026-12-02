@@ -45,6 +45,12 @@ export class ManifestError extends Error {
   }
 }
 
+/** 프로젝트 slug 규칙. 서버의 URL 경로도 같은 규칙을 쓴다. */
+export const PROJECT_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/
+
+/** custom 프리셋 size 의 한 변 최대값. */
+export const MAX_CUSTOM_SIDE = 8192
+
 const locale = z.string().regex(LOCALE_PATTERN, 'BCP 47 언어 코드가 아닙니다')
 const localizedString = z.union([z.string(), z.record(locale, z.string())])
 const vars = z.record(z.string(), localizedString)
@@ -66,13 +72,14 @@ const profileSchema = z.strictObject({
   shots: z.array(shotSchema).min(1).optional(),
   out: z.string(),
   background: z.string().optional(),
-  size: z.tuple([z.number().int().positive(), z.number().int().positive()]).optional(),
+  // 범위(1–8192)는 crossCheck 가 본다 — 오류 경로를 한 변이 아니라 size 로 모은다.
+  size: z.tuple([z.number().int(), z.number().int()]).optional(),
   format: z.enum(['png', 'jpeg']).optional(),
 })
 
 const manifestSchema = z.strictObject({
   server: z.string(),
-  project: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/, '소문자·숫자·하이픈, 63자 이하'),
+  project: z.string().regex(PROJECT_PATTERN, '소문자·숫자·하이픈, 63자 이하'),
   capture: z.string().optional(),
   locales: z.array(locale).min(1).default(['en']),
   defaultLocale: locale.optional(),
@@ -99,6 +106,9 @@ function crossCheck(m: Manifest, presets: PresetRegistry): ManifestIssue[] {
       // custom 은 크기를 프로필에서 받는다. 그 밖에 출력이 없는 프리셋은 산출물 0개로 조용히 지나가지 않게 막는다.
       if (preset.id === 'custom') {
         if (!p.size) add(`${base}.size`, `프리셋 custom 은 size([너비, 높이])가 필요합니다`)
+        else if (p.size.some((n) => n < 1 || n > MAX_CUSTOM_SIDE)) {
+          add(`${base}.size`, `size 는 각 변이 1–${MAX_CUSTOM_SIDE} 이어야 합니다 (지금 ${p.size.join('×')})`)
+        }
       } else if (preset.outputs.length === 0) {
         add(`${base}.preset`, `아직 지원하지 않는 프리셋입니다: ${preset.id}`)
       }

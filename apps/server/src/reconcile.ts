@@ -34,6 +34,24 @@ export async function loadFontSet(db: Db, blobs: BlobStore): Promise<{ fonts: Fo
   return { fonts: new FontSet(faces), hashes: faces.map((f) => f.hash) }
 }
 
+let bundledHashes: Promise<string[]> | undefined
+
+/**
+ * loadFontSet 의 hashes 와 같은 목록을 폰트를 다시 읽지 않고 만든다(번들 해시는 한 번만 계산).
+ * 쓰기 요청마다 재조정하므로 여기서 등록 폰트를 파싱하지 않는다.
+ */
+export async function currentFontHashes(db: Db): Promise<string[]> {
+  if (!bundledHashes) {
+    const p = loadBundledFonts().then((faces) => faces.map((f) => f.hash))
+    // 실패한 적재는 남기지 않는다 — 다음 요청이 다시 읽는다.
+    p.catch(() => {
+      if (bundledHashes === p) bundledHashes = undefined
+    })
+    bundledHashes = p
+  }
+  return [...(await bundledHashes), ...fontsRepo.list(db).map((r) => r.hash)]
+}
+
 /**
  * 내장 템플릿에 프로젝트 템플릿을 project/<name> 으로 더한다.
  * 읽지 못한 템플릿은 templates 에서 빼고 errors 에 원인을 남긴다 — 재조정이 그 템플릿을 쓰는 산출물만 원인과 함께 실패시킨다.

@@ -3,7 +3,12 @@ import type { AppEnv } from './auth.ts'
 import type { BlobStore } from './blobs.ts'
 import type { Config } from './config.ts'
 import type { Db } from './db.ts'
+import { fontRoutes } from './routes/fonts.ts'
 import { healthRoutes } from './routes/health.ts'
+import { manifestRoutes } from './routes/manifest.ts'
+import { projectRoutes } from './routes/projects.ts'
+import { sourceRoutes } from './routes/sources.ts'
+import { templateRoutes } from './routes/templates.ts'
 import { tokenRoutes } from './routes/tokens.ts'
 import type { JobQueue } from './worker.ts'
 
@@ -17,7 +22,8 @@ export type AppDeps = {
 export function createApp(deps: AppDeps): Hono<AppEnv> {
   // 타입을 우회한 호출이 조용히 빈 저장소로 뜨지 않게 한다.
   if (!deps.db) throw new Error('createApp: db 가 필요하다')
-  const resolved = { config: deps.config, db: deps.db }
+  // blobs·queue 가 없으면 쓰기 라우트가 500 으로 드러낸다(health·토큰만 쓰는 테스트는 없이 띄운다).
+  const resolved = { config: deps.config, db: deps.db, blobs: deps.blobs, queue: deps.queue }
   const app = new Hono<AppEnv>()
   app.use('*', async (c, next) => {
     c.set('deps', resolved)
@@ -25,5 +31,10 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   })
   app.route('/', healthRoutes())
   app.route('/', tokenRoutes())
+  app.route('/', projectRoutes())
+  app.route('/', sourceRoutes())
+  app.route('/', manifestRoutes())
+  app.route('/', templateRoutes())
+  app.route('/', fontRoutes())
   return app
 }

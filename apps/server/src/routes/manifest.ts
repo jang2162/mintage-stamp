@@ -1,0 +1,36 @@
+import { builtinPresets, ManifestError, parseManifest } from '@mintage/core'
+import { Hono } from 'hono'
+import { apiError, requireScope, type AppEnv } from '../auth.ts'
+import * as manifests from '../repo/manifests.ts'
+import { bodyJson, existingProject, uploadLimit, writeAndReconcile, writeDeps } from './common.ts'
+
+export function manifestRoutes(): Hono<AppEnv> {
+  const app = new Hono<AppEnv>()
+  app.put('/api/v1/projects/:p/manifest', requireScope('push'), existingProject, uploadLimit, async (c) => {
+    const project = c.req.param('p')
+    const json = await bodyJson(c)
+    if (json === undefined) {
+      return apiError(c, 422, 'invalid_manifest', '본문이 JSON 이 아니다', [{ path: '', message: 'JSON 을 읽을 수 없습니다' }])
+    }
+    let manifest
+    try {
+      manifest = parseManifest(json, builtinPresets)
+    } catch (e) {
+      if (e instanceof ManifestError) return apiError(c, 422, 'invalid_manifest', 'mintage.json 이 올바르지 않다', e.issues)
+      throw e
+    }
+    if (manifest.project !== project) {
+      return apiError(c, 422, 'invalid_manifest', 'mintage.json 의 project 가 경로와 다르다', [
+        { path: 'project', message: `경로의 프로젝트(${project})와 다릅니다: ${manifest.project}` },
+      ])
+    }
+    const { db } = writeDeps(c)
+    // 기본값을 채우기 전, 받은 형태로 저장한다 — 재조정이 매번 다시 파싱한다.
+    const { counts } = await writeAndReconcile(c, project, () => {
+      manifests.put(db, project, JSON.stringify(json))
+      return { value: undefined, changed: true }
+    })
+    return c.json(counts!)
+  })
+  return app
+}

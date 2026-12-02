@@ -115,6 +115,20 @@ describe('parseManifest', () => {
     expect(parseManifest(json, registry).profiles.hero.size).toEqual([800, 400])
   })
 
+  it('custom size must be 1–8192 on each side', () => {
+    for (const size of [
+      [0, 400],
+      [800, 0],
+      [8193, 400],
+      [800, 8193],
+    ]) {
+      const issues = issuesOf(variant((m) => (m.profiles.hero = { preset: 'custom', size, out: 'c/{locale}.png' })))
+      expect(issues.map((i) => i.path)).toEqual(['profiles.hero.size'])
+    }
+    const edge = variant((m) => (m.profiles.hero = { preset: 'custom', size: [1, 8192], out: 'c/{locale}.png' }))
+    expect(parseManifest(edge, registry).profiles.hero.size).toEqual([1, 8192])
+  })
+
   it('rejects other presets without outputs', () => {
     const empty = { ...builtinPresets.get('web/og')!, id: 'empty', outputs: [] }
     const withEmpty = { get: (id: string) => (id === 'empty' ? empty : registry.get(id)), list: () => [...registry.list(), empty] }

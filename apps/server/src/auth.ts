@@ -1,12 +1,13 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import type { ApiError } from '@mintage/core'
 import type { Context, MiddlewareHandler } from 'hono'
+import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import type { AppDeps } from './app.ts'
 import { findActiveByHash, type Scope } from './repo/tokens.ts'
 
 export type { Scope }
 
-export type AppEnv = { Variables: { deps: Required<Pick<AppDeps, 'config' | 'db'>> } }
+export type AppEnv = { Variables: { deps: Required<Pick<AppDeps, 'config' | 'db'>> & Pick<AppDeps, 'blobs' | 'queue'> } }
 
 const RANK: Record<Scope, number> = { read: 0, push: 1, admin: 2 }
 
@@ -14,8 +15,14 @@ export function scopeAllows(have: Scope, need: Scope): boolean {
   return RANK[have] >= RANK[need]
 }
 
-export function apiError(c: Context, status: 400 | 401 | 403 | 404, code: string, message: string) {
-  const body: ApiError = { error: { code, message } }
+export function apiError(
+  c: Context,
+  status: ContentfulStatusCode,
+  code: string,
+  message: string,
+  issues?: { path: string; message: string }[],
+) {
+  const body: ApiError = { error: issues ? { code, message, issues } : { code, message } }
   return c.json(body, status)
 }
 
