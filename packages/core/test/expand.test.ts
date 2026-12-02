@@ -156,7 +156,7 @@ describe('expandProfile', () => {
     expect(out[0].locale).toBe('en')
     expect(out[0].outPath).toBe('docs/images/banner.png')
     expect(out[0].images).toEqual({ logo: 'h-logo' })
-    expect(out[0].vars).toEqual({ title: 'Tote Notes', 'brand.background': '#0f172a' })
+    expect(out[0].vars).toEqual({ title: 'Tote Notes', 'brand.background': '#0f172a', 'brand.foreground': '#ffffff' })
   })
 
   it('missing template fails the output', () => {

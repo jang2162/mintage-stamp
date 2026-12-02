@@ -42,7 +42,7 @@ const banner = (over: Partial<RenderInput> = {}): RenderInput => ({
   width: 1280,
   height: 320,
   images: { logo: images.logoSvg },
-  vars: { title: '한눈에 정리 Hello', 'brand.background': '#ffffff' },
+  vars: { title: '한눈에 정리 Hello', 'brand.background': '#ffffff', 'brand.foreground': '#111111' },
   locale: 'ko',
   fonts,
   ...over,
@@ -103,8 +103,29 @@ describe('renderTemplate', () => {
     })
   })
 
+  it('banner title takes brand.foreground', async () => {
+    const png = await renderTemplate(
+      banner({
+        vars: { title: 'MMMMMMMM', 'brand.background': '#000000', 'brand.foreground': '#ffffff' },
+        images: { logo: images.logoPng },
+      }),
+    )
+    const { data, info } = await sharp(png).raw().toBuffer({ resolveWithObject: true })
+    // 제목 영역(문서 x≥280, y 100~200)에 전경색 픽셀이 있어야 한다.
+    let light = 0
+    for (let y = Math.round((110 * info.height) / 300); y < Math.round((180 * info.height) / 300); y++) {
+      for (let x = Math.round((300 * info.width) / 1200); x < info.width; x++) {
+        const i = (y * info.width + x) * info.channels
+        if (data[i]! > 200 && data[i + 1]! > 200 && data[i + 2]! > 200) light++
+      }
+    }
+    expect(light).toBeGreaterThan(100)
+  })
+
   it('fails on missing var', async () => {
-    const error = await renderTemplate(banner({ vars: { 'brand.background': '#ffffff' } })).catch((e: unknown) => e)
+    const error = await renderTemplate(banner({ vars: { 'brand.background': '#ffffff', 'brand.foreground': '#111111' } })).catch(
+      (e: unknown) => e,
+    )
     expect(error).toBeInstanceOf(RenderError)
     expect((error as RenderError).missing).toEqual({ slots: [], vars: ['title'] })
   })

@@ -12,7 +12,7 @@
       "font": "Pretendard",
       "size": 72,
       "weight": 700,
-      "color": "#111111",
+      "color": "{{brand.foreground}}",
       "maxLines": 2
     }
   ]

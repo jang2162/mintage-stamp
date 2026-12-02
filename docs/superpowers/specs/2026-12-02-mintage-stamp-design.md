@@ -168,7 +168,7 @@ pnpm 모노레포 하나에 셋을 둔다.
       "preset": "github/readme-banner",
       "template": "builtin/banner-basic",
       "locales": ["en"],
-      "vars": { "title": "Tote Notes", "brand.background": "#0f172a" },
+      "vars": { "title": "Tote Notes", "brand.background": "#0f172a", "brand.foreground": "#ffffff" },
       "out": "docs/images/banner.png"
     },
     "favicon": { "preset": "favicon", "sources": { "icon": "logo" }, "out": "public/" },

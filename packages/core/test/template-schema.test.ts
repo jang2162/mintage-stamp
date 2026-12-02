@@ -25,8 +25,8 @@ describe('template schema', () => {
     expect(templateVars(doc)).toContain('title')
   })
 
-  it('banner-basic uses brand.background; og-basic has only title', () => {
-    expect(templateVars(builtinTemplates['builtin/banner-basic'])).toEqual(['brand.background', 'title'])
+  it('banner-basic uses brand.background and brand.foreground; og-basic has only title', () => {
+    expect(templateVars(builtinTemplates['builtin/banner-basic']).sort()).toEqual(['brand.background', 'brand.foreground', 'title'])
     expect(templateVars(builtinTemplates['builtin/og-basic'])).toEqual(['title'])
   })
 
