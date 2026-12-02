@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { LOCALE_PATTERN } from './locale.ts'
 import type { Localized } from './locale.ts'
+import type { PresetRegistry } from './presets/types.ts'
 
 export type ShotDecl = {
   id: string
@@ -29,10 +30,6 @@ export type Manifest = {
   sources: Record<string, Localized<string>>
   profiles: Record<string, ProfileDecl>
 }
-
-// Task 4 의 Preset 이 이 모양을 만족한다.
-export type PresetLike = { localized: boolean; devices?: Record<string, unknown> }
-export type PresetRegistry = { get(id: string): PresetLike | undefined }
 
 export type ManifestIssue = { path: string; message: string }
 

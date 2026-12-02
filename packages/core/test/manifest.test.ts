@@ -1,16 +1,8 @@
 import example from './fixtures/manifest.example.json' with { type: 'json' }
 import { ManifestError, parseManifest } from '../src/manifest.ts'
+import { builtinPresets } from '../src/presets/data.ts'
 
-const registry = {
-  get(id: string) {
-    const presets: Record<string, { localized: boolean; devices?: Record<string, unknown> }> = {
-      'github/readme-banner': { localized: true },
-      favicon: { localized: false },
-      appstore: { localized: true, devices: { 'iphone-6.9': {}, 'ipad-13': {} } },
-    }
-    return presets[id]
-  },
-}
+const registry = builtinPresets
 
 function variant(edit: (m: any) => void): unknown {
   const m = structuredClone(example) as any
