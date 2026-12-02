@@ -240,6 +240,33 @@ describe('manifest', () => {
   })
 })
 
+describe('errors are ApiError', () => {
+  it('manifest reconcile failure is 500 internal', async () => {
+    const { app, db } = await withProject()
+    // 매니페스트 저장은 되지만 재조정이 쓰는 표가 없어 던진다.
+    db.exec('DROP TABLE outputs')
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const res = await putJson(app, `/api/v1/projects/${P}/manifest`, exampleManifest())
+      expect(res.status).toBe(500)
+      expect(res.headers.get('content-type')).toContain('application/json')
+      const body = (await res.json()) as ApiError
+      expect(body.error.code).toBe('internal')
+      expect(JSON.stringify(body)).not.toContain('outputs')
+      expect(logged).toHaveBeenCalled()
+    } finally {
+      logged.mockRestore()
+    }
+  })
+
+  it('unknown path is 404 not_found', async () => {
+    const { app } = setup()
+    const res = await call(app, 'GET', '/api/v1/no-such-thing')
+    expect(res.status).toBe(404)
+    expect(((await res.json()) as ApiError).error.code).toBe('not_found')
+  })
+})
+
 describe('templates', () => {
   const banner = builtinTemplates['builtin/banner-basic']
 

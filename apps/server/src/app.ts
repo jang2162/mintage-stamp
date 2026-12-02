@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
-import type { AppEnv } from './auth.ts'
+import { HTTPException } from 'hono/http-exception'
+import { apiError, type AppEnv } from './auth.ts'
 import type { BlobStore } from './blobs.ts'
 import type { Config } from './config.ts'
 import type { Db } from './db.ts'
@@ -36,5 +37,12 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   app.route('/', manifestRoutes())
   app.route('/', templateRoutes())
   app.route('/', fontRoutes())
+  // 모든 오류를 ApiError 모양으로 돌려준다. 원인은 로그에만 남기고 본문에 내부 정보를 싣지 않는다.
+  app.notFound((c) => apiError(c, 404, 'not_found', `없는 경로다: ${c.req.method} ${c.req.path}`))
+  app.onError((err, c) => {
+    if (err instanceof HTTPException && err.status < 500) return apiError(c, err.status, 'http_error', err.message)
+    console.error(`[app] ${c.req.method} ${c.req.path} 처리 중 오류`, err)
+    return apiError(c, 500, 'internal', '서버 내부 오류')
+  })
   return app
 }
