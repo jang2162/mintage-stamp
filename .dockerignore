@@ -1,0 +1,19 @@
+# 빌드 맥락에는 매니페스트와 실행에 필요한 소스만 보낸다.
+**/node_modules
+**/*.tsbuildinfo
+**/test
+.git
+.env
+.env.*
+!.env.example
+.codegraph
+.superpowers
+.worktrees
+.orca
+.playwright-mcp
+.ruler
+.claude
+.agents
+.codex
+docs
+temp

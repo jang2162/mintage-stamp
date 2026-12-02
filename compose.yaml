@@ -1,0 +1,16 @@
+# 배포는 docs/guides/deploy.md. 값은 이 파일 옆의 .env(compose 보간용)로 넣는다 — 키 목록은 .env.example.
+services:
+  mintage:
+    build: .
+    image: mintage-stamp:local
+    pull_policy: build # 레지스트리 이미지가 아니다: pull 은 건너뛰고 up 할 때마다 저장소 코드로 빌드
+    restart: unless-stopped
+    environment:
+      MINTAGE_ADMIN_TOKEN: ${MINTAGE_ADMIN_TOKEN:?MINTAGE_ADMIN_TOKEN is required}
+      MINTAGE_PUBLIC_URL: ${MINTAGE_PUBLIC_URL:?MINTAGE_PUBLIC_URL is required}
+      MINTAGE_WORKERS: ${MINTAGE_WORKERS:-2}
+      MINTAGE_DATA_DIR: /data
+    volumes:
+      - ${DATA_HOST_DIR:?DATA_HOST_DIR is required}:/data
+    ports:
+      - '${MINTAGE_PORT:-8080}:8080'

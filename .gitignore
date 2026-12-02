@@ -102,3 +102,9 @@
 # 의존성 설치본
 node_modules/
 *.tsbuildinfo
+
+# 비밀값이 든 실행용 환경 파일(.env.example 만 커밋한다)
+.env
+.env.local
+# 로컬 실행 데이터·임시 산출물
+/temp/

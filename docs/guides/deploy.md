@@ -1,0 +1,85 @@
+# 배포
+
+mintage-stamp 서버를 Docker 로 올리는 방법이다. 이미지는 저장소 코드로 빌드하고(`compose.yaml` 의 `pull_policy: build`), 데이터는 호스트 디렉터리 하나에 쌓인다.
+
+## 필요한 파일
+
+저장소를 서버에 받아 두면 아래가 모두 들어 있다.
+
+| 파일 | 하는 일 |
+| --- | --- |
+| `compose.yaml` | 서비스 `mintage` 하나. 환경 변수·데이터 볼륨·포트를 정한다 |
+| `Dockerfile` | `node:24.21.0-bookworm-slim` 위에서 서버를 타입 제거로 그대로 실행하는 이미지 |
+| `.env.example` | compose 가 채우는 키 목록. `.env` 로 복사해 값을 넣는다 |
+
+`.env` 는 compose 파일 안의 `${…}` 를 채우는 데만 쓰인다. 컨테이너가 받는 값은 `compose.yaml` 의 `environment:` 에 적힌 것뿐이다.
+
+## 환경 변수
+
+| 키 | 필수 | 설명 | 예시 |
+| --- | --- | --- | --- |
+| `MINTAGE_ADMIN_TOKEN` | 필수(비밀) | 관리 토큰. 범위는 `admin`(폰트 등록·토큰 발급). 32자 이상 | `openssl rand -base64 48` 의 출력 |
+| `MINTAGE_PUBLIC_URL` | 필수 | 사람과 에이전트가 이 서비스에 닿는 주소. `/llms.txt` 와 루트 안내에 그대로 실린다 | `https://stamp.example.com` |
+| `DATA_HOST_DIR` | 필수 | SQLite 와 blob 을 둘 호스트 경로. 컨테이너 안에서는 `/data` 다 | `/srv/mintage-stamp` |
+| `MINTAGE_WORKERS` | 선택(`2`) | 동시에 도는 생성 작업 수, 1–8 | `4` |
+| `MINTAGE_PORT` | 선택(`8080`) | 호스트에 여는 포트 | `18080` |
+
+`MINTAGE_DATA_DIR` 는 compose 가 `/data` 로 고정해 넘긴다. `.env` 에 넣지 않는다.
+
+## 데이터 디렉터리 권한
+
+컨테이너는 비루트 사용자 `node`(uid 1000, gid 1000)로 돈다. `DATA_HOST_DIR` 를 그 사용자가 쓸 수 있어야 한다.
+
+```bash
+sudo mkdir -p "$DATA_HOST_DIR"
+sudo chown 1000:1000 "$DATA_HOST_DIR"
+```
+
+쓸 수 없으면 컨테이너가 `ConfigError: MINTAGE_DATA_DIR: /data 에 쓸 수 없다` 를 남기고 바로 끝난다.
+
+## 실행과 확인
+
+```bash
+cp .env.example .env    # 값을 채운다
+docker compose up -d --build
+```
+
+떠 있는지는 health 로 본다. 인증 없이 열린다.
+
+```bash
+curl -s "$MINTAGE_PUBLIC_URL/api/v1/health"
+# {"ok":true,"version":"0.1.0","api":1,"core":"0.1.0","renderer":"1"}
+```
+
+에이전트가 읽는 안내는 `/llms.txt` 다. 첫 줄이 `# mintage-stamp` 이고 서비스 주소가 `MINTAGE_PUBLIC_URL` 로 채워져 있어야 한다.
+
+```bash
+curl -s "$MINTAGE_PUBLIC_URL/llms.txt" | head -5
+curl -sI "$MINTAGE_PUBLIC_URL/llms.txt" | grep -i content-type   # text/plain; charset=utf-8
+```
+
+이미지에는 `HEALTHCHECK` 가 들어 있다. `docker compose ps` 의 상태가 `healthy` 가 되면 기동이 끝난 것이다.
+
+## 첫 토큰 발급
+
+관리 토큰은 서버 운영자만 쓴다. 프로젝트의 CI 나 에이전트에는 관리 토큰으로 `push`(원본·매니페스트·템플릿 쓰기) 나 `read`(읽기만) 토큰을 발급해 준다.
+
+```bash
+curl -s -X POST "$MINTAGE_PUBLIC_URL/api/v1/tokens" \
+  -H "Authorization: Bearer $MINTAGE_ADMIN_TOKEN" \
+  -H 'content-type: application/json' \
+  -d '{"name":"ci","scope":"push"}'
+# {"id":"…","name":"ci","scope":"push","token":"ms_…"}
+```
+
+`token` 은 이 응답에서 한 번만 보인다. 서버에는 해시만 남는다. 토큰을 거둘 때는 `DELETE /api/v1/tokens/<id>` 를 관리 토큰으로 부른다.
+
+## 갱신과 재시작
+
+새 코드를 받은 뒤 `docker compose up -d --build` 를 다시 한다. 환경 변수를 바꾼 뒤에도 같다 — 떠 있는 컨테이너는 `up` 때의 값으로 돈다.
+
+서버는 `SIGTERM` 을 받으면 새 요청을 막고 도는 생성 작업이 끝나기를 기다린 뒤 종료한다. 다시 뜨면 끝나지 못한 작업을 다시 돌리고, 모든 프로젝트를 재조정해 새 서버 판에서 지문이 바뀐 산출물만 다시 만든다.
+
+## 백업
+
+`DATA_HOST_DIR` 하나가 전부다(`mintage.sqlite` 와 `blobs/`). 일관된 사본이 필요하면 컨테이너를 멈춘 뒤 디렉터리째 복사한다.
