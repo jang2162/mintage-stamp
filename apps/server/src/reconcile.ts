@@ -70,7 +70,8 @@ export function sourceIndex(db: Db, project: string): SourceIndex {
   return index
 }
 
-function inTransaction<T>(db: Db, fn: () => T): T {
+/** 이미 트랜잭션 안이면 그 안에서, 아니면 새 트랜잭션으로 fn 을 돌린다. */
+export function inTransaction<T>(db: Db, fn: () => T): T {
   if (db.isTransaction) return fn()
   db.exec('BEGIN')
   try {

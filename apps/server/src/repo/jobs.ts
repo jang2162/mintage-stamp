@@ -71,6 +71,23 @@ export function finish(db: Db, id: number, status: 'done' | 'failed' | 'supersed
   db.prepare('UPDATE jobs SET status = ?, error = ?, finished_at = ? WHERE id = ?').run(status, error, new Date().toISOString(), id)
 }
 
+/** 작업이 아직 expected 상태일 때만 끝낸다. 바꿨으면 true. */
+export function finishIf(
+  db: Db,
+  id: number,
+  expected: JobStatus,
+  status: 'done' | 'failed' | 'superseded',
+  error: string | null = null,
+): boolean {
+  return (
+    Number(
+      db
+        .prepare('UPDATE jobs SET status = ?, error = ?, finished_at = ? WHERE id = ? AND status = ?')
+        .run(status, error, new Date().toISOString(), id, expected).changes,
+    ) > 0
+  )
+}
+
 /** 같은 출력의 대기 중 작업을 superseded 로 닫는다. */
 export function supersedeQueued(db: Db, project: string, outputId: string): void {
   db.prepare(

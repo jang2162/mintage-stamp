@@ -5,13 +5,13 @@ import type { Config } from './config.ts'
 import type { Db } from './db.ts'
 import { healthRoutes } from './routes/health.ts'
 import { tokenRoutes } from './routes/tokens.ts'
+import type { JobQueue } from './worker.ts'
 
-// queue 는 Task 6 에서 채운다.
 export type AppDeps = {
   config: Config
   db: Db
   blobs?: BlobStore
-  queue?: unknown
+  queue?: JobQueue
 }
 
 export function createApp(deps: AppDeps): Hono<AppEnv> {
