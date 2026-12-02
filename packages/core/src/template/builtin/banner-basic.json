@@ -1,0 +1,19 @@
+{
+  "size": [1200, 300],
+  "layers": [
+    { "type": "rect", "fill": "{{brand.background}}" },
+    { "type": "image", "slot": "logo", "x": 60, "y": 60, "w": 180, "h": 180, "fit": "contain" },
+    {
+      "type": "text",
+      "var": "title",
+      "x": 280,
+      "y": 100,
+      "w": 860,
+      "font": "Pretendard",
+      "size": 72,
+      "weight": 700,
+      "color": "#111111",
+      "maxLines": 2
+    }
+  ]
+}

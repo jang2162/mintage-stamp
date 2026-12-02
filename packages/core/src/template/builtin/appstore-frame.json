@@ -1,0 +1,20 @@
+{
+  "size": [1290, 2796],
+  "layers": [
+    { "type": "rect", "fill": "#f2f4f6" },
+    {
+      "type": "text",
+      "var": "title",
+      "x": 95,
+      "y": 160,
+      "w": 1100,
+      "font": "Pretendard",
+      "size": 96,
+      "weight": 700,
+      "color": "#111111",
+      "align": "center",
+      "maxLines": 2
+    },
+    { "type": "device-frame", "slot": "screen", "x": 195, "y": 560, "h": 2100 }
+  ]
+}

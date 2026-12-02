@@ -1,0 +1,20 @@
+{
+  "size": [1200, 630],
+  "layers": [
+    { "type": "rect", "fill": "#ffffff" },
+    { "type": "image", "slot": "logo", "x": 80, "y": 70, "w": 120, "h": 120, "fit": "contain" },
+    {
+      "type": "text",
+      "var": "title",
+      "x": 100,
+      "y": 250,
+      "w": 1000,
+      "font": "Pretendard",
+      "size": 88,
+      "weight": 700,
+      "color": "#111111",
+      "align": "center",
+      "maxLines": 3
+    }
+  ]
+}
