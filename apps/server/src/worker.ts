@@ -82,15 +82,26 @@ export class JobQueue {
         if (!job) break
         const p: Promise<void> = this.#run(job).finally(() => {
           this.#running.delete(p)
-          for (const l of this.#settledListeners) l()
           this.#pump()
           this.#notifyIdle()
+          this.#emitSettled()
         })
         this.#running.add(p)
       }
     } catch (e) {
       // 꺼내기 자체가 실패해도(DB 오류) 프로세스를 죽이지 않는다. 다음 kick·타이머에 다시 본다.
       console.error('[worker] 작업을 꺼내지 못했다', e)
+    }
+  }
+
+  /** 리스너의 예외는 큐에 닿지 않게 여기서 삼키고 남긴다. */
+  #emitSettled(): void {
+    for (const l of this.#settledListeners) {
+      try {
+        l()
+      } catch (e) {
+        console.error('[worker] onSettled 리스너가 실패했다', e)
+      }
     }
   }
 

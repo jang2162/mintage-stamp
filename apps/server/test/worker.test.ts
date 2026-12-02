@@ -297,4 +297,31 @@ describe('JobQueue', () => {
     await q.drain()
     expect(outputs.list(env.db, P).every((o) => o.status === 'done')).toBe(true)
   })
+
+  it('a throwing onSettled listener cannot stall the queue', async () => {
+    const env = setup(smallManifest())
+    const generate: Generate = async (out) => [
+      { name: out.outPath, bytes: new TextEncoder().encode(out.fingerprint), contentType: 'image/png' },
+    ]
+    reconcile(env.deps, P)
+    const unhandled = vi.fn()
+    process.on('unhandledRejection', unhandled)
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const q = new JobQueue({ ...env.deps, concurrency: 1, generate })
+      q.onSettled(() => {
+        throw new Error('listener boom')
+      })
+      q.start()
+      await q.drain()
+      await new Promise((r) => setTimeout(r, 20))
+      expect(unhandled).not.toHaveBeenCalled()
+      expect(log).toHaveBeenCalled()
+      expect(outputs.list(env.db, P).every((o) => o.status === 'done')).toBe(true)
+      await q.stop()
+    } finally {
+      process.off('unhandledRejection', unhandled)
+      log.mockRestore()
+    }
+  })
 })
