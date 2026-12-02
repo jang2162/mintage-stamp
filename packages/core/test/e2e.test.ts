@@ -44,7 +44,10 @@ async function run(): Promise<{ errors: string[]; files: GeneratedFile[] }> {
     fonts: new FontSet(fonts),
     templates: builtinTemplates,
   }
-  const manifest = parseManifest(structuredClone(example), builtinPresets)
+  // 스펙 예시에 logo 묶음을 하나 더해 로고 생성기도 끝에서 끝으로 지난다.
+  const json = structuredClone(example) as typeof example & { profiles: Record<string, unknown> }
+  json.profiles.logo = { preset: 'logo', out: 'brand/' }
+  const manifest = parseManifest(json, builtinPresets)
   const outs = expandManifest(manifest, sources, {
     presets: builtinPresets,
     templates: builtinTemplates,
@@ -56,19 +59,46 @@ async function run(): Promise<{ errors: string[]; files: GeneratedFile[] }> {
   return { errors, files }
 }
 
+const screenshots = ['ko', 'en-US'].flatMap((l) =>
+  ['iphone-6.9', 'ipad-13'].flatMap((d) => ['home', 'list'].map((s) => `fastlane/screenshots/${l}/${d}-${s}.png`)),
+)
+const EXPECTED_NAMES = [
+  'docs/images/banner.png',
+  ...[
+    'favicon.ico',
+    'favicon.svg',
+    'favicon-96x96.png',
+    'apple-touch-icon.png',
+    'web-app-manifest-192x192.png',
+    'web-app-manifest-512x512.png',
+    'site.webmanifest',
+    'favicon.html',
+  ].map((n) => `public/${n}`),
+  ...screenshots,
+  ...[16, 32, 64, 128, 256, 512, 1024].map((s) => `brand/logo-${s}.png`),
+]
+
 describe('end to end', () => {
-  it('manifest example → 17 files, no metadata, same bytes twice', async () => {
+  it('manifest example + logo → 24 files, no metadata, same bytes twice', async () => {
     const a = await run()
     expect(a.errors).toEqual([])
-    expect(a.files).toHaveLength(1 + 8 + 8)
+    // 배너 1 + 파비콘 8 + 스크린샷 8 + 로고 7
+    expect(a.files).toHaveLength(1 + 8 + 8 + 7)
+    const names = a.files.map((f) => f.name)
+    expect(new Set(names).size).toBe(names.length)
+    expect([...names].sort()).toEqual([...EXPECTED_NAMES].sort())
+    for (const f of a.files) expect(f.bytes.length, f.name).toBeGreaterThan(0)
 
-    const leaked = a.files
-      .filter((f) => f.contentType === 'image/png')
-      .flatMap((f) =>
-        pngChunkTypes(f.bytes)
-          .filter((t) => FORBIDDEN.includes(t))
-          .map((t) => `${f.name}:${t}`),
-      )
+    const pngs = a.files.filter((f) => f.contentType === 'image/png')
+    // 배너 1 + 파비콘 PNG 4 + 스크린샷 8 + 로고 7
+    expect(pngs).toHaveLength(1 + 4 + 8 + 7)
+    for (const f of pngs) expect(pngChunkTypes(f.bytes)[0], f.name).toBe('IHDR')
+
+    const leaked = pngs.flatMap((f) =>
+      pngChunkTypes(f.bytes)
+        .filter((t) => FORBIDDEN.includes(t))
+        .map((t) => `${f.name}:${t}`),
+    )
     expect(leaked).toEqual([])
 
     const b = await run()
