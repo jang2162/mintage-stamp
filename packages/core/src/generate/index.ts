@@ -39,8 +39,7 @@ async function generateTemplate(out: ExpandedOutput, ctx: GenerateContext): Prom
     height: out.output.height,
     images,
     vars: out.vars,
-    // 언어 축이 없는 출력은 글꼴 표의 공통('*') 항목으로 고른다.
-    locale: out.key.locale ?? '*',
+    locale: out.locale,
     fonts: ctx.fonts,
     ...(out.device ? { device: out.device } : {}),
   })

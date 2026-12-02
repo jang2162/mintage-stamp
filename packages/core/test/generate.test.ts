@@ -35,6 +35,7 @@ function bundle(presetId: string, images: Record<string, string>): ExpandedOutpu
   const preset = builtinPresets.get(presetId)!
   return {
     key: { profile: presetId, shot: null, device: null, locale: null },
+    locale: 'ko',
     preset,
     output: { ...preset.outputs[0]! },
     templateId: null,

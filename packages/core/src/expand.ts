@@ -13,6 +13,8 @@ export type OutputKey = { profile: string; shot: string | null; device: string |
 
 export type ExpandedOutput = {
   key: OutputKey
+  /** 그릴 때 쓰는 언어. 언어 축이 있으면 key.locale, 없으면 매니페스트의 기본 언어. */
+  locale: string
   preset: Preset
   output: OutputSpec
   device?: DeviceSpec
@@ -133,6 +135,7 @@ export function expandProfile(name: string, manifest: Manifest, sources: SourceI
       const key: OutputKey = { profile: name, shot: c.shot?.id ?? null, device: c.device, locale: c.locale }
       const result: ExpandedOutput = {
         key,
+        locale: lang,
         preset,
         output,
         templateId,
@@ -151,7 +154,7 @@ export function expandProfile(name: string, manifest: Manifest, sources: SourceI
           sources: usedSources,
           template: templateHash,
           preset: { id: preset.id, version: preset.version },
-          settings: { output, device, vars, background: profile.background, key },
+          settings: { output, device, vars, background: profile.background, key, locale: lang },
           renderer: RENDERER_VERSION,
           fonts: ctx.fontHashes,
         })

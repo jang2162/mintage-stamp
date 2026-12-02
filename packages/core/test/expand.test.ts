@@ -85,6 +85,8 @@ describe('expandProfile', () => {
     expect(out[0].images).toEqual({ icon: 'h-logo' })
     expect(out[0].outPath).toBe('public/')
     expect(out[0].output.name).toBe('favicon')
+    // 언어 축이 없으면 기본 언어로 그린다
+    expect(out[0].locale).toBe('ko')
   })
 
   it('logo resize notes missing logo-dark and expands once', () => {
@@ -137,6 +139,7 @@ describe('expandProfile', () => {
     const out = expandProfile('readme-banner', manifest(), sources(), ctx)
     expect(out).toHaveLength(1)
     expect(out[0].key.locale).toBe('en')
+    expect(out[0].locale).toBe('en')
     expect(out[0].outPath).toBe('docs/images/banner.png')
     expect(out[0].images).toEqual({ logo: 'h-logo' })
     expect(out[0].vars).toEqual({ title: 'Tote Notes', 'brand.background': '#0f172a' })
