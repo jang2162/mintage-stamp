@@ -6,6 +6,13 @@ import { bodyJson, existingProject, uploadLimit, writeAndReconcile, writeDeps } 
 
 export function manifestRoutes(): Hono<AppEnv> {
   const app = new Hono<AppEnv>()
+  // push 전에 CLI 가 서버의 현재 선언과 비교한다. 받은 형태 그대로(기본값을 채우기 전) 돌려준다.
+  app.get('/api/v1/projects/:p/manifest', requireScope('read'), existingProject, (c) => {
+    const project = c.req.param('p')
+    const stored = manifests.get(c.get('deps').db, project)
+    if (!stored) return apiError(c, 404, 'not_found', `매니페스트가 아직 없다: ${project}`)
+    return c.body(stored.json, 200, { 'content-type': 'application/json; charset=utf-8' })
+  })
   app.put('/api/v1/projects/:p/manifest', requireScope('push'), existingProject, uploadLimit, async (c) => {
     const project = c.req.param('p')
     const json = await bodyJson(c)

@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { builtinPresets, expandManifest, formatPresetTable, outputKeyId, parseManifest } from '@mintage/core'
-import type { JobsResponse, OutputInfo, Preset } from '@mintage/core'
+import type { ApiError, JobsResponse, OutputInfo, Preset } from '@mintage/core'
 import { describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.ts'
 import { BlobStore } from '../src/blobs.ts'
@@ -183,6 +183,33 @@ describe('outputs filesFingerprint', () => {
       expect(o.files).toEqual(prev.files)
       expect(o.filesFingerprint).toBe(prev.fingerprint)
     }
+  })
+})
+
+describe('manifest', () => {
+  it('returns the stored manifest to a read token, 404 before one is pushed', async () => {
+    const env = setup()
+    expect((await env.send('PUT', `/api/v1/projects/${P}`)).status).toBe(200)
+    const issued = await env.send('POST', '/api/v1/tokens', JSON.stringify({ name: 'ci', scope: 'read' }), {
+      'content-type': 'application/json',
+    })
+    const { token } = (await issued.json()) as { token: string }
+    const read = (path: string) => env.app.request(path, { headers: { Authorization: `Bearer ${token}` } })
+
+    const missing = await read(`/api/v1/projects/${P}/manifest`)
+    expect(missing.status).toBe(404)
+    expect(((await missing.json()) as ApiError).error.code).toBe('not_found')
+
+    const manifest = exampleManifest()
+    const put = await env.send('PUT', `/api/v1/projects/${P}/manifest`, JSON.stringify(manifest), { 'content-type': 'application/json' })
+    expect(put.status).toBe(200)
+    const res = await read(`/api/v1/projects/${P}/manifest`)
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-type')).toMatch(/^application\/json/)
+    expect(await res.json()).toEqual(manifest)
+
+    expect((await env.app.request(`/api/v1/projects/${P}/manifest`)).status).toBe(401)
+    expect((await read('/api/v1/projects/nope/manifest')).status).toBe(404)
   })
 })
 

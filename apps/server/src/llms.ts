@@ -33,6 +33,7 @@ export function llmsText(publicUrl: string): string {
 - \`PUT /api/v1/projects/:p\`: push. 프로젝트 만들기(이미 있으면 그대로).
 - \`GET /api/v1/projects/:p/sources\`: read. 원본 목록(자리·언어·해시).
 - \`PUT /api/v1/projects/:p/sources/:slot\`: push. 원본 올리기. 쿼리 \`?locale=ko\` 로 언어별 판, 생략하면 공통 판.
+- \`GET /api/v1/projects/:p/manifest\`: read. 저장된 매니페스트를 올린 그대로(JSON) 돌려준다. 아직 없으면 404 \`not_found\`.
 - \`PUT /api/v1/projects/:p/manifest\`: push. 매니페스트(JSON) 올리기.
 - \`PUT /api/v1/projects/:p/templates/:name\`: push. 템플릿(JSON) 올리기.
 - \`GET /api/v1/projects/:p/outputs\`: read. 산출물 목록(상태·지문·파일 해시).
