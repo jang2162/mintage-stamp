@@ -285,3 +285,50 @@ test('failed reload after 412 keeps the draft', async () => {
   expect((within(panel).getByLabelText('제목') as HTMLInputElement).value).toBe('내 제목')
   expect(within(panel).queryByRole('region', { name: '판 비교' })).toBeNull()
 })
+
+test('duplicate device id blocks save and marks both rows', async () => {
+  const api = fakeApi(ROUTES)
+  const user = userEvent.setup()
+  renderPresets()
+  const panel = await openEditor(user, PLAY.id)
+
+  await user.click(within(panel).getByRole('button', { name: '+ 기기 추가' }))
+  await user.click(within(panel).getByRole('button', { name: '+ 기기 추가' }))
+  for (const n of [1, 2]) {
+    await user.type(within(panel).getByLabelText(`기기 ID ${n}`), 'phone')
+    await user.type(within(panel).getByLabelText(`기기 너비 ${n}`), '100')
+  }
+  await user.click(within(panel).getByRole('button', { name: '저장' }))
+
+  expect(within(panel).getAllByText(/같은 기기 ID 가 여러 줄이에요: phone/)).toHaveLength(2)
+  expect(api.calls.filter((c) => c.method === 'PUT')).toHaveLength(0)
+})
+
+test('duplicate locale key blocks save and marks both rows', async () => {
+  const api = fakeApi(ROUTES)
+  const user = userEvent.setup()
+  renderPresets()
+  const panel = await openEditor(user, PLAY.id)
+
+  // PLAY 에는 이미 ko 한 줄이 있다.
+  await user.click(within(panel).getByRole('button', { name: '+ 언어 추가' }))
+  await user.type(within(panel).getByLabelText('언어 2'), 'ko')
+  await user.type(within(panel).getByLabelText('폴더 이름 2'), 'ko-Hang')
+  await user.click(within(panel).getByRole('button', { name: '저장' }))
+
+  expect(within(panel).getAllByText(/같은 언어가 여러 줄이에요: ko/)).toHaveLength(2)
+  expect(api.calls.filter((c) => c.method === 'PUT')).toHaveLength(0)
+})
+
+test('device row without id blocks save', async () => {
+  const api = fakeApi(ROUTES)
+  const user = userEvent.setup()
+  renderPresets()
+  const panel = await openEditor(user, PLAY.id)
+  await user.click(within(panel).getByRole('button', { name: '+ 기기 추가' }))
+  await user.type(within(panel).getByLabelText('기기 이름 1'), 'Phone')
+  await user.click(within(panel).getByRole('button', { name: '저장' }))
+
+  expect(within(panel).getByText(/기기 ID 를 적어 주세요/)).toBeTruthy()
+  expect(api.calls.filter((c) => c.method === 'PUT')).toHaveLength(0)
+})

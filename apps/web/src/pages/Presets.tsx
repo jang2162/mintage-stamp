@@ -333,6 +333,23 @@ function formOf(def: PresetDef | null, name: string): Form {
 const num = (s: string) => (s.trim() === '' ? null : Number(s))
 const filled = (r: Row) => Object.values(r).some((v) => v.trim() !== '')
 
+/**
+ * 본문에서 객체 키가 되는 칸(기기 ID·언어)의 빈 값과 중복을 줄 번호별로 찾는다.
+ * Object.fromEntries 는 같은 키의 앞 줄을 말없이 버리므로 보내기 전에 막아야 한다.
+ */
+function keyProblems(rows: Row[], key: string, missing: StringKey, duplicate: StringKey): Map<number, string> {
+  const problems = new Map<number, string>()
+  const seen = new Map<string, number[]>()
+  rows.forEach((row, i) => {
+    if (!filled(row)) return
+    const value = (row[key] ?? '').trim()
+    if (value === '') problems.set(i, t(missing))
+    else seen.set(value, [...(seen.get(value) ?? []), i])
+  })
+  for (const [value, at] of seen) if (at.length > 1) for (const i of at) problems.set(i, t(duplicate, { key: value }))
+  return problems
+}
+
 /** 폼을 PUT 본문으로. 비운 줄(기기·언어·출처)은 뺀다. */
 function bodyOf(f: Form): Record<string, unknown> {
   const body: Record<string, unknown> = {
@@ -396,6 +413,11 @@ function PresetForm(props: {
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [reloadError, setReloadError] = useState<string | null>(null)
+  // 기기 ID·언어 줄의 문제는 저장을 한 번 눌러 본 뒤부터 보인다(치는 도중에 빈 칸을 탓하지 않게).
+  const [checked, setChecked] = useState(false)
+  const deviceProblems = keyProblems(form.devices, 'key', 'presets.deviceKeyMissing', 'presets.deviceKeyDuplicate')
+  const localeProblems = keyProblems(form.localeMap, 'locale', 'presets.localeMissing', 'presets.localeDuplicate')
+  const rowsBlocked = checked && (deviceProblems.size > 0 || localeProblems.size > 0)
   const nameId = useId()
   const nameHintId = useId()
 
@@ -440,6 +462,8 @@ function PresetForm(props: {
     }
     setNameError(null)
     resetErrors()
+    setChecked(true)
+    if (deviceProblems.size > 0 || localeProblems.size > 0) return
     save.mutate({ name, body: bodyOf(form) })
   }
 
@@ -591,12 +615,15 @@ function PresetForm(props: {
         columns={[
           { key: 'key', label: t('presets.deviceKey'), mono: true },
           { key: 'title', label: t('presets.deviceTitle') },
-          { key: 'width', label: t('presets.width'), number: true },
-          { key: 'height', label: t('presets.height'), number: true },
+          { key: 'width', label: t('presets.deviceWidth'), number: true },
+          { key: 'height', label: t('presets.deviceHeight'), number: true },
         ]}
         addLabel={t('presets.addDevice')}
         blank={() => ({ key: '', title: '', width: '', height: '' })}
-        rowIssues={(row) => (row.key ? at(`devices.${row.key}`) : [])}
+        rowIssues={(row, i) => [
+          ...(checked && deviceProblems.has(i) ? [deviceProblems.get(i)!] : []),
+          ...(row.key ? at(`devices.${row.key}`) : []),
+        ]}
         issues={issues.filter((i) => i.path === 'devices').map((i) => i.message)}
         onChange={(devices) => set({ devices })}
       />
@@ -641,7 +668,10 @@ function PresetForm(props: {
         ]}
         addLabel={t('presets.addLocale')}
         blank={() => ({ locale: '', folder: '' })}
-        rowIssues={(row) => (row.locale ? at(`localeMap.${row.locale}`) : [])}
+        rowIssues={(row, i) => [
+          ...(checked && localeProblems.has(i) ? [localeProblems.get(i)!] : []),
+          ...(row.locale ? at(`localeMap.${row.locale}`) : []),
+        ]}
         issues={issues.filter((i) => i.path === 'localeMap').map((i) => i.message)}
         onChange={(localeMap) => set({ localeMap })}
       />
@@ -727,6 +757,11 @@ function PresetForm(props: {
             ))}
           </ul>
         </div>
+      )}
+      {rowsBlocked && (
+        <p role="alert" className="m-0 rounded-lg bg-danger-bg px-3 py-2 text-danger">
+          {t('presets.rowsInvalid')}
+        </p>
       )}
       {(saveError || deleteError || reloadError) && (
         <p role="alert" className="m-0 rounded-lg bg-danger-bg px-3 py-2 text-danger">
