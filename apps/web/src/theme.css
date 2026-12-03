@@ -1,0 +1,105 @@
+@import 'tailwindcss';
+
+/* 시안의 색·글꼴. 클래스는 bg-bg·bg-panel·border-line·text-accent·text-fg·text-muted 처럼 쓴다. */
+@theme {
+  --color-bg: #0f172a;
+  --color-panel: #1b2336;
+  --color-line: #334155;
+  --color-line-strong: #475569;
+  --color-divider: #1e293b;
+  --color-accent: #22c55e;
+  --color-fg: #f8fafc;
+  --color-soft: #cbd5e1;
+  --color-muted: #94a3b8;
+  --color-link: #86efac;
+  --color-link-hover: #bbf7d0;
+  --color-danger: #fecaca;
+  --color-danger-bg: #7f1d1d;
+
+  --font-sans: 'IBM Plex Sans KR', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+@layer base {
+  body {
+    margin: 0;
+    background: var(--color-bg);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    font-size: 14px;
+  }
+
+  a {
+    color: var(--color-link);
+    text-decoration: none;
+  }
+
+  a:hover {
+    color: var(--color-link-hover);
+  }
+
+  /* 키보드로 옮겨 다닐 때 어디에 있는지 보이게 한다. */
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 16px;
+    border-radius: 8px;
+    border: 1px solid var(--color-line);
+    background: var(--color-panel);
+    color: var(--color-fg);
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .btn-primary {
+    background: var(--color-accent);
+    border-color: var(--color-accent);
+    color: var(--color-bg);
+  }
+
+  .btn:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+
+  .field {
+    font: inherit;
+    color: var(--color-fg);
+    background: var(--color-bg);
+    border: 1px solid var(--color-line-strong);
+    border-radius: 8px;
+    padding: 11px 12px;
+  }
+
+  .nav-link {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    color: var(--color-soft);
+    min-height: 24px;
+  }
+
+  .nav-link:hover {
+    background: var(--color-panel);
+    color: var(--color-fg);
+  }
+
+  .nav-link[aria-current='page'] {
+    background: var(--color-panel);
+    color: var(--color-fg);
+    box-shadow: inset 0 0 0 1px var(--color-line);
+  }
+}

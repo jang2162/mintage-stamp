@@ -110,3 +110,5 @@ node_modules/
 /temp/
 # CLI 번들(pnpm --filter mintage-stamp build 의 생성물)
 /apps/cli/dist/
+# 웹 빌드(pnpm build:web 의 생성물)
+/apps/web/dist/

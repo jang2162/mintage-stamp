@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "jsx": "react-jsx",
+    "types": ["vitest/globals", "node", "vite/client"]
+  },
+  "include": ["src", "test", "vite.config.ts", "../../packages/core/src/fontkit.d.ts"]
+}
