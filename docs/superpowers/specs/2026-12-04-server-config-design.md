@@ -14,6 +14,8 @@
 - 레포의 `mintage.json` 은 그 레포에만 해당하는 것만 갖는다: 서버 주소, 프로젝트 ID, 캡처 명령, 캡처한 파일을 올릴 원본 자리, 프로필별로 받을 경로.
 - CLI 는 설정을 덮어쓰지 않는다. 원본 업로드와 산출물 다운로드만 한다. 설정을 스크립트로 고치는 길(에이전트용)은 따로 둔다.
 - 같은 프로젝트를 여러 레포가 각자 다른 경로로 받을 수 있다.
+- 사용자가 **자기 프리셋**(규격)을 서버에 만들고 고치고 지울 수 있다. 내장 프리셋은 읽기 전용이고 복제해서 쓴다.
+- 레포를 프로젝트에 연결하는 길이 CLI 한 줄(`mintage init --project <id>`)로 있다.
 
 ## 하지 않는 것
 
@@ -98,6 +100,29 @@
 - 산출물 ID(`outputKeyId`)와 `filesFingerprint` 는 그대로다.
 - `OutputInfo` 에 경로 풀이에 필요한 값을 서버가 풀어서 넣는다: `bundle: boolean`(묶음 프리셋인지), `localeDir: string | null`(`{locale}` 에 넣을 값 — 프리셋 `localeMap` 을 적용한 것, 언어 축이 없으면 null). CLI 는 내장 프리셋으로 다시 판정하지 않는다(서버와 판이 달라도 서버를 따른다).
 
+## 사용자 프리셋
+
+프리셋(상황별 규격)을 코드 내장 목록만 쓰던 것에서, 서버에 저장하는 **사용자 프리셋**을 더한다. 모든 프로젝트가 함께 쓰는 전역 자원이다(프로젝트 설정이 아니다).
+
+- **이름:** `custom/<name>`(`<name>` 은 `SLOT_PATTERN`). 템플릿의 `project/<name>` 과 같은 방식이다. 내장 이름과 겹치지 않으므로, 나중에 같은 이름의 내장 프리셋이 생겨도 사용자 프리셋이 바뀌지 않는다.
+- **종류:** 템플릿 종류(`kind: 'template'`)만 만들 수 있다. 파비콘·로고 같은 묶음 프리셋은 전용 생성기에 묶여 있어 사용자 프리셋으로 만들거나 복제할 수 없다.
+- **모양:** 지금 `Preset` 에서 `id`·`kind`·`version` 을 서버가 정하고, 나머지(`title`, `localized`, `outputs` 한 개 이상, 선택 `devices`, `defaultTemplate`, `constraints`, `localeMap`, `sources`)를 받는다. 크기는 한 변 1–8192(R16 과 같은 상한). `target` 은 `custom` 으로 고정. 검증은 core 의 `parsePresetDef` 가 한다(엄격, 모르는 키 거부).
+- **레지스트리:** 서버는 내장 + 사용자 프리셋을 합친 `PresetRegistry` 로 설정 검증·전개를 한다. 내장 프리셋 목록은 그대로 코드에 있다.
+- **API(관리 범위 `admin`, 읽기는 `read`):**
+
+| 메서드·경로 | 하는 일 |
+| --- | --- |
+| `GET /api/v1/presets` | 내장 + 사용자 프리셋. 항목마다 `builtin: boolean`, `usedBy: { project, profile }[]`. `Accept: text/plain` 이면 규격표(지금처럼). |
+| `GET /api/v1/presets/:id` | 내장 하나(`:id` 에 `/` 가 없다). |
+| `GET /api/v1/presets/custom/:name` | 사용자 하나. `ETag: "v<판>"`. |
+| `PUT /api/v1/presets/custom/:name` | 만들기는 `If-None-Match: *`(이미 있으면 412), 고치기는 `If-Match: "v<판>"`(없으면 428, 다르면 412). 내장 이름은 405. |
+| `DELETE /api/v1/presets/custom/:name` | `If-Match` 필수. 어느 프로젝트 설정이든 이 프리셋을 쓰면 409 `preset_in_use`(본문에 `usedBy`). |
+
+- **고치면:** 저장과 같은 트랜잭션 안에서 이 프리셋을 쓰는 프로젝트만 재조정한다. 지문에 크기·형식·알파·기기 규격이 이미 들어 있으므로, 결과가 달라지는 변경만 다시 만든다(제목·출처·`localeMap` 만 바꾸면 다시 만들지 않는다 — `localeMap` 은 `OutputInfo.localeDir` 에만 영향). 응답은 `{ version, projects: { project, queued }[] }`.
+- **실패로 치는 것:** 사용 중인 프리셋이 지워져 설정이 깨진다(409 로 막는다), 고친 프리셋 때문에 다른 프로젝트의 설정이 검증에 실패한다(저장 전에 쓰는 프로젝트의 설정을 새 레지스트리로 다시 검증하고, 하나라도 실패하면 422 `preset_breaks_config` 와 그 프로젝트 목록 — 아무것도 바뀌지 않는다. 예: 기기를 지웠는데 어떤 프로필이 그 기기를 고름).
+- **이력:** 사용자 프리셋은 판 번호만 두고 이력은 두지 않는다(프로젝트 설정과 달리 되돌리기 요구가 없다). 필요해지면 같은 방식(판 테이블)으로 넓힌다.
+- **CLI:** `mintage presets` 는 서버가 설정돼 있으면 서버 목록(내장 + 사용자)을, 아니면 내장만 보이고 그 사실을 한 줄로 알린다. `mintage preset get <id> [--out <파일>]`, `mintage preset put <name> <파일>`(파일은 `{ version?, preset }` — `version` 이 있으면 `If-Match`, 없으면 새로 만들기), `mintage preset rm <name>`. 웹 UI(②) 전까지의 길이자 에이전트용 길이다.
+
 ## 레포의 `mintage.json`
 
 ```json
@@ -136,7 +161,7 @@
 
 | 명령 | 바뀌는 점 |
 | --- | --- |
-| `mintage init` | 레포 `mintage.json`(새 모양) 뼈대를 쓴다. 서버에 프로젝트가 없으면 만든다(지금처럼 `PUT project`). |
+| `mintage init [--server <url>] [--project <id>]` | 레포를 프로젝트에 연결한다. 서버에 프로젝트가 있으면 그것을 쓰고(없으면 만든다 — 지금처럼 `PUT project`), 서버의 산출물 목록으로 **`outputs` 에 제안 경로를 채운** `mintage.json` 을 쓴다(아래 「레포 연결」). 이미 `mintage.json` 이 있으면 거부(지금처럼). |
 | `mintage push` | **원본 업로드만.** `sources` 의 바뀐 파일만 올린다. 설정·템플릿은 올리지 않는다. |
 | `mintage pull` | `outputs` 에 적은 프로필의 파일만, 위 경로 풀이로 받는다. 나머지 규칙(손댄 파일, 부분 실패, 삭제)은 그대로. |
 | `mintage sync` | capture → push(원본) → 대기 → pull. 그대로. |
@@ -147,6 +172,16 @@
 
 - `config get/set` 은 웹 UI 가 생기기 전까지 설정을 고치는 길이고, 그 뒤에도 에이전트가 스크립트로 고치는 길이다. 문서 비교 출력(`push` 의 diff)은 `config set` 으로 옮긴다: 저장 전에 서버 현재 판과 파싱한 값으로 비교해 `+`/`-`/`~` 를 출력한다.
 
+## 레포 연결
+
+웹 UI(②)의 「레포 연결」 화면과 `mintage init` 이 같은 제안 경로를 낸다. 규칙은 core 의 `suggestOutputPath(profile, { bundle, axes })` 하나다.
+
+- 묶음 → `assets/<profile>/`
+- 템플릿이고 축이 없음 → `assets/<profile>.<형식>`
+- 템플릿이고 축이 있음 → `assets/<profile>/` + 있는 축만 `{locale}/` + `{device}-` … 순으로 이어 붙이고 끝에 `{shot}` 또는 `{name}` 과 확장자(예: `assets/appstore/{locale}/{device}-{shot}.png`)
+- 제안일 뿐이다. 사람이 `mintage.json` 에서 고친다. 서버에 산출물이 아직 없는 프로필(원본이 없어 전개가 안 됨)은 `outputs` 에 넣지 않고 `init` 이 「아직 산출물이 없는 프로필」 한 줄로 알린다.
+- 토큰은 `init` 이 묻지 않는다. `mintage login`(머신 자격 파일)이나 `MINTAGE_TOKEN` 을 쓴다.
+
 ## 문서
 
 - `llms.txt`: 설정 API(판·`If-Match`·되돌리기), 바뀐 `mintage.json` 모양, `config get/set`, `OutputFile.name`, 없어진 `manifest` 라우트를 반영한다(라우트 일치 테스트가 지킨다).
@@ -156,6 +191,9 @@
 
 ## 내 판단으로 정한 것 (확인 필요)
 
+- 사용자 프리셋은 전역(프로젝트별이 아님), 이름은 `custom/<name>`, 템플릿 종류만, 판 번호만 두고 이력 없음, 쓰기 범위 `admin`.
+- 사용 중인 프리셋 삭제는 409, 고친 프리셋이 쓰는 프로젝트의 설정을 깨면 422 — 둘 다 아무것도 바뀌지 않는다.
+- `mintage init` 은 기존 프로젝트에 연결하면서 `outputs` 를 제안 경로로 채운다. 제안 규칙은 웹과 CLI 가 core 함수 하나를 함께 쓴다.
 - 레포 `sources`(캡처 파일 → 원본 자리)는 레포에 남긴다. 사용자가 말한 「레포에 두는 것」 목록에는 없었지만, 캡처 파일의 위치는 레포마다 다르기 때문이다.
 - 설정 쓰기 범위는 `push`(지금 매니페스트 쓰기와 같다). 웹 UI 는 ②에서 관리 토큰 세션으로 쓴다.
 - `If-Match` 를 필수로 한다(없으면 428). 「마지막에 쓴 사람이 이긴다」를 기본으로 두지 않는다.
