@@ -132,7 +132,8 @@ describe('sync', () => {
     expect(r.err).toMatch(/failed/)
     const { body: outs } = await get<OutputInfo[]>(server, '/api/v1/projects/sync-failed/outputs')
     expect(outs.some((o) => o.status === 'failed')).toBe(true)
-    for (const o of outs.filter((x) => x.status === 'failed')) expect(r.err).toContain(o.id)
+    // pull 과 jobs 가 같은 실패를 알지만 한 번만 찍는다.
+    for (const o of outs.filter((x) => x.status === 'failed')) expect(r.err.split(`failed: ${o.id}:`).length - 1).toBe(1)
     const done = outs.filter((o) => o.status === 'done').flatMap((o) => o.files)
     expect(done.length).toBeGreaterThan(0)
     for (const f of done) expect(existsSync(join(dir, f.path))).toBe(true)

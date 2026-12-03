@@ -42,6 +42,8 @@ export type PullResult = {
   overwriteModified: string[]
   keepModified: string[]
   failed: { path: string; message: string }[]
+  /** 서버에서 생성이 실패한 산출물. 그 산출물의 옛 파일(있으면)은 그대로 받는다. */
+  failedOutputs: { id: string; error: string | null }[]
 }
 
 function message(e: unknown): string {
@@ -50,8 +52,17 @@ function message(e: unknown): string {
 
 export type PullOptions = { server?: string; json?: boolean }
 
+/** pull 결과가 실패면 종료 코드 1 로 끝낸다. 실패 줄은 pull 이 이미 찍었다. */
+export function failIfPullFailed(result: PullResult): void {
+  const problems = [
+    ...(result.failedOutputs.length > 0 ? [`${result.failedOutputs.length} output(s) failed`] : []),
+    ...(result.failed.length > 0 ? [`${result.failed.length} file(s) failed`] : []),
+  ]
+  if (problems.length > 0) throw new CliError(1, problems.join(', '))
+}
+
 /**
- * pull 을 실행한다. 파일별 실패는 result.failed 에 담아 돌려주고 던지지 않는다 — 종료 코드는 부르는 쪽이 정한다.
+ * pull 을 실행한다. 파일별 실패는 result.failed 에, 서버에서 실패한 산출물은 result.failedOutputs 에 담아 돌려주고 던지지 않는다 — 종료 코드는 부르는 쪽이 정한다.
  * json 이면 사람용 줄을 찍지 않는다(경고·오류 줄은 stderr 라 그대로 찍는다). sync 도 이것을 부른다.
  */
 export async function pull(io: Io, opts: PullOptions): Promise<PullResult> {
@@ -90,6 +101,7 @@ export async function pull(io: Io, opts: PullOptions): Promise<PullResult> {
     overwriteModified: [],
     keepModified: plan.keepModified,
     failed: [...plan.errors],
+    failedOutputs: outputs.filter((o) => o.status === 'failed').map((o) => ({ id: o.id, error: o.error })),
   }
 
   const disk = diskHasher(root)
@@ -125,6 +137,8 @@ export async function pull(io: Io, opts: PullOptions): Promise<PullResult> {
   for (const p of result.overwriteModified) io.stderr(`warning: overwrote locally modified file: ${p}\n`)
   for (const p of result.keepModified) io.stderr(`warning: kept locally modified file: ${p}\n`)
   for (const f of result.failed) io.stderr(`error: ${f.path}: ${f.message}\n`)
+  // 받을 것을 다 받은 뒤에 서버에서 실패한 산출물을 알린다.
+  for (const o of result.failedOutputs) io.stderr(`failed: ${o.id}: ${o.error ?? 'unknown error'}\n`)
 
   if (!opts.json) {
     for (const p of result.restored) io.stdout(`restored ${p}\n`)
@@ -142,6 +156,6 @@ export function registerPull(program: Command, io: Io): void {
     .action(async (opts: PullOptions) => {
       const result = await pull(io, opts)
       if (opts.json) io.stdout(`${JSON.stringify(result, null, 2)}\n`)
-      if (result.failed.length > 0) throw new CliError(1, `${result.failed.length} file(s) failed`)
+      failIfPullFailed(result)
     })
 }

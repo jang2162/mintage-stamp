@@ -6,7 +6,7 @@ import { CliError } from '../errors.ts'
 import type { Io } from '../io.ts'
 import { loadProject, resolveServer } from '../project.ts'
 import { capture } from './capture.ts'
-import { pull, type PullResult } from './pull.ts'
+import { failIfPullFailed, pull, type PullResult } from './pull.ts'
 import { push, type PushResult } from './push.ts'
 
 const DEFAULT_TIMEOUT = 600
@@ -57,13 +57,16 @@ export function registerSync(program: Command, io: Io): void {
       // 시간이 다했어도 끝난 것은 받는다.
       const pulled = await pull(io, { server: opts.server, json: opts.json })
 
-      for (const f of jobs.failed) io.stderr(`failed: ${f.outputId}: ${f.error}\n`)
+      // 실패한 산출물은 pull 이 서버 목록으로 이미 알렸다. 그 뒤에 실패한 것만 더 찍는다.
+      const reported = new Set(pulled.failedOutputs.map((o) => o.id))
+      const unreported = jobs.failed.filter((f) => !reported.has(f.outputId))
+      for (const f of unreported) io.stderr(`failed: ${f.outputId}: ${f.error}\n`)
       if (opts.json) {
         const out: SyncResult = { captured, push: pushed, jobs, pull: pulled }
         io.stdout(`${JSON.stringify(out, null, 2)}\n`)
       }
       if (!jobs.done) throw new CliError(1, `timed out with ${jobs.pending} pending`)
-      if (jobs.failed.length > 0) throw new CliError(1, `${jobs.failed.length} output(s) failed`)
-      if (pulled.failed.length > 0) throw new CliError(1, `${pulled.failed.length} file(s) failed`)
+      if (unreported.length > 0) throw new CliError(1, `${unreported.length} output(s) failed`)
+      failIfPullFailed(pulled)
     })
 }

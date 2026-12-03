@@ -278,6 +278,32 @@ describe('pull', () => {
     })
   }
 
+  it('server-failed outputs are listed after the rest is pulled and exit 1', async () => {
+    const repo = makeRepo(server, 'pull-server-failed', dirs)
+    const profiles = repo.manifest.profiles as Record<string, { shots?: { id: string; vars: { title: Record<string, string> } }[] }>
+    // 언어 변수가 빠지면 그 산출물은 서버에서 failed 가 된다.
+    delete profiles.appstore!.shots![0]!.vars.title.en
+    repo.write(repo.manifest)
+    expect((await run(repo.dir, server, ['push'])).code).toBe(0)
+    await waitJobs(server, 'pull-server-failed')
+    const outs = await outputs('pull-server-failed')
+    const failed = outs.filter((o) => o.status === 'failed')
+    expect(failed.length).toBeGreaterThan(0)
+
+    const r = await run(repo.dir, server, ['pull'])
+    expect(r.code).toBe(1)
+    for (const o of failed) expect(r.err).toContain(`failed: ${o.id}: ${o.error}`)
+    // 실패 목록은 받은 것을 다 쓴 뒤에 나온다.
+    const done = outs.filter((o) => o.status === 'done').flatMap((o) => o.files)
+    expect(done.length).toBeGreaterThan(0)
+    for (const f of done) expect(hashOf(repo.dir, f.path)).toBe(f.hash)
+
+    const json = await run(repo.dir, server, ['pull', '--json'])
+    expect(json.code).toBe(1)
+    const res = JSON.parse(json.out) as { failedOutputs: { id: string; error: string | null }[] }
+    expect(res.failedOutputs).toEqual(failed.map((o) => ({ id: o.id, error: o.error })))
+  })
+
   it('partial failure keeps lock consistent', async () => {
     const { dir } = await pushed('pull-partial')
     const files = (await outputs('pull-partial')).flatMap((o) => o.files)
