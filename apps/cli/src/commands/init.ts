@@ -69,9 +69,13 @@ export function registerInit(program: Command, io: Io): void {
       const client = new ApiClient(server, readToken(server, io.env), io.fetch)
       await client.checkApi()
       const base = `/api/v1/projects/${project}`
-      // 있으면 그대로 쓰고(설정 판도 그대로), 없으면 기본 설정 판 1 로 만든다.
-      await client.putJson(base, {})
-      const { config } = await client.getJson<ConfigResponse>(`${base}/config`)
+      // 있으면 그대로 쓰고(설정 판도 그대로 — read 토큰으로도 연결된다), 없을 때만 기본 설정 판 1 로 만든다.
+      let existing = await client.getJsonOrNull<ConfigResponse>(`${base}/config`)
+      if (!existing) {
+        await client.putJson(base, {})
+        existing = await client.getJson<ConfigResponse>(`${base}/config`)
+      }
+      const { config } = existing
       const listed = await client.getJson<OutputInfo[]>(`${base}/outputs`)
       const { outputs, pending } = suggestOutputs(Object.keys(config.profiles), listed)
 
