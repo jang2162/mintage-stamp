@@ -1,3 +1,4 @@
+import { PROJECT_PATTERN, SLOT_PATTERN } from '@mintage/core'
 import { describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.ts'
 import { loadConfig } from '../src/config.ts'
@@ -57,6 +58,22 @@ describe('llms.txt', () => {
     await check('text/html, text/markdown', 'html')
     await check('*/*', 'html')
     await check(undefined, 'html')
+  })
+
+  it('llms states the contract details an agent needs', () => {
+    const t = llmsText(URL_A)
+    // 이름 규칙은 core 상수에서 온다.
+    expect(t).toContain(`\`${PROJECT_PATTERN.source}\``)
+    expect(t).toContain(`\`${SLOT_PATTERN.source}\``)
+    // :id 에는 / 가 들어 있어 인코딩해야 한다.
+    expect(t).toContain('encodeURIComponent')
+    // 본문이 바이트인 것은 원본·글꼴뿐이다.
+    expect(t).not.toContain('쓰기는 요청 본문이 곧 파일 바이트다')
+    expect(t).toContain('filesFingerprint')
+    expect(t).toContain('issues')
+    expect(t).toContain('created')
+    expect(t).toContain('{ outputs, queued, unchanged, failed, removed }')
+    expect(t).toMatch(/종료 중/)
   })
 
   it('llms lists exactly the registered api routes', async () => {
