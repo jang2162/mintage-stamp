@@ -38,8 +38,9 @@ export async function run(
   srv: TestServer,
   args: string[],
   fetchImpl?: typeof fetch,
+  env: Record<string, string> = {},
 ): Promise<{ code: number; out: string; err: string }> {
-  const io = testIo(dir, { MINTAGE_TOKEN: srv.pushToken, XDG_CONFIG_HOME: join(dir, '.config') })
+  const io = testIo(dir, { MINTAGE_TOKEN: srv.pushToken, XDG_CONFIG_HOME: join(dir, '.config'), ...env })
   if (fetchImpl) io.fetch = fetchImpl
   const code = await runCli(args, io)
   return { code, out: io.out.join(''), err: io.err.join('') }
