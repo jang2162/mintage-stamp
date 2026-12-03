@@ -92,7 +92,7 @@ The favicon files are now in `public/`. Commit them together with `mintage.json`
 | `mintage status` | Compare local sources and pulled files with the server |
 | `mintage presets` | List the built-in presets, without a server |
 
-Most commands accept `--json` for machine-readable output on stdout. Exit codes are `0` for success, `1` for a failed run and `2` for a usage or configuration error.
+Most commands accept `--json` for machine-readable output on stdout. Exit codes are `0` for success, `1` for a failed run and `2` for a usage, configuration or validation error, or a server that speaks a different API version.
 
 ## Configuration
 

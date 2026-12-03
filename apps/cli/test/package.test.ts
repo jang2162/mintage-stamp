@@ -72,11 +72,15 @@ describe('npm package', () => {
     expect(JSON.parse(r.stdout)).toMatchObject({ upToDate: false })
   })
 
-  it('npm pack ships only the bundle, README and package.json', () => {
+  it('LICENSE matches the repository root', () => {
+    expect(readFileSync(join(CLI_DIR, 'LICENSE'), 'utf8')).toBe(readFileSync(join(CLI_DIR, '../../LICENSE'), 'utf8'))
+  })
+
+  it('npm pack ships only the bundle, LICENSE, README and package.json', () => {
     // pnpm 이 넘긴 npm_config_* 는 npm 이 모르는 키라 경고를 낸다 — 넘기지 않는다.
     const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.toLowerCase().startsWith('npm_config_')))
     const out = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: CLI_DIR, env, encoding: 'utf8' })
     const [info] = JSON.parse(out) as { files: { path: string }[] }[]
-    expect(info?.files.map((f) => f.path).sort()).toEqual(['README.md', 'dist/mintage.mjs', 'package.json'])
+    expect(info?.files.map((f) => f.path).sort()).toEqual(['LICENSE', 'README.md', 'dist/mintage.mjs', 'package.json'])
   })
 })
