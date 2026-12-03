@@ -1,6 +1,6 @@
 import type { Preset } from './types.ts'
 
-const HEADERS = ['id', '제목', '크기', '형식', '제약']
+const HEADERS = ['id', 'title', 'sizes', 'formats', 'constraints']
 
 function sizes(p: Preset): string {
   const list = p.devices ? Object.values(p.devices) : p.outputs
@@ -10,13 +10,13 @@ function sizes(p: Preset): string {
 
 function formats(p: Preset): string {
   if (p.outputs.length === 0) return '-'
-  return [...new Set(p.outputs.map((o) => (o.alpha ? o.format : `${o.format}(alpha 없음)`)))].join(', ')
+  return [...new Set(p.outputs.map((o) => (o.alpha ? o.format : `${o.format} (no alpha)`)))].join(', ')
 }
 
 function constraints(p: Preset): string {
   const c = p.constraints
   if (!c) return '-'
-  return [c.minCount !== undefined && `최소 ${c.minCount}`, c.maxCount !== undefined && `최대 ${c.maxCount}`].filter(Boolean).join(', ')
+  return [c.minCount !== undefined && `min ${c.minCount}`, c.maxCount !== undefined && `max ${c.maxCount}`].filter(Boolean).join(', ')
 }
 
 // 한글 같은 전각 글자는 두 칸을 차지한다.

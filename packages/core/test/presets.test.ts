@@ -32,6 +32,15 @@ describe('builtin presets', () => {
     expect(t).toContain('1280×640')
   })
 
+  it('table is in English', () => {
+    const t = formatPresetTable(builtinPresets.list())
+    // CLI 의 사람이 읽는 출력은 영어다. presets 표는 그대로 CLI 에 찍힌다.
+    expect(t).not.toMatch(/[가-힣]/)
+    expect(t).toMatch(/^id\s+title\s+sizes\s+formats\s+constraints$/m)
+    expect(t).toContain('png (no alpha)')
+    expect(t).toContain('min 1, max 10')
+  })
+
   it('table filters by target', () => {
     const t = formatPresetTable(builtinPresets.list(), { target: 'github' })
     expect(t).toContain('github/readme-banner')
