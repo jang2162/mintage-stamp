@@ -264,3 +264,45 @@ test('revert posts version with current ifMatch', async () => {
   expect(body(post)).toEqual({ version: 2, ifMatch: '"v3"' })
   expect(header(post, 'X-Mintage-Client')).toBe('web')
 })
+
+test('failed reload after 412 keeps the draft and offers retry', async () => {
+  let failing = false
+  const a = api({
+    'GET /projects/demo/config': () => (failing ? json({ error: { code: 'internal', message: '서버 오류' } }, 500) : withEtag(CONFIG)),
+    'PUT /projects/demo/config': () => json({ error: { code: 'version_conflict', message: '설정 판이 바뀌었습니다' }, version: 4 }, 412),
+  })
+  const user = userEvent.setup()
+  renderConfig()
+
+  const form = await openProfile(user, 'og')
+  const bg = within(form).getByLabelText('배경색')
+  await user.clear(bg)
+  await user.type(bg, '#123456')
+  await user.click(screen.getByRole('button', { name: 'v4 로 저장' }))
+  const banner = await screen.findByRole('alert', { name: '판 충돌' })
+
+  failing = true
+  const gets = a.find('GET', '/projects/demo/config').length
+  await user.click(within(banner).getByRole('button', { name: '다시 불러오기' }))
+  await waitFor(() => expect(a.find('GET', '/projects/demo/config').length).toBeGreaterThan(gets))
+
+  // 화면 전체가 오류로 바뀌지 않고, 초안과 충돌 배너가 그대로 남는다. 비교는 열리지 않는다.
+  const loadError = await screen.findByRole('alert', { name: '불러오기 실패' })
+  expect(loadError.textContent).toContain('서버 오류')
+  expect((within(screen.getByRole('region', { name: '프로필 편집' })).getByLabelText('배경색') as HTMLInputElement).value).toBe('#123456')
+  expect(screen.getByRole('alert', { name: '판 충돌' })).toBeTruthy()
+  expect(screen.queryByRole('region', { name: '판 비교' })).toBeNull()
+
+  // 다시 시도가 성공하면 오류 배너가 사라진다.
+  failing = false
+  await user.click(within(loadError).getByRole('button', { name: '다시 시도' }))
+  await waitFor(() => expect(screen.queryByRole('alert', { name: '불러오기 실패' })).toBeNull())
+  expect((within(screen.getByRole('region', { name: '프로필 편집' })).getByLabelText('배경색') as HTMLInputElement).value).toBe('#123456')
+})
+
+test('first load failure shows the error page', async () => {
+  api({ 'GET /projects/demo/config': () => json({ error: { code: 'internal', message: '서버 오류' } }, 500) })
+  renderConfig()
+  expect((await screen.findByRole('alert')).textContent).toContain('서버 오류')
+  expect(screen.queryByRole('region', { name: '프로필 목록' })).toBeNull()
+})

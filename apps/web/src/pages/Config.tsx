@@ -121,8 +121,15 @@ export function Config() {
   })
 
   async function reload() {
-    await config.refetch()
-    setComparing(true)
+    // 실패하면 비교를 열지 않는다 — 옛 서버 판을 「다시 불러온 판」으로 보이면 안 된다. 오류는 배너가 알린다.
+    const result = await config.refetch()
+    if (result.isSuccess) setComparing(true)
+  }
+
+  function retry() {
+    if (config.isError) void config.refetch()
+    if (presets.isError) void presets.refetch()
+    if (templates.isError) void templates.refetch()
   }
 
   /** 내 문서를 지금 서버 판 위에 놓는다 — 다음 저장은 그 판을 If-Match 로 보내고 서버 판에만 있던 변경은 덮어쓴다. */
@@ -134,7 +141,10 @@ export function Config() {
   }
 
   const error = config.error ?? presets.error ?? templates.error
-  if (error) {
+  const loaded = server !== undefined && presets.data !== undefined && templates.data !== undefined
+  // 전체 화면 오류는 처음 불러오기에만 쓴다. 한 번 불러온 뒤의 실패(다시 불러오기 등)는 배너로만 알리고
+  // 폼·JSON 보기·초안을 그대로 둔다 — 화면을 갈아엎으면 저장하지 않은 변경이 사라진다.
+  if (error && !loaded) {
     return (
       <p role="alert" className="m-0 text-danger">
         {error.message}
@@ -211,6 +221,19 @@ export function Config() {
           <span>{t('config.conflict', { v: conflict })}</span>
           <button type="button" className="btn" onClick={() => void reload()} disabled={config.isFetching}>
             {t('config.reload')}
+          </button>
+        </div>
+      )}
+
+      {error && (
+        <div
+          role="alert"
+          aria-label={t('config.loadFailedLabel')}
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-danger-bg px-4 py-3 text-[13px] text-danger"
+        >
+          <span>{t('config.loadFailed', { message: errorText(error) })}</span>
+          <button type="button" className="btn" onClick={retry} disabled={config.isFetching}>
+            {t('config.retry')}
           </button>
         </div>
       )}
