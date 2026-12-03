@@ -34,22 +34,29 @@ export async function loadFontSet(db: Db, blobs: BlobStore): Promise<{ fonts: Fo
   return { fonts: new FontSet(faces), hashes: faces.map((f) => f.hash) }
 }
 
-let bundledHashes: Promise<string[]> | undefined
+export type BundledFont = { name: string; weight: number; style: string; hash: string }
+
+let bundled: Promise<BundledFont[]> | undefined
+
+/** 렌더러에 든 번들 글꼴(Pretendard)의 이름·굵기·기울기·해시. 파일은 한 번만 읽는다. */
+export function bundledFonts(): Promise<BundledFont[]> {
+  if (!bundled) {
+    const p = loadBundledFonts().then((faces) => faces.map((f) => ({ name: f.name, weight: f.weight, style: f.style, hash: f.hash })))
+    // 실패한 적재는 남기지 않는다 — 다음 요청이 다시 읽는다.
+    p.catch(() => {
+      if (bundled === p) bundled = undefined
+    })
+    bundled = p
+  }
+  return bundled
+}
 
 /**
  * loadFontSet 의 hashes 와 같은 목록을 폰트를 다시 읽지 않고 만든다(번들 해시는 한 번만 계산).
  * 쓰기 요청마다 재조정하므로 여기서 등록 폰트를 파싱하지 않는다.
  */
 export async function currentFontHashes(db: Db): Promise<string[]> {
-  if (!bundledHashes) {
-    const p = loadBundledFonts().then((faces) => faces.map((f) => f.hash))
-    // 실패한 적재는 남기지 않는다 — 다음 요청이 다시 읽는다.
-    p.catch(() => {
-      if (bundledHashes === p) bundledHashes = undefined
-    })
-    bundledHashes = p
-  }
-  return [...(await bundledHashes), ...fontsRepo.list(db).map((r) => r.hash)]
+  return [...(await bundledFonts()).map((f) => f.hash), ...fontsRepo.list(db).map((r) => r.hash)]
 }
 
 /**

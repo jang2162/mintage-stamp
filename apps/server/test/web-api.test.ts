@@ -325,9 +325,13 @@ describe('fonts', () => {
     const res = await env.get('/api/v1/fonts', await env.issue('read', P))
     expect(res.status).toBe(200)
     const list = (await res.json()) as FontInfo[]
-    expect(list).toEqual([
-      { name: 'Inter', weight: 400, style: 'italic', hash: 'c'.repeat(64) },
-      { name: 'Inter', weight: 700, style: 'normal', hash: 'b'.repeat(64) },
+    const bundled = list.filter((f) => f.builtin)
+    expect(bundled.length).toBeGreaterThan(0)
+    expect(bundled.every((f) => f.name === 'Pretendard' && f.style === 'normal')).toBe(true)
+    expect(bundled.map((f) => f.weight)).toContain(700)
+    expect(list.slice(bundled.length)).toEqual([
+      { name: 'Inter', weight: 400, style: 'italic', hash: 'c'.repeat(64), builtin: false },
+      { name: 'Inter', weight: 700, style: 'normal', hash: 'b'.repeat(64), builtin: false },
     ])
   })
 })

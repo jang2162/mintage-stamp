@@ -104,5 +104,5 @@ export type SourceVersionInfo = { locale: string; version: number; hash: string;
  */
 export type TemplateInfo = { name: string; builtin: boolean; size: [number, number]; updatedAt: string | null; usedBy: string[] }
 
-/** GET /fonts 의 항목. 서버에 올린 글꼴만 싣는다(번들 Pretendard 는 빠진다). */
-export type FontInfo = { name: string; weight: number; style: string; hash: string }
+/** GET /fonts 의 항목. builtin 은 렌더러에 든 번들 글꼴(Pretendard)인지. hash 는 번들 글꼴이면 null 일 수 있다. */
+export type FontInfo = { name: string; weight: number; style: string; hash: string | null; builtin: boolean }
