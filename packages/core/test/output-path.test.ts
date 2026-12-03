@@ -12,6 +12,7 @@ const screenshot = {
   localeDir: 'en-US',
 }
 const favicon = { key: key({ profile: 'favicon' }), bundle: true, localeDir: null }
+const bundleAll = { key: key({ profile: 'fav', shot: 's1', device: 'd1', locale: 'en' }), bundle: true, localeDir: 'en-US' }
 const banner = { key: key({ profile: 'readme-banner', locale: 'en' }), bundle: false, localeDir: 'en' }
 
 describe('resolveOutputPath', () => {
@@ -45,6 +46,17 @@ describe('resolveOutputPath', () => {
     expect(resolveOutputPath('shots/{locale}/', { name: 'screenshot.png' }, screenshot, { ...NO_AXES, locale: true })).toEqual({
       path: 'shots/en-US/screenshot.png',
     })
+  })
+
+  it('bundle directory with placeholders fills them', () => {
+    expect(resolveOutputPath('assets/fav/{locale}/{device}/{shot}/', { name: 'favicon.ico' }, bundleAll, ALL_AXES)).toEqual({
+      path: 'assets/fav/en-US/d1/s1/favicon.ico',
+    })
+  })
+
+  it('bundle directory missing a needed placeholder is an error', () => {
+    const r = resolveOutputPath('assets/fav/', { name: 'favicon.ico' }, bundleAll, { ...NO_AXES, shot: true })
+    expect((r as { error: string }).error).toContain('{shot}')
   })
 
   it('bundle with a file pattern is an error', () => {
@@ -86,8 +98,10 @@ describe('resolveOutputPath', () => {
 })
 
 describe('suggestOutputPath', () => {
-  it('bundle → assets/<profile>/', () => {
+  it('bundle → assets/<profile>/ plus a directory per present axis', () => {
     expect(suggestOutputPath('favicon', { bundle: true, format: null, axes: NO_AXES })).toBe('assets/favicon/')
+    expect(suggestOutputPath('fav', { bundle: true, format: null, axes: ALL_AXES })).toBe('assets/fav/{locale}/{device}/{shot}/')
+    expect(suggestOutputPath('fav', { bundle: true, format: null, axes: { ...NO_AXES, shot: true } })).toBe('assets/fav/{shot}/')
   })
 
   it('template without axes → assets/<profile>.<format>', () => {
@@ -111,14 +125,16 @@ describe('suggestOutputPath', () => {
   it('suggested paths resolve without error', () => {
     const outs = [
       { out: favicon, file: 'favicon.ico', format: null },
+      // 묶음도 장·기기·언어 축을 가질 수 있다(예: 장이 둘인 파비콘 프로필).
+      { out: bundleAll, file: 'favicon.ico', format: null },
       { out: banner, file: 'readme-banner.png', format: 'png' as const },
       { out: screenshot, file: 'screenshot.png', format: 'png' as const },
     ]
     const axesCases = [NO_AXES, ALL_AXES, { ...NO_AXES, locale: true }, { ...NO_AXES, device: true }, { ...NO_AXES, shot: true }]
     for (const { out, file, format } of outs) {
       for (const axes of axesCases) {
-        // 값이 없는 축은 둘 이상일 수 없다. 묶음은 축이 없다.
-        if (out.bundle && axes !== NO_AXES) continue
+        // 값이 없는 축은 둘 이상일 수 없다.
+        if (out === favicon && axes !== NO_AXES) continue
         if (out === banner && (axes.device || axes.shot)) continue
         const pattern = suggestOutputPath(out.key.profile, { bundle: out.bundle, format, axes })
         const r = resolveOutputPath(pattern, { name: file }, out, axes)

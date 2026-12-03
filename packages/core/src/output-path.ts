@@ -57,9 +57,10 @@ export function resolveOutputPath(
  * format 은 OutputInfo.format 이다 — 묶음이면 쓰지 않는다.
  */
 export function suggestOutputPath(profile: string, info: { bundle: boolean; format: string | null; axes: OutputAxes }): string {
-  if (info.bundle) return `assets/${profile}/`
-  if (info.format === null) throw new Error(`템플릿 산출물인데 형식이 없습니다: ${profile}`)
   const { locale, device, shot } = info.axes
+  // 묶음은 디렉터리에만 받으므로 값이 여럿인 축마다 디렉터리 한 단을 둔다(R47).
+  if (info.bundle) return `assets/${profile}/${locale ? '{locale}/' : ''}${device ? '{device}/' : ''}${shot ? '{shot}/' : ''}`
+  if (info.format === null) throw new Error(`템플릿 산출물인데 형식이 없습니다: ${profile}`)
   if (!locale && !device && !shot) return `assets/${profile}.${info.format}`
   const dir = locale ? `assets/${profile}/{locale}/` : `assets/${profile}/`
   const file = `${device ? '{device}-' : ''}${shot ? '{shot}' : '{name}'}`
