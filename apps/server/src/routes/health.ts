@@ -1,8 +1,7 @@
-import { CORE_VERSION, RENDERER_VERSION } from '@mintage/core'
+import { API_LEVEL, CORE_VERSION, RENDERER_VERSION } from '@mintage/core'
+import type { HealthResponse } from '@mintage/core'
 import { Hono } from 'hono'
 import pkg from '../../package.json' with { type: 'json' }
-
-export const API_LEVEL = 1
 
 export function healthRoutes(): Hono {
   const app = new Hono()
@@ -13,7 +12,7 @@ export function healthRoutes(): Hono {
       api: API_LEVEL,
       core: CORE_VERSION,
       renderer: RENDERER_VERSION,
-    }),
+    } satisfies HealthResponse),
   )
   return app
 }
