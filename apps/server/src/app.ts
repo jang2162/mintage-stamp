@@ -16,6 +16,7 @@ import { sessionRoutes } from './routes/session.ts'
 import { sourceRoutes } from './routes/sources.ts'
 import { templateRoutes } from './routes/templates.ts'
 import { tokenRoutes } from './routes/tokens.ts'
+import { webRoutes } from './web.ts'
 import type { JobQueue } from './worker.ts'
 
 export type AppDeps = {
@@ -47,6 +48,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   app.route('/', outputRoutes())
   app.route('/', jobRoutes())
   app.route('/', presetRoutes())
+  if (deps.config.webDir) app.route('/', webRoutes(deps.config.webDir))
   // 모든 오류를 ApiError 모양으로 돌려준다. 원인은 로그에만 남기고 본문에 내부 정보를 싣지 않는다.
   app.notFound((c) => apiError(c, 404, 'not_found', `없는 경로다: ${c.req.method} ${c.req.path}`))
   app.onError((err, c) => {

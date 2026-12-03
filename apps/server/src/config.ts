@@ -7,6 +7,8 @@ export type Config = {
   maxUploadBytes: number
   /** 리버스 프록시 뒤라 X-Forwarded-For 의 맨 오른쪽 값을 클라이언트 IP 로 믿는다. */
   trustProxy: boolean
+  /** 빌드한 웹 앱 디렉터리. 없으면 API 만 낸다. */
+  webDir?: string
 }
 
 export class ConfigError extends Error {
@@ -49,5 +51,6 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     workers: intIn(env, 'MINTAGE_WORKERS', 2, 1, 8),
     maxUploadBytes: 20 * 1024 * 1024,
     trustProxy: trust === '1',
+    ...(env.MINTAGE_WEB_DIR ? { webDir: env.MINTAGE_WEB_DIR } : {}),
   }
 }

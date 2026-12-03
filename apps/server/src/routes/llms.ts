@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import type { AppEnv } from '../auth.ts'
 import { llmsText } from '../llms.ts'
+import { serveIndex } from '../web.ts'
 
 const LINK = '</llms.txt>; rel="alternate"; type="text/markdown"'
 const TEXT = 'text/plain; charset=utf-8'
@@ -40,11 +41,13 @@ export function prefersText(accept: string | undefined): boolean {
 export function llmsRoutes(): Hono<AppEnv> {
   const app = new Hono<AppEnv>()
   app.get('/llms.txt', (c) => c.body(llmsText(c.get('deps').config.publicUrl), 200, { 'content-type': TEXT }))
-  app.get('/', (c) => {
+  app.get('/', async (c) => {
     const headers = { Link: LINK, Vary: 'Accept' }
     if (prefersText(c.req.header('accept'))) {
       return c.body(llmsText(c.get('deps').config.publicUrl), 200, { ...headers, 'content-type': TEXT })
     }
+    const { webDir } = c.get('deps').config
+    if (webDir) return serveIndex(webDir, c, headers)
     return c.body(HTML, 200, { ...headers, 'content-type': 'text/html; charset=utf-8' })
   })
   return app
