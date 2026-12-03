@@ -10,7 +10,7 @@ export { ConfigError, MAX_CUSTOM_SIDE, parseProjectConfig, PROJECT_PATTERN, SLOT
 export type { ConfigIssue, ProfileConfig, ProjectConfig, ShotDecl } from './project-config.ts'
 export { parseRepoConfig, repoPathProblem } from './repo-config.ts'
 export type { RepoConfig } from './repo-config.ts'
-export { profileAxes, resolveOutputPath, suggestOutputPath } from './output-path.ts'
+export { groupOutputsByProfile, profileAxes, resolveOutputPath, suggestOutputPath, suggestOutputs } from './output-path.ts'
 export type { OutputAxes } from './output-path.ts'
 
 export { builtinPresets } from './presets/data.ts'

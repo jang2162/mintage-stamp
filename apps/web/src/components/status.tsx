@@ -1,4 +1,4 @@
-import type { ProjectSummary } from '@mintage/core/light'
+import type { OutputStatus, ProjectSummary } from '@mintage/core/light'
 
 import { t, type StringKey } from '../strings.ts'
 import { Tag, type Tone } from './Tag.tsx'
@@ -23,4 +23,21 @@ const JOB: Record<string, { label: StringKey; tone: Tone }> = {
 export function JobTag({ status }: { status: string }) {
   const job = JOB[status]
   return job ? <Tag tone={job.tone}>{t(job.label)}</Tag> : <Tag tone="none">{status}</Tag>
+}
+
+const OUTPUT: Record<OutputStatus, { label: StringKey; tone: Tone; icon: string }> = {
+  done: { label: 'job.done', tone: 'ok', icon: '✓' },
+  pending: { label: 'job.running', tone: 'wait', icon: '↻' },
+  failed: { label: 'job.failed', tone: 'bad', icon: '✕' },
+}
+
+/** 산출물 상태 배지. 아이콘은 꾸밈이고 상태는 글자가 말한다. */
+export function OutputTag({ status }: { status: OutputStatus }) {
+  const s = OUTPUT[status]
+  return (
+    <Tag tone={s.tone}>
+      <span aria-hidden="true">{s.icon}</span>
+      <span>{t(s.label)}</span>
+    </Tag>
+  )
 }

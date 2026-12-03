@@ -1,4 +1,4 @@
-import { profileAxes, resolveOutputPath, type OutputInfo, type RepoConfig } from '@mintage/core/light'
+import { groupOutputsByProfile, profileAxes, resolveOutputPath, type OutputInfo, type RepoConfig } from '@mintage/core/light'
 import type { LockFile } from './lock.ts'
 
 export type PullDownload = { path: string; hash: string; outputId: string; filesFingerprint: string }
@@ -24,17 +24,6 @@ export type PullPlan = {
 
 /** outputKeyId 의 첫 칸이 프로필 이름이다(프로필 이름에는 / 가 없다). */
 export const profileOf = (outputId: string): string => outputId.split('/')[0]!
-
-/** 프로필별로 산출물을 묶는다. 순서는 서버가 준 차례다. */
-function byProfile(outputs: OutputInfo[]): Map<string, OutputInfo[]> {
-  const groups = new Map<string, OutputInfo[]>()
-  for (const o of outputs) {
-    const list = groups.get(o.key.profile) ?? []
-    list.push(o)
-    groups.set(o.key.profile, list)
-  }
-  return groups
-}
 
 /**
  * 서버 산출물·레포 설정·잠금·디스크를 비교해 pull 이 할 일을 정한다. 순수 함수다.
@@ -63,7 +52,7 @@ export function planPull(outputs: OutputInfo[], repo: RepoConfig, lock: LockFile
     }
   }
 
-  const groups = byProfile(outputs)
+  const groups = groupOutputsByProfile(outputs)
   // 경로를 풀지 못한 프로필. 그 프로필의 잠금 항목은 지우지도 갱신하지도 않는다.
   const broken = new Set<string>()
   const targets = new Map<string, PullDownload>()

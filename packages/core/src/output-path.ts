@@ -1,3 +1,4 @@
+import type { OutputInfo } from './api.ts'
 import type { OutputKey } from './output-key.ts'
 import { repoPathProblem } from './repo-config.ts'
 
@@ -75,4 +76,35 @@ export function suggestOutputPath(profile: string, info: { bundle: boolean; form
   const dir = locale ? `assets/${profile}/{locale}/` : `assets/${profile}/`
   const file = `${device ? '{device}-' : ''}${shot ? '{shot}' : '{name}'}`
   return `${dir}${file}.${info.format}`
+}
+
+/** 프로필별로 산출물을 묶는다. 순서는 서버가 준 차례다. */
+export function groupOutputsByProfile(outputs: OutputInfo[]): Map<string, OutputInfo[]> {
+  const groups = new Map<string, OutputInfo[]>()
+  for (const o of outputs) {
+    const list = groups.get(o.key.profile) ?? []
+    list.push(o)
+    groups.set(o.key.profile, list)
+  }
+  return groups
+}
+
+/**
+ * 서버 산출물로 프로필마다 받을 경로를 제안한다. CLI init 과 웹의 「레포 연결」이 같은 결과를 내야 해서 여기 둔다.
+ * 전개에 성공한 산출물(지문이 있음)이 하나도 없는 프로필은 원본이 없어 아직 만들 수 없는 것이라 결과에 넣지 않는다.
+ * 축은 실패한 행까지 포함해 센다 — 원본이 일부 언어만 있어도 받을 경로는 모든 언어를 담아야 한다.
+ */
+export function suggestOutputs(outputs: OutputInfo[]): Record<string, string> {
+  const result: Record<string, string> = {}
+  const groups = groupOutputsByProfile(outputs)
+  for (const profile of [...groups.keys()].sort()) {
+    const rows = groups.get(profile)!
+    if (!rows.some((o) => o.fingerprint !== '')) continue
+    result[profile] = suggestOutputPath(profile, {
+      bundle: rows.some((o) => o.bundle),
+      format: rows.find((o) => o.format !== null)?.format ?? null,
+      axes: profileAxes(rows),
+    })
+  }
+  return result
 }

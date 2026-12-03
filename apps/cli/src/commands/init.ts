@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import type { Command } from 'commander'
-import { profileAxes, PROJECT_PATTERN, suggestOutputPath, type ConfigResponse, type OutputInfo } from '@mintage/core/light'
+import { PROJECT_PATTERN, suggestOutputs, type ConfigResponse, type OutputInfo } from '@mintage/core/light'
 import { ApiClient } from '../client.ts'
 import { readToken } from '../credentials.ts'
 import { CliError } from '../errors.ts'
@@ -18,31 +18,6 @@ function slugFrom(name: string): string | null {
     .slice(0, 63)
     .replace(/-+$/, '')
   return PROJECT_PATTERN.test(slug) ? slug : null
-}
-
-/**
- * 서버 산출물로 프로필마다 받을 경로를 제안한다. 전개에 성공한 산출물(지문이 있음)이 하나도 없는 프로필은
- * 원본이 없어 아직 만들 수 없는 것이라 제안하지 않고 pending 에 담는다. 축은 실패한 행까지 포함해 센다 —
- * 원본이 일부 언어만 있어도 받을 경로는 모든 언어를 담아야 한다.
- */
-export function suggestOutputs(profiles: string[], outputs: OutputInfo[]): { outputs: Record<string, string>; pending: string[] } {
-  const byProfile = new Map<string, OutputInfo[]>()
-  for (const o of outputs) byProfile.set(o.key.profile, [...(byProfile.get(o.key.profile) ?? []), o])
-  const result: Record<string, string> = {}
-  const pending: string[] = []
-  for (const profile of [...profiles].sort()) {
-    const rows = byProfile.get(profile) ?? []
-    if (!rows.some((o) => o.fingerprint !== '')) {
-      pending.push(profile)
-      continue
-    }
-    result[profile] = suggestOutputPath(profile, {
-      bundle: rows.some((o) => o.bundle),
-      format: rows.find((o) => o.format !== null)?.format ?? null,
-      axes: profileAxes(rows),
-    })
-  }
-  return { outputs: result, pending }
 }
 
 export function registerInit(program: Command, io: Io): void {
@@ -77,7 +52,11 @@ export function registerInit(program: Command, io: Io): void {
       }
       const { config } = existing
       const listed = await client.getJson<OutputInfo[]>(`${base}/outputs`)
-      const { outputs, pending } = suggestOutputs(Object.keys(config.profiles), listed)
+      const outputs = suggestOutputs(listed)
+      // 전개된 산출물이 없어 제안하지 못한 프로필은 따로 알린다.
+      const pending = Object.keys(config.profiles)
+        .sort()
+        .filter((profile) => !(profile in outputs))
 
       writeJsonFile(path, { server, project, sources: {}, outputs })
       io.stdout(`created ${MANIFEST_FILE} for project ${project} on ${server}\n`)

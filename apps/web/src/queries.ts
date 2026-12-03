@@ -16,6 +16,7 @@ export const queryKeys = {
   configWithEtag: (p: string) => ['projects', p, 'configWithEtag'] as const,
   configVersions: (p: string) => ['projects', p, 'configVersions'] as const,
   templates: (p: string) => ['projects', p, 'templates'] as const,
+  outputs: (p: string) => ['projects', p, 'outputs'] as const,
 }
 
 /** URL 경로 한 칸에 넣을 값. 프로젝트·자리 이름 규칙상 그대로여도 되지만 어긋난 값이 경로를 넘지 않게 한다. */

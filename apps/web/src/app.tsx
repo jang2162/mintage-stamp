@@ -5,10 +5,13 @@ import { BrowserRouter, Link, Route, Routes, useNavigate, useParams } from 'reac
 import { ApiRequestError, setLoginRedirect } from './api.ts'
 import { Shell } from './layout/Shell.tsx'
 import { Config } from './pages/Config.tsx'
+import { Connect } from './pages/Connect.tsx'
 import { Login } from './pages/Login.tsx'
+import { Outputs } from './pages/Outputs.tsx'
 import { Overview } from './pages/Overview.tsx'
 import { Projects } from './pages/Projects.tsx'
 import { Sources } from './pages/Sources.tsx'
+import { Templates } from './pages/Templates.tsx'
 import { t, type StringKey } from './strings.ts'
 
 export function createQueryClient(): QueryClient {
@@ -30,7 +33,7 @@ function LoginRedirect() {
   return null
 }
 
-/** Task 6~9 가 채울 화면의 빈 자리. */
+/** 아직 만들지 않은 화면의 빈 자리. */
 function Placeholder({ page }: { page: StringKey }) {
   const { p } = useParams()
   return (
@@ -65,9 +68,9 @@ export function AppRoutes() {
           <Route index element={<Overview />} />
           <Route path="sources" element={<Sources />} />
           <Route path="config" element={<Config />} />
-          <Route path="outputs" element={<Placeholder page="nav.outputs" />} />
-          <Route path="templates" element={<Placeholder page="nav.templates" />} />
-          <Route path="connect" element={<Placeholder page="nav.connect" />} />
+          <Route path="outputs" element={<Outputs />} />
+          <Route path="templates" element={<Templates />} />
+          <Route path="connect" element={<Connect />} />
         </Route>
         <Route path="*" element={<NotFound />} />
       </Route>

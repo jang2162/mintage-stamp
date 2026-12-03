@@ -1,5 +1,8 @@
-import { profileAxes, resolveOutputPath, suggestOutputPath } from '../src/output-path.ts'
-import type { OutputKey } from '../src/output-key.ts'
+import type { OutputInfo } from '../src/api.ts'
+import * as core from '../src/index.ts'
+import * as light from '../src/light.ts'
+import { outputKeyId, type OutputKey } from '../src/output-key.ts'
+import { groupOutputsByProfile, profileAxes, resolveOutputPath, suggestOutputPath, suggestOutputs } from '../src/output-path.ts'
 
 const NO_AXES = { locale: false, device: false, shot: false }
 const ALL_AXES = { locale: true, device: true, shot: true }
@@ -165,5 +168,51 @@ describe('profileAxes', () => {
       device: true,
       shot: true,
     })
+  })
+})
+
+describe('groupOutputsByProfile / suggestOutputs', () => {
+  const info = (k: Partial<OutputKey>, o: Partial<OutputInfo> = {}): OutputInfo => ({
+    id: outputKeyId(key(k)),
+    key: key(k),
+    status: 'done',
+    bundle: false,
+    localeDir: k.locale ?? null,
+    format: 'png',
+    fingerprint: 'f',
+    files: [],
+    filesFingerprint: null,
+    notes: [],
+    error: null,
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    ...o,
+  })
+
+  it('groups by profile in server order', () => {
+    const a1 = info({ profile: 'a', locale: 'en' })
+    const b = info({ profile: 'b' })
+    const a2 = info({ profile: 'a', locale: 'ko' })
+    const groups = groupOutputsByProfile([a1, b, a2])
+    expect([...groups.keys()]).toEqual(['a', 'b'])
+    expect(groups.get('a')).toEqual([a1, a2])
+  })
+
+  it('suggests one path per profile with outputs, counting failed rows for axes', () => {
+    const outputs = [
+      info({ profile: 'shots', locale: 'en', device: 'phone', shot: 'home' }),
+      info({ profile: 'shots', locale: 'ko', device: 'phone', shot: 'home' }, { status: 'failed', fingerprint: '', format: null }),
+      info({ profile: 'icons' }, { bundle: true, format: null }),
+      // 전개된 행이 하나도 없는 프로필은 원본이 없어 아직 만들 수 없다.
+      info({ profile: 'later', locale: 'en' }, { status: 'failed', fingerprint: '' }),
+    ]
+    expect(suggestOutputs(outputs)).toEqual({ shots: 'assets/shots/{locale}/{name}.png', icons: 'assets/icons/' })
+  })
+
+  it('is exported from index and light', () => {
+    expect(typeof suggestOutputs).toBe('function')
+    expect(light.suggestOutputs).toBe(suggestOutputs)
+    expect(core.suggestOutputs).toBe(suggestOutputs)
+    expect(light.groupOutputsByProfile).toBe(groupOutputsByProfile)
+    expect(core.groupOutputsByProfile).toBe(groupOutputsByProfile)
   })
 })

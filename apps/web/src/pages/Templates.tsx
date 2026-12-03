@@ -1,0 +1,251 @@
+import { SLOT_PATTERN, type ConfigIssue, type OutputInfo, type TemplateInfo } from '@mintage/core/light'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useId, useState, type FormEvent } from 'react'
+import { Link, useParams } from 'react-router'
+
+import { ApiRequestError, request } from '../api.ts'
+import { formatTime } from '../format.ts'
+import { queryKeys, seg } from '../queries.ts'
+import { t } from '../strings.ts'
+import { outputFileUrl, previewFile, useOutputs } from './Outputs.tsx'
+
+type UploadResult = { id: string; name: string; hash: string; created: boolean }
+
+/** 템플릿 미리보기: 그 템플릿을 쓰는 프로필의 산출물 중 파일이 있는 첫 것. 견본 렌더 API 는 편집기와 함께 만든다. */
+function templatePreview(
+  template: TemplateInfo,
+  outputs: OutputInfo[],
+): { output: OutputInfo; file: OutputInfo['files'][number] } | undefined {
+  for (const profile of template.usedBy) {
+    for (const output of outputs) {
+      if (output.key.profile !== profile) continue
+      const file = previewFile(output)
+      if (file) return { output, file }
+    }
+  }
+  return undefined
+}
+
+/** 템플릿: 내장·프로젝트 목록, 크기, 쓰는 프로필, 미리보기, JSON 파일 올리기. 편집은 편집기(③)에서 한다. */
+export function Templates() {
+  const p = useParams().p!
+  const templates = useQuery({
+    queryKey: queryKeys.templates(p),
+    queryFn: () => request<TemplateInfo[]>('GET', `/projects/${seg(p)}/templates`),
+  })
+  // 미리보기 이미지만 고르므로 생성 중이어도 다시 부르지 않는다.
+  const outputs = useOutputs(p)
+  const projectId = useId()
+  const builtinId = useId()
+  const list = templates.data
+  const own = list?.filter((x) => !x.builtin) ?? []
+  const builtin = list?.filter((x) => x.builtin) ?? []
+
+  return (
+    <>
+      <header className="flex flex-col gap-1.5">
+        <div className="text-[13px] text-muted">
+          <Link to="/">{t('overview.breadcrumb')}</Link> /{' '}
+          <Link to={`/p/${seg(p)}`} className="font-mono">
+            {p}
+          </Link>
+        </div>
+        <h1 className="m-0 text-[26px] font-semibold">{t('nav.templates')}</h1>
+        <p className="m-0 text-muted">{t('templates.intro')}</p>
+      </header>
+
+      {templates.isPending && <p className="m-0 text-muted">{t('page.loading')}</p>}
+      {templates.isError && (
+        <p role="alert" className="m-0 text-danger">
+          {templates.error.message}
+        </p>
+      )}
+
+      {list && (
+        <>
+          <section aria-labelledby={projectId} className="flex flex-col gap-3">
+            <h2 id={projectId} className="m-0 text-base">
+              {t('templates.project')}
+            </h2>
+            {own.length === 0 ? (
+              <p className="m-0 text-muted">{t('templates.noProject')}</p>
+            ) : (
+              <TemplateGrid project={p} templates={own} outputs={outputs.data ?? []} />
+            )}
+          </section>
+          <section aria-labelledby={builtinId} className="flex flex-col gap-3">
+            <h2 id={builtinId} className="m-0 flex items-center gap-2 text-base">
+              {t('templates.builtin')} <span className="tag tag-none">{t('templates.readOnly')}</span>
+            </h2>
+            <TemplateGrid project={p} templates={builtin} outputs={outputs.data ?? []} />
+          </section>
+        </>
+      )}
+
+      <UploadForm project={p} />
+    </>
+  )
+}
+
+function TemplateGrid({ project, templates, outputs }: { project: string; templates: TemplateInfo[]; outputs: OutputInfo[] }) {
+  return (
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
+      {templates.map((x) => (
+        <TemplateCard key={x.name} project={project} template={x} preview={templatePreview(x, outputs)} />
+      ))}
+    </div>
+  )
+}
+
+function sizeText([w, h]: [number, number]): string {
+  return w > 0 && h > 0 ? t('templates.size', { w, h }) : t('templates.sizeUnknown')
+}
+
+function TemplateCard({
+  project,
+  template,
+  preview,
+}: {
+  project: string
+  template: TemplateInfo
+  preview: ReturnType<typeof templatePreview>
+}) {
+  const id = `${template.builtin ? 'builtin' : 'project'}/${template.name}`
+  const [w, h] = template.size
+  return (
+    <article className="card flex min-w-0 flex-col gap-2.5 p-3.5">
+      {preview ? (
+        <div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-lg border border-line bg-bg">
+          <img src={outputFileUrl(project, preview.output, preview.file)} alt={id} className="h-full w-full object-contain" />
+        </div>
+      ) : (
+        // 쓰는 산출물이 없으면 캔버스 비율만 그린다.
+        <div className="flex aspect-[4/3] items-center justify-center rounded-lg border border-line bg-bg p-3">
+          <div
+            className="flex max-h-full max-w-full items-center justify-center rounded border border-dashed border-line-strong text-xs text-muted"
+            style={
+              w > 0 && h > 0 ? { aspectRatio: `${w} / ${h}`, width: w >= h ? '100%' : 'auto', height: w >= h ? 'auto' : '100%' } : undefined
+            }
+          >
+            <span className="p-1">{sizeText(template.size)}</span>
+          </div>
+        </div>
+      )}
+      <span className="font-mono text-[13px] break-all">{id}</span>
+      <span className="text-[13px] text-muted">{sizeText(template.size)}</span>
+      <span className="text-[13px] text-muted">
+        {template.usedBy.length > 0 ? t('templates.usedBy', { profiles: template.usedBy.join(', ') }) : t('templates.unused')}
+      </span>
+      {template.updatedAt && <span className="text-xs text-muted">{formatTime(template.updatedAt)}</span>}
+    </article>
+  )
+}
+
+function errorText(err: unknown): string {
+  return err instanceof ApiRequestError ? err.message : t('error.network')
+}
+
+/** JSON 파일을 project/<이름> 으로 올린다. 검증은 서버가 하고 422 면 이슈를 그대로 보인다. */
+function UploadForm({ project }: { project: string }) {
+  const queryClient = useQueryClient()
+  const formId = useId()
+  const nameId = useId()
+  const nameErrorId = useId()
+  const [name, setName] = useState('')
+  const [file, setFile] = useState<File | null>(null)
+  const [problem, setProblem] = useState<'name' | 'file' | null>(null)
+  const upload = useMutation({
+    mutationFn: (v: { name: string; file: File }) =>
+      // 검증은 서버가 한다. 바이트를 그대로 보내야 422 이슈의 경로가 올린 파일과 맞는다.
+      request<UploadResult>('PUT', `/projects/${seg(project)}/templates/${seg(v.name)}`, {
+        bytes: v.file,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.project(project) }),
+  })
+  const issues: ConfigIssue[] =
+    upload.error instanceof ApiRequestError && upload.error.status === 422 ? (upload.error.body.error.issues ?? []) : []
+
+  function pick(next: File | undefined) {
+    setFile(next ?? null)
+    if (!next) return
+    // 이름을 아직 안 적었으면 파일 이름에서 채운다.
+    const stem = next.name.replace(/\.json$/i, '')
+    if (name === '' && SLOT_PATTERN.test(stem)) setName(stem)
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    if (!SLOT_PATTERN.test(name)) return setProblem('name')
+    if (!file) return setProblem('file')
+    setProblem(null)
+    upload.mutate({ name, file })
+  }
+
+  return (
+    <form aria-labelledby={formId} onSubmit={submit} noValidate className="card flex flex-col gap-3 p-5">
+      <h2 id={formId} className="m-0 text-base">
+        {t('templates.upload')}
+      </h2>
+      <p className="m-0 text-[13px] text-muted">{t('templates.uploadHint')}</p>
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="flex min-w-0 flex-[1_1_220px] flex-col gap-1.5">
+          <label htmlFor={nameId} className="text-[13px] text-soft">
+            {t('templates.name')}
+          </label>
+          <input
+            id={nameId}
+            className="field font-mono"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            aria-invalid={problem === 'name'}
+            aria-describedby={problem === 'name' ? nameErrorId : undefined}
+          />
+        </div>
+        <label className="btn focus-ring-within">
+          {t('templates.file')}
+          <input
+            type="file"
+            accept="application/json,.json"
+            className="sr-only"
+            onChange={(e) => {
+              pick(e.target.files?.[0])
+              e.target.value = ''
+            }}
+          />
+        </label>
+        <button type="submit" className="btn btn-primary" disabled={upload.isPending}>
+          {t('templates.submit')}
+        </button>
+      </div>
+      {file && <span className="font-mono text-[13px] text-muted">{file.name}</span>}
+      {problem === 'name' && (
+        <p id={nameErrorId} className="m-0 text-[13px] text-danger">
+          {t('templates.nameInvalid')}
+        </p>
+      )}
+      {problem === 'file' && <p className="m-0 text-[13px] text-danger">{t('templates.fileMissing')}</p>}
+      <p aria-live="polite" className="m-0 text-[13px] text-muted">
+        {upload.isPending && t('templates.uploading')}
+        {upload.isSuccess && t(upload.data.created ? 'templates.uploaded' : 'templates.unchanged', { name: upload.data.name })}
+      </p>
+      {upload.isError &&
+        (issues.length > 0 ? (
+          <div role="alert" className="flex flex-col gap-1 rounded-lg bg-danger-bg px-3 py-2 text-danger">
+            <span className="font-medium">{t('templates.issues')}</span>
+            <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-[13px]">
+              {issues.map((i, n) => (
+                <li key={n}>
+                  <span className="font-mono">{i.path || '/'}</span> — {i.message}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <p role="alert" className="m-0 rounded-lg bg-danger-bg px-3 py-2 text-danger">
+            {errorText(upload.error)}
+          </p>
+        ))}
+    </form>
+  )
+}
