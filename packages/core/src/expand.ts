@@ -6,7 +6,8 @@ import type { DeviceSpec, OutputSpec, Preset, PresetRegistry } from './presets/t
 import { outputKeyId } from './output-key.ts'
 import type { OutputKey } from './output-key.ts'
 import type { ProjectConfig, ShotDecl } from './project-config.ts'
-import { templateSlots, templateVars } from './template/schema.ts'
+import { presetSlots, profileTemplateId, sourceRef } from './source-slots.ts'
+import { templateVars } from './template/schema.ts'
 import type { TemplateDoc } from './template/schema.ts'
 
 /** 원본 자리 → ('*' 또는 언어) → 원본 해시. 서버가 저장된 원본으로 만든다. */
@@ -49,13 +50,6 @@ function axes(locales: (string | null)[], devices: (string | null)[], shots: (Sh
   return combos
 }
 
-// 템플릿이 아닌 종류는 생성기가 고정된 자리를 읽는다. logo-dark 는 있으면 쓰는 자리다.
-function requiredSlots(preset: Preset, template: TemplateDoc | undefined): { slot: string; optional?: boolean }[] {
-  if (preset.kind === 'favicon') return [{ slot: 'icon' }]
-  if (preset.kind === 'resize') return [{ slot: 'logo' }, { slot: 'logo-dark', optional: true }]
-  return template ? templateSlots(template).map((slot) => ({ slot })) : []
-}
-
 export function expandProfile(name: string, project: ProjectConfig, sources: SourceIndex, ctx: ExpandContext): ExpandedOutput[] {
   const profile = project.profiles[name]
   if (!profile) throw new Error(`알 수 없는 프로필입니다: ${name}`)
@@ -82,7 +76,7 @@ export function expandProfile(name: string, project: ProjectConfig, sources: Sou
         ? preset.outputs
         : preset.outputs.slice(0, 1)
 
-  const templateId = preset.kind === 'template' ? (profile.template ?? preset.defaultTemplate ?? null) : null
+  const templateId = profileTemplateId(profile, preset)
   const template = templateId !== null ? ctx.templates[templateId] : undefined
   const templateHash = template ? sha256Hex(canonicalJson(template)) : null
 
@@ -121,8 +115,8 @@ export function expandProfile(name: string, project: ProjectConfig, sources: Sou
     const images: Record<string, string> = {}
     const usedSources: Record<string, string> = {}
     const mapping: Record<string, string> = { ...profile.sources, ...c.shot?.sources }
-    for (const { slot, optional } of requiredSlots(preset, template)) {
-      const ref = mapping[slot] ?? slot
+    for (const { slot, optional } of presetSlots(preset, template)) {
+      const ref = sourceRef(slot, mapping)
       const entry = sources[ref]
       // 공통 판만 있는 자리는 공통 판이 정상 경로다. 언어별 판이 있는 자리에서 공통 판으로 내려갈 때만 대체로 적는다.
       const localizedSlot = entry !== undefined && Object.keys(entry).some((k) => k !== '*')

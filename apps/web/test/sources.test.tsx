@@ -1,4 +1,7 @@
-import type { ConfigResponse, SourceInfo, SourceVersionInfo } from '@mintage/core/light'
+import { builtinPresets, type ConfigResponse, type PresetInfo, type SourceInfo, type SourceVersionInfo } from '@mintage/core/light'
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -13,8 +16,8 @@ const CONFIG: ConfigResponse = {
     locales: ['ko', 'en'],
     defaultLocale: 'ko',
     profiles: {
-      appstore: { preset: 'appstore', shots: [{ id: 'home', sources: { screen: 'screen-home' } }] },
-      og: { preset: 'og', sources: { logo: 'logo' } },
+      appstore: { preset: 'appstore', template: 'project/frame', shots: [{ id: 'home', sources: { screen: 'screen-home' } }] },
+      og: { preset: 'web/og', template: 'project/card', sources: { logo: 'logo' } },
     },
   },
 }
@@ -49,8 +52,19 @@ const VERSIONS: SourceVersionInfo[] = [
   },
 ]
 
+const PRESETS: PresetInfo[] = builtinPresets.list().map((p) => ({ ...p, builtin: true, usedBy: [] }))
+
+const imageTemplate = (...slots: string[]) => ({ size: [100, 100], layers: slots.map((slot) => ({ type: 'image', slot })) })
+
 function api(extra: Record<string, unknown> = {}) {
-  return fakeApi({ 'GET /projects/demo/config': CONFIG, 'GET /projects/demo/sources': SOURCES, ...extra })
+  return fakeApi({
+    'GET /projects/demo/config': CONFIG,
+    'GET /projects/demo/sources': SOURCES,
+    'GET /presets': PRESETS,
+    'GET /projects/demo/templates/frame': imageTemplate('screen'),
+    'GET /projects/demo/templates/card': imageTemplate('logo'),
+    ...extra,
+  })
 }
 
 function renderSources() {
@@ -175,4 +189,44 @@ test('new slot uploads under a validated name', async () => {
   await waitFor(() => expect(a.find('PUT', '/projects/demo/sources/icon')).toHaveLength(1))
   expect(a.find('PUT', '/projects/demo/sources/icon')[0].search.get('locale')).toBe('ko')
   expect(a.find('PUT', '/projects/demo/sources/icon')[0].init.body).toBe(file)
+})
+
+test('sources lists slots the presets and templates need without a mapping', async () => {
+  fakeApi({
+    'GET /projects/demo/config': {
+      version: 1,
+      config: {
+        locales: ['en'],
+        defaultLocale: 'en',
+        profiles: { fav: { preset: 'favicon' }, mark: { preset: 'logo' }, banner: { preset: 'github/readme-banner' } },
+      },
+    },
+    'GET /projects/demo/sources': [],
+    'GET /presets': PRESETS,
+    'GET /templates/builtin/banner-basic': imageTemplate('hero'),
+  })
+  renderSources()
+
+  const icon = await screen.findByRole('row', { name: /^icon/ })
+  expect(within(icon).getByText('없음', { selector: '.tag' })).toBeTruthy()
+  expect(within(icon).getByText('fav')).toBeTruthy()
+  expect(within(screen.getByRole('row', { name: /^logo/ })).getByText('mark')).toBeTruthy()
+  expect(within(screen.getByRole('row', { name: /^hero/ })).getByText('banner')).toBeTruthy()
+  // logo-dark 는 있으면 쓰는 자리라 「없음」으로 보이지 않는다.
+  expect(screen.queryByRole('row', { name: /logo-dark/ })).toBeNull()
+})
+
+test('file picker is keyboard-reachable and its visible control shows focus', async () => {
+  api()
+  const user = userEvent.setup()
+  renderSources()
+  await user.click(await screen.findByRole('button', { name: 'logo · 공통 *' }))
+
+  const input = screen.getByLabelText('파일 고르기')
+  for (let i = 0; i < 50 && document.activeElement !== input; i++) await user.tab()
+  expect(document.activeElement).toBe(input)
+  const control = input.closest('label')!
+  expect(control.classList.contains('focus-ring-within')).toBe(true)
+  const theme = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src/theme.css'), 'utf8')
+  expect(theme).toMatch(/\.focus-ring-within:has\(:focus-visible\)\s*\{[^}]*outline:/)
 })

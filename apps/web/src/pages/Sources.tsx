@@ -1,5 +1,17 @@
-import { SLOT_PATTERN, type ConfigResponse, type ProjectConfig, type SourceInfo, type SourceVersionInfo } from '@mintage/core/light'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  profileTemplateId,
+  requiredSourceSlots,
+  SLOT_PATTERN,
+  type ConfigResponse,
+  type Preset,
+  type PresetInfo,
+  type PresetRegistry,
+  type ProjectConfig,
+  type SourceInfo,
+  type SourceVersionInfo,
+  type TemplateDoc,
+} from '@mintage/core/light'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useState, type DragEvent, type FormEvent } from 'react'
 import { useParams } from 'react-router'
 
@@ -17,24 +29,30 @@ type UploadResult = SourceInfo & { created: boolean }
 
 type Row = { slot: string; profiles: string[]; byLocale: Map<string, SourceInfo> }
 
-/** 설정의 원본 자리 참조: 자리 이름 → 그 자리를 쓰는 프로필들. 프로필·장의 sources 값이 자리 이름이다. */
-export function referencedSlots(config: ProjectConfig): Map<string, string[]> {
-  const refs = new Map<string, string[]>()
-  const add = (slot: string, profile: string) => {
-    const list = refs.get(slot) ?? []
-    if (!list.includes(profile)) list.push(profile)
-    refs.set(slot, list)
-  }
-  for (const [name, profile] of Object.entries(config.profiles)) {
-    for (const slot of Object.values(profile.sources ?? {})) add(slot, name)
-    for (const shot of profile.shots ?? []) for (const slot of Object.values(shot.sources ?? {})) add(slot, name)
-  }
-  return refs
+function toRegistry(list: PresetInfo[]): PresetRegistry {
+  const byId = new Map<string, Preset>(list.map((p) => [p.id, p]))
+  return { get: (id) => byId.get(id), list: () => [...byId.values()] }
 }
 
-/** 설정이 참조하는 자리 ∪ 올라온 자리, 이름순. */
-function buildRows(config: ProjectConfig, sources: SourceInfo[]): Row[] {
-  const refs = referencedSlots(config)
+/** 설정의 프로필이 쓰는 템플릿 id(builtin/… 또는 project/…). 생성기가 읽는 자리를 알려면 이 문서들이 필요하다. */
+function usedTemplateIds(config: ProjectConfig, presets: PresetRegistry): string[] {
+  const ids = new Set<string>()
+  for (const profile of Object.values(config.profiles)) {
+    const preset = presets.get(profile.preset)
+    const id = preset ? profileTemplateId(profile, preset) : null
+    if (id !== null) ids.add(id)
+  }
+  return [...ids].sort()
+}
+
+function templatePath(p: string, id: string): string {
+  const [kind, name = ''] = id.split(/\/(.*)/s)
+  return kind === 'builtin' ? `/templates/builtin/${seg(name)}` : `/projects/${seg(p)}/templates/${seg(name)}`
+}
+
+/** 설정이 필요로 하는 자리(전개와 같은 core 규칙) ∪ 올라온 자리, 이름순. */
+function buildRows(required: { slot: string; profiles: string[] }[], sources: SourceInfo[]): Row[] {
+  const refs = new Map(required.map((r) => [r.slot, r.profiles]))
   const rows = new Map<string, Row>()
   const row = (slot: string) => {
     let r = rows.get(slot)
@@ -78,13 +96,32 @@ export function Sources() {
     queryFn: () => request<SourceInfo[]>('GET', `/projects/${seg(p)}/sources`),
   })
 
+  const presetList = useQuery({
+    queryKey: queryKeys.presets,
+    queryFn: () => request<PresetInfo[]>('GET', '/presets'),
+  })
+  const registry = presetList.data ? toRegistry(presetList.data) : null
+  const templateIds = config.data && registry ? usedTemplateIds(config.data.config, registry) : []
+  // 읽지 못한 템플릿(지워진 project/… 등)은 전개가 그 산출물의 오류로 알리므로 여기서는 자리 없이 지나간다.
+  const templateDocs = useQueries({
+    queries: templateIds.map((id) => ({
+      queryKey: queryKeys.templateDoc(p, id),
+      queryFn: () => request<TemplateDoc>('GET', templatePath(p, id)),
+    })),
+  })
+
   // 올리기·지우기는 개요의 수와 목록 카드도 바꾼다.
   const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.projects })
 
-  const error = config.error ?? sources.error
-  const ready = config.data && sources.data
+  const error = config.error ?? sources.error ?? presetList.error
+  const ready = config.data && sources.data && registry && templateDocs.every((q) => !q.isPending)
   const cfg = config.data?.config
-  const rows = ready ? buildRows(config.data.config, sources.data) : []
+  const templates: Record<string, TemplateDoc> = {}
+  templateIds.forEach((id, i) => {
+    const doc = templateDocs[i]?.data
+    if (doc) templates[id] = doc
+  })
+  const rows = ready ? buildRows(requiredSourceSlots(config.data.config, registry, templates), sources.data) : []
   const locales = ready ? buildLocales(config.data.config, sources.data) : []
   const selectedRow = selected && rows.find((r) => r.slot === selected.slot)
 
@@ -328,7 +365,6 @@ function errorText(err: unknown): string {
 
 /** 고른 자리·언어에 파일 하나를 끌어다 놓거나 골라 올린다. */
 function DropZone({ project, slot, locale, onUploaded }: { project: string; slot: string; locale: string; onUploaded: () => void }) {
-  const inputId = useId()
   const [over, setOver] = useState(false)
   const upload = useUpload(project, onUploaded)
 
@@ -356,21 +392,21 @@ function DropZone({ project, slot, locale, onUploaded }: { project: string; slot
       >
         {t('sources.dropHere')}
         <br />
-        <label htmlFor={inputId} className="btn mt-2">
+        {/* 입력은 감추고 라벨을 버튼처럼 보인다. 키보드 포커스는 입력에 가므로 링은 라벨이 대신 그린다. */}
+        <label className="btn focus-ring-within mt-2">
           {t('sources.chooseFile')}
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/svg+xml"
+            className="sr-only"
+            disabled={upload.isPending}
+            onChange={(e) => {
+              send(e.target.files)
+              // 같은 파일을 다시 골라도 onChange 가 오게 비운다.
+              e.target.value = ''
+            }}
+          />
         </label>
-        <input
-          id={inputId}
-          type="file"
-          accept="image/png,image/jpeg,image/webp,image/svg+xml"
-          className="sr-only"
-          disabled={upload.isPending}
-          onChange={(e) => {
-            send(e.target.files)
-            // 같은 파일을 다시 골라도 onChange 가 오게 비운다.
-            e.target.value = ''
-          }}
-        />
         <div className="mt-1.5 text-xs text-muted">{t('sources.formats')}</div>
       </div>
       <p aria-live="polite" className="m-0 text-[13px] text-muted">

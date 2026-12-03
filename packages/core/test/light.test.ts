@@ -46,6 +46,8 @@ describe('@mintage/core/light', () => {
         'parseProjectConfig',
         'parseRepoConfig',
         'profileAxes',
+        'profileTemplateId',
+        'requiredSourceSlots',
         'resolveOutputPath',
         'sha256Hex',
         'suggestOutputPath',
