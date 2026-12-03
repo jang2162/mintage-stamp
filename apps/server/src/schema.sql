@@ -90,3 +90,16 @@ CREATE TABLE custom_presets (
   json TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+
+-- 웹 로그인 세션. 쿠키에는 무작위 세션 id 만 담고 여기에는 그 sha256 만 둔다. 만료된 행은 조회 때 지운다.
+CREATE TABLE sessions (
+  id_hash TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+
+-- 서버 상태 값. admin_token_hash 는 시작할 때 관리 토큰이 바뀌었는지 보는 데 쓴다.
+CREATE TABLE meta (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);

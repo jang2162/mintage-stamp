@@ -7,6 +7,7 @@ import { ConfigError, loadConfig } from './config.ts'
 import { openDb } from './db.ts'
 import { currentFontHashes, reconcileAll } from './reconcile.ts'
 import { presetRegistry } from './repo/presets.ts'
+import { rotateSessionsIfAdminChanged } from './repo/sessions.ts'
 import { JobQueue, type JobQueueDeps } from './worker.ts'
 
 export type Running = { url: string; close: () => Promise<void> }
@@ -29,6 +30,8 @@ export async function start(
     throw new ConfigError('MINTAGE_DATA_DIR', `${config.dataDir} 에 쓸 수 없다(프로세스 uid ${uid} 에 쓰기 권한을 준다)`)
   }
   const db = openDb(join(config.dataDir, 'mintage.sqlite'))
+  // 관리 토큰을 바꿔 다시 띄웠으면 옛 토큰으로 만든 웹 세션을 모두 끊는다.
+  rotateSessionsIfAdminChanged(db, config.adminToken)
   const blobs = new BlobStore(join(config.dataDir, 'blobs'))
   const queue = new JobQueue({ db, blobs, concurrency: config.workers, generate: opts.generate })
   queue.start()

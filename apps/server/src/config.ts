@@ -5,6 +5,8 @@ export type Config = {
   port: number
   workers: number
   maxUploadBytes: number
+  /** 리버스 프록시 뒤라 X-Forwarded-For 의 맨 오른쪽 값을 클라이언트 IP 로 믿는다. */
+  trustProxy: boolean
 }
 
 export class ConfigError extends Error {
@@ -34,6 +36,11 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     throw new ConfigError('MINTAGE_PUBLIC_URL', 'http:// 또는 https:// 로 시작해야 한다')
   }
 
+  const trust = env.MINTAGE_TRUST_PROXY
+  if (trust !== undefined && trust !== '' && trust !== '0' && trust !== '1') {
+    throw new ConfigError('MINTAGE_TRUST_PROXY', `0 또는 1 이어야 한다(받은 값: ${trust})`)
+  }
+
   return {
     dataDir: env.MINTAGE_DATA_DIR || '/data',
     adminToken,
@@ -41,5 +48,6 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     port: intIn(env, 'PORT', 8080, 1, 65535),
     workers: intIn(env, 'MINTAGE_WORKERS', 2, 1, 8),
     maxUploadBytes: 20 * 1024 * 1024,
+    trustProxy: trust === '1',
   }
 }

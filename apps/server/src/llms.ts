@@ -39,9 +39,12 @@ CLI 는 커밋하지 않는다. 받은 파일과 \`mintage-lock.json\` 은 사�
 
 ## API
 
-기준 주소는 ${publicUrl} 이다. 인증은 \`Authorization: Bearer <토큰>\` 이고, 인증 없이 열린 것은 \`GET /api/v1/health\`, \`GET /llms.txt\`, \`GET /\` 뿐이다. 원본·글꼴 올리기는 요청 본문이 파일 바이트 그대로이고, 설정·템플릿·사용자 프리셋·토큰 발급·되돌리기는 JSON 본문(\`content-type: application/json\`)이다.
+기준 주소는 ${publicUrl} 이다. 인증은 \`Authorization: Bearer <토큰>\` 이고, 인증 없이 열린 것은 \`GET /api/v1/health\`, \`GET /llms.txt\`, \`GET /\` 와 웹 로그인(\`/api/v1/session\`) 뿐이다. 웹 화면은 관리 토큰으로 로그인해 받은 세션 쿠키(\`mintage_session\`)로 인증한다 — 관리 토큰과 같은 admin, 모든 프로젝트다. \`Authorization\` 헤더가 있으면 쿠키는 보지 않는다. 쿠키로 인증한 요청 중 \`GET\`·\`HEAD\` 가 아닌 것은 \`Origin\` 이 서버 자신(요청이 닿은 주소 또는 ${publicUrl})이고 헤더 \`X-Mintage-Client: web\` 이 있어야 한다(아니면 403 \`csrf\`). CLI·CI 는 쿠키를 쓰지 않는다. 원본·글꼴 올리기는 요청 본문이 파일 바이트 그대로이고, 설정·템플릿·사용자 프리셋·토큰 발급·되돌리기는 JSON 본문(\`content-type: application/json\`)이다.
 
 - \`GET /api/v1/health\`: 인증 없음. \`{ ok, version, api, core, renderer }\`.
+- \`GET /api/v1/session\`: 인증 없음. 웹 로그인 여부 \`{ authenticated }\`.
+- \`POST /api/v1/session\`: 인증 없음. 웹 로그인. 본문 \`{ "token": "<관리 토큰>", "remember": true|false }\`. 관리 토큰일 때만 204 와 세션 쿠키를 준다(다른 토큰은 유효해도 401). \`remember\` 면 30일, 아니면 브라우저 세션 쿠키(서버 쪽 만료 12시간). 같은 IP 에서 1분에 10번 넘게 실패하면 429 \`too_many_attempts\`.
+- \`DELETE /api/v1/session\`: 로그아웃. 세션을 지우고 쿠키를 만료시킨다. 204.
 - \`GET /api/v1/tokens\`: admin, 모든 프로젝트. 폐기하지 않은 토큰 목록 \`[{ id, name, scope, project, createdAt, lastUsedAt }]\`(해시·평문은 없다). \`project\` 가 null 이면 모든 프로젝트 토큰, \`lastUsedAt\` 은 인증을 통과한 마지막 시각(분 단위로 갱신, 쓴 적이 없으면 null).
 - \`POST /api/v1/tokens\`: admin, 모든 프로젝트. 토큰 발급(범위 read|push, 선택 \`project\`). 없는 프로젝트면 404. 201 과 \`{ id, name, scope, project, token }\`.
 - \`DELETE /api/v1/tokens/:id\`: admin, 모든 프로젝트. 토큰 폐기. 204.
@@ -83,9 +86,10 @@ CLI 는 커밋하지 않는다. 받은 파일과 \`mintage-lock.json\` 은 사�
 오류는 항상 \`{ "error": { "code": "...", "message": "..." } }\` 모양이다. 422 는 \`error.issues: [{ path, message }]\` 로 틀린 자리(예: \`profiles.banner.preset\`)마다 이유를 싣는다. 412 \`version_conflict\` 는 \`error\` 옆에 현재 판 \`version\` 을 함께 싣는다(사용자 프리셋이 없으면 0).
 
 - 400 \`invalid_request\`: 요청 값이 틀렸다.
-- 401 \`unauthorized\`: 토큰이 없거나 틀렸다.
+- 401 \`unauthorized\`: 토큰이 없거나 틀렸다(웹 세션이 없거나 만료됐다).
 - 403 \`forbidden\`: 토큰 범위가 모자란다.
 - 403 \`forbidden_project\`: 프로젝트 토큰으로 다른 프로젝트나 모든 프로젝트 토큰만 되는 경로를 불렀다.
+- 403 \`csrf\`: 세션 쿠키로 인증한 쓰기 요청에 서버 자신의 \`Origin\` 이나 \`X-Mintage-Client: web\` 이 없다.
 - 404 \`not_found\`: 프로젝트·설정 판·산출물·토큰·프리셋·경로가 없다.
 - 405 \`method_not_allowed\`: 내장 프리셋에 쓰려 했다.
 - 409 \`preset_in_use\`: 지우려는 사용자 프리셋을 어떤 프로젝트 설정이 쓴다. \`usedBy\` 에 자리가 있다.
@@ -95,6 +99,7 @@ CLI 는 커밋하지 않는다. 받은 파일과 \`mintage-lock.json\` 은 사�
 - 422 \`invalid_config\`, \`invalid_template\`, \`invalid_preset\`: 설정·템플릿·프리셋이 규칙에 맞지 않는다. \`issues\` 에 자리별 이유가 있다.
 - 422 \`preset_breaks_config\`: 고친 프리셋으로는 그것을 쓰는 프로젝트 설정이 검증에 실패한다. \`projects\` 에 프로젝트별 \`issues\` 가 있다.
 - 428 \`precondition_required\`: 설정 저장·되돌리기·프리셋 고치기·지우기에 \`If-Match\` 가 없다(프리셋 만들기는 \`If-None-Match: *\`).
+- 429 \`too_many_attempts\`: 웹 로그인 실패가 1분에 10번을 넘었다. 1분 뒤 다시 한다.
 - 500 \`internal\`: 서버 오류.
 
 ## 지킬 것

@@ -12,6 +12,7 @@ import { llmsRoutes } from './routes/llms.ts'
 import { outputRoutes } from './routes/outputs.ts'
 import { presetRoutes } from './routes/presets.ts'
 import { projectRoutes } from './routes/projects.ts'
+import { sessionRoutes } from './routes/session.ts'
 import { sourceRoutes } from './routes/sources.ts'
 import { templateRoutes } from './routes/templates.ts'
 import { tokenRoutes } from './routes/tokens.ts'
@@ -36,6 +37,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   })
   app.route('/', healthRoutes())
   app.route('/', llmsRoutes())
+  app.route('/', sessionRoutes())
   app.route('/', tokenRoutes())
   app.route('/', projectRoutes())
   app.route('/', sourceRoutes())

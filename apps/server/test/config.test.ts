@@ -34,7 +34,14 @@ describe('loadConfig', () => {
       port: 8080,
       workers: 2,
       maxUploadBytes: 20 * 1024 * 1024,
+      trustProxy: false,
     })
+  })
+
+  it('trust proxy is 0 or 1', () => {
+    expect(loadConfig({ ...base, MINTAGE_TRUST_PROXY: '1' }).trustProxy).toBe(true)
+    expect(loadConfig({ ...base, MINTAGE_TRUST_PROXY: '0' }).trustProxy).toBe(false)
+    expect(() => loadConfig({ ...base, MINTAGE_TRUST_PROXY: 'true' })).toThrow(/MINTAGE_TRUST_PROXY/)
   })
 
   it('reads data dir, port and workers', () => {

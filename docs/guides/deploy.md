@@ -23,6 +23,7 @@ mintage-stamp 서버를 Docker 로 올리는 방법이다. 이미지는 저장�
 | `DATA_HOST_DIR` | 필수 | SQLite 와 blob 을 둘 호스트 경로. 컨테이너 안에서는 `/data` 다 | `/srv/mintage-stamp` |
 | `MINTAGE_WORKERS` | 선택(`2`) | 동시에 도는 생성 작업 수, 1–8 | `4` |
 | `MINTAGE_PORT` | 선택(`8080`) | 호스트에 여는 포트 | `18080` |
+| `MINTAGE_TRUST_PROXY` | 선택(`0`) | `1` 이면 웹 로그인 실패 제한(IP 별 1분 10회)이 `X-Forwarded-For` 의 맨 오른쪽 값을 클라이언트 IP 로 쓴다. 리버스 프록시 뒤에서만 켠다 — 프록시 없이 켜면 클라이언트가 그 헤더로 IP 를 바꿔 제한을 피한다. `0` 이면 소켓 주소 | `1` |
 
 `MINTAGE_DATA_DIR` 는 compose 가 `/data` 로 고정해 넘긴다. `.env` 에 넣지 않는다.
 
