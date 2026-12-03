@@ -14,7 +14,10 @@ const COMMON = '*'
 
 export type StatusResult = {
   upToDate: boolean
-  /** `<slot>[<locale>] <path>` 꼴. changed 는 서버와 해시가 다르거나 서버에 없는 것(아직 push 안 함). */
+  /**
+   * `<slot>[<locale>] <path>` 꼴. changed 는 서버와 해시가 다르거나 서버에 없는 것(아직 push 안 함).
+   * missing 은 로컬에 없는 원본이다. 서버가 원본의 정본 보관소라 원본을 커밋하지 않는 레포도 있으므로 안내로만 낸다.
+   */
   sources: { changed: string[]; missing: string[] }
   outputs: { pending: string[]; failed: { id: string; error: string | null; notes: string[] }[] }
   /** 대체 표시 등 생성에 붙은 안내. 문제로 세지 않는다. */
@@ -97,7 +100,7 @@ export function registerStatus(program: Command, io: Io): void {
         jobs: { pending: jobs.pending, done: jobs.done },
       }
       result.upToDate =
-        changed.length + missing.length + result.outputs.pending.length + result.outputs.failed.length === 0 &&
+        changed.length + result.outputs.pending.length + result.outputs.failed.length === 0 &&
         result.stale.length + result.modified.length + result.errors.length === 0
 
       if (opts.json) {
@@ -105,7 +108,7 @@ export function registerStatus(program: Command, io: Io): void {
       } else {
         const lines = [
           ...changed.map((s) => `changed locally: source ${s}`),
-          ...missing.map((s) => `missing locally: source ${s}`),
+          ...missing.map((s) => `not present locally (run mintage capture): source ${s}`),
           ...result.outputs.pending.map((id) => `pending: ${id}`),
           ...result.outputs.failed.map((f) => `failed: ${f.id}: ${f.error ?? 'unknown error'}`),
           ...result.notes.flatMap((o) => o.notes.map((n) => `note: ${o.id}: ${n}`)),

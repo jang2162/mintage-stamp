@@ -26,7 +26,7 @@ export function llmsText(publicUrl: string): string {
 - \`mintage push\`: 원본·템플릿·\`mintage.json\` 을 올린다. 산출물은 서버가 비동기로 만든다.
 - \`mintage pull\`: 만들어진 산출물을 \`out\` 경로로 받고 \`mintage-lock.json\` 을 갱신한다. 받은 뒤 손으로 고친 파일은 서버 쪽이 그대로면 두고, 서버에 새 판이 있으면 덮는다. 둘 다 경고를 남긴다. 서버에서 생성이 실패한 산출물이 있으면 나머지를 다 받은 뒤 그 목록(id 와 오류)을 내고 1 로 끝난다.
 - \`mintage sync\`: capture → push → 생성 완료 대기 → pull 을 한 번에 한다(\`--no-capture\`, \`--timeout <초>\`).
-- \`mintage status\`: 로컬 원본·받은 파일을 서버와 견준다(바뀐 원본, 대기·실패 산출물, 받을 것). 최신이면 0, 아니면 1.
+- \`mintage status\`: 로컬 원본·받은 파일을 서버와 견준다(바뀐 원본, 대기·실패 산출물, 받을 것). 로컬에 없는 원본은 \`not present locally (run mintage capture)\` 안내로만 내고 1 의 이유로 세지 않는다. 최신이면 0, 아니면 1.
 - \`mintage presets\`: 쓸 수 있는 규격 프리셋 표를 본다(서버 없이 된다).
 
 CLI 는 커밋하지 않는다. 받은 파일과 \`mintage-lock.json\` 은 사람이(또는 에이전트가) 커밋한다.

@@ -101,6 +101,25 @@ describe('status', () => {
     })
   }
 
+  it('a source missing locally is informational, not out of date', async () => {
+    const { dir } = makeRepo(server, 'status-not-present', dirs)
+    expect((await run(dir, server, ['push'])).code).toBe(0)
+    await waitJobs(server, 'status-not-present')
+    expect((await run(dir, server, ['pull'])).code).toBe(0)
+    // 원본을 커밋하지 않는 레포의 새 클론: 캡처 결과가 없다.
+    rmSync(join(dir, 'temp'), { recursive: true })
+    const r = await run(dir, server, ['status'])
+    expect(r.code, r.out).toBe(0)
+    expect(r.out).toContain('not present locally (run mintage capture): source screen-home[ko] temp/captures/ko/home.png')
+    expect(r.out).toContain('up to date')
+    const json = await run(dir, server, ['status', '--json'])
+    expect(json.code).toBe(0)
+    const res = JSON.parse(json.out) as StatusJson
+    expect(res.upToDate).toBe(true)
+    expect(res.sources.changed).toEqual([])
+    expect(res.sources.missing).toContain('screen-home[ko] temp/captures/ko/home.png')
+  })
+
   it('reports stale after the server regenerates', async () => {
     const { dir, manifest, write } = makeRepo(server, 'status-stale', dirs)
     expect((await run(dir, server, ['push'])).code).toBe(0)
