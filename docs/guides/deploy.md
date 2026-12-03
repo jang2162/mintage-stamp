@@ -26,6 +26,15 @@ mintage-stamp 서버를 Docker 로 올리는 방법이다. 이미지는 저장�
 
 `MINTAGE_DATA_DIR` 는 compose 가 `/data` 로 고정해 넘긴다. `.env` 에 넣지 않는다.
 
+## `.env` 준비
+
+`.env.example` 을 복사해 값을 채우고, 이 문서의 셸 명령이 쓰는 값(`$DATA_HOST_DIR`·`$MINTAGE_PUBLIC_URL`·`$MINTAGE_ADMIN_TOKEN`)을 지금 셸에 불러온다. compose 는 `.env` 를 스스로 읽지만 셸은 읽지 않는다.
+
+```bash
+cp .env.example .env       # 값을 채운다
+set -a; . ./.env; set +a   # .env 의 값을 셸 변수로 불러온다. .env 를 고치면 다시 한다
+```
+
 ## 데이터 디렉터리 권한
 
 컨테이너는 비루트 사용자 `node`(uid 1000, gid 1000)로 돈다. `DATA_HOST_DIR` 를 그 사용자가 쓸 수 있어야 한다.
@@ -40,7 +49,6 @@ sudo chown 1000:1000 "$DATA_HOST_DIR"
 ## 실행과 확인
 
 ```bash
-cp .env.example .env    # 값을 채운다
 docker compose up -d --build
 ```
 
@@ -78,7 +86,15 @@ curl -s -X POST "$MINTAGE_PUBLIC_URL/api/v1/tokens" \
 
 새 코드를 받은 뒤 `docker compose up -d --build` 를 다시 한다. 환경 변수를 바꾼 뒤에도 같다 — 떠 있는 컨테이너는 `up` 때의 값으로 돈다.
 
-서버는 `SIGTERM` 을 받으면 새 요청을 막고 도는 생성 작업이 끝나기를 기다린 뒤 종료한다. 다시 뜨면 끝나지 못한 작업을 다시 돌리고, 모든 프로젝트를 재조정해 새 서버 판에서 지문이 바뀐 산출물만 다시 만든다.
+서버는 `SIGTERM` 을 받으면 이 순서로 끝난다.
+
+1. 작업 큐를 멈춘다 — 새 작업을 꺼내지 않고, 기다리던 `jobs?wait` 요청을 그 자리의 상태(`done: false` 일 수 있다)로 바로 돌려준다.
+2. HTTP 서버를 닫는다 — 새 연결을 받지 않고, 진행 중인 요청에 답한 뒤 연결을 끊는다.
+3. 도는 생성 작업이 끝나기를 기다린 뒤 데이터베이스를 닫고 종료한다.
+
+Docker 는 `SIGTERM` 뒤 기본 10초를 기다리고 `SIGKILL` 로 죽인다. 3 에서 10초를 넘는 작업은 그때 끊기고, 다음 기동이 그 작업을 대기열로 되돌려 다시 돌린다 — 결과를 잃지는 않고 시간만 더 든다. 큰 산출물이 많아 자주 끊기면 `compose.yaml` 의 서비스에 `stop_grace_period: 60s` 처럼 기다림을 늘린다.
+
+다시 뜨면 모든 프로젝트를 재조정해 새 서버 판에서 지문이 바뀐 산출물만 다시 만든다.
 
 ## 백업
 
