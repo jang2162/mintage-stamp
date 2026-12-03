@@ -19,8 +19,8 @@ export function registerLogin(program: Command, io: Io): void {
         // mintage.json 이 없거나 깨졌어도 login 은 --server 로 할 수 있다.
       }
       const server = resolveServer({ flag: opts.server, manifest, env: io.env })
-      if (!opts.tokenStdin) io.stderr(`Token for ${server}: `)
-      const token = (await io.readStdin()).split(/\r?\n/)[0]?.trim() ?? ''
+      const entered = opts.tokenStdin ? (await io.readStdin()).split(/\r?\n/)[0] : await io.readLine(`Token for ${server}: `)
+      const token = entered?.trim() ?? ''
       if (!token) throw new CliError(2, 'no token given', 'pipe it in with --token-stdin')
 
       const client = new ApiClient(server, token, io.fetch)

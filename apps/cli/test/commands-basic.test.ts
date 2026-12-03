@@ -51,7 +51,10 @@ describe('login', () => {
   it('login reads interactively through stdin without the flag', async () => {
     const { dir, home } = tmp()
     const io = testIo(dir, { XDG_CONFIG_HOME: home }, `${server.pushToken}\n`)
+    // 터미널은 EOF 가 오지 않는다 — 한 줄로 끝나야 하므로 stdin 전체 읽기는 막아 둔다.
+    io.readStdin = () => Promise.reject(new Error('readStdin must not be used interactively'))
     expect(await runCli(['login', '--server', server.url], io)).toBe(0)
+    expect(io.err.join('')).toContain(`Token for ${server.url}`)
     expect(existsSync(credFile(home))).toBe(true)
   })
 

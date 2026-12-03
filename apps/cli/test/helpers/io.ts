@@ -14,5 +14,9 @@ export function testIo(cwd: string, env: Record<string, string | undefined> = {}
     stdout: (s) => void out.push(s),
     stderr: (s) => void err.push(s),
     readStdin: async () => stdin,
+    readLine: async (prompt) => {
+      err.push(prompt)
+      return stdin.split(/\r?\n/)[0] ?? ''
+    },
   }
 }
