@@ -7,9 +7,7 @@ import { apiError, requireScope, type AppEnv } from '../auth.ts'
 import { inTransaction, reconcile, templateNames } from '../reconcile.ts'
 import * as configs from '../repo/configs.ts'
 import { presetRegistry } from '../repo/presets.ts'
-import { bodyJson, existingProject, reconcileDeps, uploadLimit } from './common.ts'
-
-const etag = (version: number): string => `"v${version}"`
+import { bodyJson, etag, existingProject, reconcileDeps, uploadLimit, versionConflict } from './common.ts'
 
 const RevertBody = z.object({ version: z.number().int().min(1), ifMatch: z.string().optional() })
 
@@ -54,11 +52,7 @@ async function save(c: Context<AppEnv>, project: string, ifMatch: string, json: 
 function respond(c: Context<AppEnv>, result: SaveResult) {
   if (result.ok) return c.json(result.body, 200, { ETag: etag(result.body.version) })
   if ('conflict' in result) {
-    const body = {
-      error: { code: 'version_conflict', message: `설정의 현재 판은 ${result.conflict} 이다. 다시 받아 고친 뒤 저장한다` },
-      version: result.conflict,
-    }
-    return c.json(body, 412, { ETag: etag(result.conflict) })
+    return versionConflict(c, result.conflict, `설정의 현재 판은 ${result.conflict} 이다. 다시 받아 고친 뒤 저장한다`)
   }
   return apiError(c, 422, 'invalid_config', '프로젝트 설정이 올바르지 않다', result.issues)
 }

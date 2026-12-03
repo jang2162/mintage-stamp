@@ -6,10 +6,8 @@ import { apiError, requireScope, type AppEnv } from '../auth.ts'
 import { inTransaction, reconcile, templateNames } from '../reconcile.ts'
 import * as configs from '../repo/configs.ts'
 import * as presets from '../repo/presets.ts'
-import { bodyJson, reconcileDeps, uploadLimit } from './common.ts'
+import { bodyJson, etag, reconcileDeps, uploadLimit, versionConflict } from './common.ts'
 import { prefersText } from './llms.ts'
-
-const etag = (version: number): string => `"v${version}"`
 
 function info(p: Preset, users: Map<string, PresetUser[]>): PresetInfo {
   return { ...p, builtin: !p.id.startsWith(CUSTOM_PRESET_PREFIX), usedBy: users.get(p.id) ?? [] }
@@ -20,7 +18,7 @@ function conflict(c: Context<AppEnv>, version: number) {
     version === 0
       ? '그 사용자 프리셋은 없다. 만들려면 If-None-Match: * 로 보낸다'
       : `프리셋의 현재 판은 ${version} 이다. 다시 받아 고친 뒤 저장한다`
-  return c.json({ error: { code: 'version_conflict', message }, version }, 412, version > 0 ? { ETag: etag(version) } : {})
+  return versionConflict(c, version, message)
 }
 
 const badName = (c: Context<AppEnv>, name: string) =>

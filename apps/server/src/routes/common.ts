@@ -32,6 +32,13 @@ export const uploadLimit: MiddlewareHandler<AppEnv> = (c, next) =>
     onError: (c) => apiError(c, 413, 'payload_too_large', `본문이 ${c.get('deps').config.maxUploadBytes} 바이트를 넘는다`),
   })(c, next)
 
+/** 판이 있는 자원(설정·사용자 프리셋)의 ETag. If-Match 도 이 모양 그대로 비교한다. */
+export const etag = (version: number): string => `"v${version}"`
+
+/** 412 version_conflict. 본문 version 은 현재 판이고, 판이 있으면(1 이상) ETag 에도 싣는다. */
+export const versionConflict = (c: Context<AppEnv>, version: number, message: string) =>
+  c.json({ error: { code: 'version_conflict', message }, version }, 412, version > 0 ? { ETag: etag(version) } : {})
+
 export const bodyBytes = async (c: Context): Promise<Uint8Array> => new Uint8Array(await c.req.arrayBuffer())
 
 /** JSON 본문. 읽지 못하면 undefined. */

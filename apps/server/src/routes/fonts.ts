@@ -1,4 +1,5 @@
 import { parseFontFile } from '@mintage/core'
+import type { FontInfo } from '@mintage/core'
 import { Hono } from 'hono'
 import { apiError, requireScope, type AppEnv } from '../auth.ts'
 import * as fontsRepo from '../repo/fonts.ts'
@@ -9,6 +10,12 @@ const FONT_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,127}$/
 
 export function fontRoutes(): Hono<AppEnv> {
   const app = new Hono<AppEnv>()
+
+  // 올린 글꼴만 싣는다. 번들 Pretendard 는 서버에 늘 있어 목록에 넣지 않는다.
+  app.get('/api/v1/fonts', requireScope('read', 'global-read'), (c) =>
+    c.json(fontsRepo.list(c.get('deps').db).map((f): FontInfo => ({ name: f.name, weight: f.weight, style: f.style, hash: f.hash }))),
+  )
+
   // weight·style 을 생략하면 폰트 파일(OS/2)의 값을 쓴다.
   app.put('/api/v1/fonts/:name', requireScope('admin', 'global-write'), uploadLimit, async (c) => {
     const name = c.req.param('name')

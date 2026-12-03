@@ -31,9 +31,9 @@ describe('sources', () => {
   it('sources latest version per slot/locale', () => {
     const db = openDb(':memory:')
     projects.ensure(db, 'p')
-    sources.put(db, { project: 'p', slot: 'logo', locale: '*', hash: 'h1', contentType: 'image/png' })
-    sources.put(db, { project: 'p', slot: 'logo', locale: '*', hash: 'h2', contentType: 'image/png' })
-    sources.put(db, { project: 'p', slot: 'logo', locale: 'ko', hash: 'h3', contentType: 'image/svg+xml' })
+    sources.put(db, { project: 'p', slot: 'logo', locale: '*', hash: 'h1', contentType: 'image/png', size: 0 })
+    sources.put(db, { project: 'p', slot: 'logo', locale: '*', hash: 'h2', contentType: 'image/png', size: 0 })
+    sources.put(db, { project: 'p', slot: 'logo', locale: 'ko', hash: 'h3', contentType: 'image/svg+xml', size: 0 })
     const latest = sources.latest(db, 'p')
     expect(latest).toHaveLength(2)
     const base = latest.find((s) => s.locale === '*')

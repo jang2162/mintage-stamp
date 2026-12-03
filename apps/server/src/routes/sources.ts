@@ -1,11 +1,14 @@
 import { isLocaleCode, SLOT_PATTERN } from '@mintage/core'
-import type { SourceInfo } from '@mintage/core'
+import type { ManifestPushResponse, SourceInfo, SourceVersionInfo } from '@mintage/core'
+import type { Context } from 'hono'
 import { Hono } from 'hono'
 import { apiError, requireScope, type AppEnv } from '../auth.ts'
+import { inTransaction, reconcile } from '../reconcile.ts'
+import { presetRegistry } from '../repo/presets.ts'
 import * as sources from '../repo/sources.ts'
 import type { SourceRow } from '../repo/sources.ts'
 import { sniffImage } from '../sniff.ts'
-import { bodyBytes, existingProject, uploadLimit, writeAndReconcile, writeDeps } from './common.ts'
+import { bodyBytes, existingProject, reconcileDeps, uploadLimit, writeAndReconcile, writeDeps } from './common.ts'
 
 /** 공통 판(언어 없이 올린 원본)의 locale. */
 const COMMON = '*'
@@ -19,6 +22,17 @@ const info = (r: SourceRow): SourceInfo => ({
   updatedAt: r.createdAt,
 })
 
+const versionInfo = (r: SourceRow): SourceVersionInfo => ({
+  locale: r.locale,
+  version: r.version,
+  hash: r.hash,
+  contentType: r.contentType,
+  size: r.size,
+  updatedAt: r.createdAt,
+})
+
+const badSlot = (c: Context<AppEnv>, slot: string) => apiError(c, 400, 'invalid_request', `자리 이름이 올바르지 않다: ${slot}`)
+
 export function sourceRoutes(): Hono<AppEnv> {
   const app = new Hono<AppEnv>()
 
@@ -29,7 +43,7 @@ export function sourceRoutes(): Hono<AppEnv> {
   app.put('/api/v1/projects/:p/sources/:slot', requireScope('push', 'project'), existingProject, uploadLimit, async (c) => {
     const project = c.req.param('p')
     const slot = c.req.param('slot')
-    if (!SLOT_PATTERN.test(slot)) return apiError(c, 400, 'invalid_request', `자리 이름이 올바르지 않다: ${slot}`)
+    if (!SLOT_PATTERN.test(slot)) return badSlot(c, slot)
     const locale = c.req.query('locale') ?? COMMON
     if (locale !== COMMON && !isLocaleCode(locale)) {
       return apiError(c, 400, 'invalid_request', `언어 코드가 올바르지 않다: ${locale}`)
@@ -46,9 +60,35 @@ export function sourceRoutes(): Hono<AppEnv> {
       const latest = sources.latest(db, project).find((s) => s.slot === slot && s.locale === locale)
       // 같은 바이트를 다시 올리면 판을 늘리지 않는다 — 지문이 그대로이니 작업도 생기지 않는다.
       if (latest?.hash === hash) return { value: latest, changed: false }
-      return { value: sources.put(db, { project, slot, locale, hash, contentType }), changed: true }
+      return { value: sources.put(db, { project, slot, locale, hash, contentType, size: bytes.byteLength }), changed: true }
     })
     return c.json({ ...info(value), created: changed }, changed ? 201 : 200)
+  })
+
+  // 올린 적 없는 자리는 빈 목록이다(설정이 가리키지만 아직 원본이 없는 자리).
+  app.get('/api/v1/projects/:p/sources/:slot/versions', requireScope('read', 'project'), existingProject, (c) => {
+    const slot = c.req.param('slot')
+    if (!SLOT_PATTERN.test(slot)) return badSlot(c, slot)
+    return c.json(sources.versions(c.get('deps').db, c.req.param('p'), slot).map(versionInfo))
+  })
+
+  /**
+   * 자리의 모든 언어·판을 지우고 재조정한다 — 그 원본을 쓰던 산출물은 「원본 없음」으로 실패한다. blob 은 남긴다.
+   * 응답이 재조정 결과이므로 설정 저장처럼 삭제와 재조정을 한 트랜잭션에 둔다(재조정이 던지면 지우지 않는다).
+   */
+  app.delete('/api/v1/projects/:p/sources/:slot', requireScope('push', 'project'), existingProject, async (c) => {
+    const project = c.req.param('p')
+    const slot = c.req.param('slot')
+    if (!SLOT_PATTERN.test(slot)) return badSlot(c, slot)
+    // 폰트 해시는 비동기라 트랜잭션 밖에서 먼저 구한다.
+    const deps = await reconcileDeps(c)
+    const counts = inTransaction(deps.db, (): ManifestPushResponse | null => {
+      if (sources.removeSlot(deps.db, project, slot) === 0) return null
+      return reconcile({ ...deps, presets: presetRegistry(deps.db) }, project)
+    })
+    if (counts === null) return apiError(c, 404, 'not_found', `원본 자리가 없다: ${slot}`)
+    deps.queue.kick()
+    return c.json(counts)
   })
 
   return app

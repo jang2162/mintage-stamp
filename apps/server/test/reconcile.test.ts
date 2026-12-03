@@ -33,7 +33,7 @@ function setup(config: Record<string, any> = exampleConfig()): Env {
   const blobs = new BlobStore(mkdtempSync(join(tmpdir(), 'mintage-reconcile-')))
   projects.ensure(db, P)
   const put = (slot: string, locale: string, file: string, contentType = 'image/png'): void => {
-    sources.put(db, { project: P, slot, locale, hash: blobs.put(image(file)), contentType })
+    sources.put(db, { project: P, slot, locale, hash: blobs.put(image(file)), contentType, size: 0 })
   }
   put('logo', '*', 'logo.svg', 'image/svg+xml')
   for (const locale of ['ko', 'en']) {
@@ -91,7 +91,14 @@ describe('reconcile', () => {
     const files = JSON.stringify([{ path: 'x.png', hash: 'h', contentType: 'image/png', size: 1 }])
     for (const o of outputs.list(db, P)) outputs.upsert(db, { ...o, filesJson: files })
     const oldFingerprint = new Map(outputs.list(db, P).map((o) => [o.id, o.fingerprint]))
-    sources.put(db, { project: P, slot: 'screen-list', locale: 'en', hash: blobs.put(image('wide.png')), contentType: 'image/png' })
+    sources.put(db, {
+      project: P,
+      slot: 'screen-list',
+      locale: 'en',
+      hash: blobs.put(image('wide.png')),
+      contentType: 'image/png',
+      size: 0,
+    })
 
     expect(reconcile(deps, P)).toEqual({ outputs: TOTAL, queued: 2, unchanged: TOTAL - 2, failed: 0, removed: 0 })
     const pending = outputs.list(db, P).filter((o) => o.status === 'pending')
@@ -204,7 +211,14 @@ describe('reconcile', () => {
     expect(jobsOf(db)).toHaveLength(before)
     expect(outputs.get(db, P, id)).toMatchObject({ status: 'failed', error: '생성 실패', fingerprint: o.fingerprint })
 
-    sources.put(db, { project: P, slot: 'screen-list', locale: 'en', hash: blobs.put(image('wide.png')), contentType: 'image/png' })
+    sources.put(db, {
+      project: P,
+      slot: 'screen-list',
+      locale: 'en',
+      hash: blobs.put(image('wide.png')),
+      contentType: 'image/png',
+      size: 0,
+    })
     expect(reconcile(deps, P)).toEqual({ outputs: TOTAL, queued: 2, unchanged: TOTAL - 2, failed: 0, removed: 0 })
     const after = outputs.get(db, P, id)!
     expect(after.status).toBe('pending')
@@ -231,7 +245,14 @@ describe('reconcile', () => {
     reconcile(deps, P)
     const id = 'appstore/list/iphone-6.9/en'
     const old = jobsOf(db).find((j) => j.outputId === id)!
-    sources.put(db, { project: P, slot: 'screen-list', locale: 'en', hash: blobs.put(image('wide.png')), contentType: 'image/png' })
+    sources.put(db, {
+      project: P,
+      slot: 'screen-list',
+      locale: 'en',
+      hash: blobs.put(image('wide.png')),
+      contentType: 'image/png',
+      size: 0,
+    })
     reconcile(deps, P)
     const forOutput = jobsOf(db).filter((j) => j.outputId === id)
     expect(forOutput.map((j) => [j.id === old.id, j.status])).toEqual([
@@ -277,7 +298,7 @@ describe('reconcile helpers', () => {
   it('sourceIndex maps the latest version per slot and locale', () => {
     const { db, blobs } = setup()
     const wide = blobs.put(image('wide.png'))
-    sources.put(db, { project: P, slot: 'screen-list', locale: 'en', hash: wide, contentType: 'image/png' })
+    sources.put(db, { project: P, slot: 'screen-list', locale: 'en', hash: wide, contentType: 'image/png', size: 0 })
     const index = sourceIndex(db, P)
     expect(index.logo).toEqual({ '*': sha256Hex(image('logo.svg')) })
     expect(index['screen-list']).toEqual({ ko: sha256Hex(image('screen-portrait.png')), en: wide })

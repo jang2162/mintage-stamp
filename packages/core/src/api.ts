@@ -78,3 +78,31 @@ export type TokenInfo = {
   createdAt: string
   lastUsedAt: string | null
 }
+
+/** GET /projects 의 항목. updatedAt 은 설정 판·원본·산출물 중 가장 늦은 시각(아무것도 없으면 프로젝트를 만든 시각). */
+export type ProjectSummary = {
+  name: string
+  configVersion: number
+  outputs: { done: number; pending: number; failed: number }
+  /** 원본이 한 판이라도 있는 자리 수. */
+  sourceSlots: number
+  updatedAt: string
+}
+
+/** GET /projects/:p. recentJobs 는 최근 작업 10개(최신 먼저), status 는 작업 상태(queued·running·done·failed·superseded) 그대로다. */
+export type ProjectDetail = ProjectSummary & {
+  recentJobs: { outputId: string; status: string; error: string | null; updatedAt: string }[]
+}
+
+/** GET /projects/:p/sources/:slot/versions 의 항목. locale 은 공통 판이면 '*', size 는 바이트 수. */
+export type SourceVersionInfo = { locale: string; version: number; hash: string; contentType: string; size: number; updatedAt: string }
+
+/**
+ * GET /projects/:p/templates 의 항목. name 은 접두사(builtin/·project/) 없는 이름이고 builtin 으로 가른다.
+ * size 는 템플릿의 캔버스 크기다. 크기를 적지 않은 템플릿(출력 크기를 따름)과 읽지 못한 프로젝트 템플릿은 [0, 0].
+ * updatedAt 은 내장이면 null. usedBy 는 현재 설정 판에서 이 템플릿을 쓰는 프로필(템플릿을 적지 않은 프로필은 프리셋의 기본 템플릿).
+ */
+export type TemplateInfo = { name: string; builtin: boolean; size: [number, number]; updatedAt: string | null; usedBy: string[] }
+
+/** GET /fonts 의 항목. 서버에 올린 글꼴만 싣는다(번들 Pretendard 는 빠진다). */
+export type FontInfo = { name: string; weight: number; style: string; hash: string }

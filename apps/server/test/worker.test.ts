@@ -39,7 +39,7 @@ function setup(config: Record<string, any> = exampleConfig()): Env {
   const blobs = new BlobStore(blobDir)
   projects.ensure(db, P)
   const put = (slot: string, locale: string, file: string, contentType = 'image/png'): void => {
-    sources.put(db, { project: P, slot, locale, hash: blobs.put(image(file)), contentType })
+    sources.put(db, { project: P, slot, locale, hash: blobs.put(image(file)), contentType, size: 0 })
   }
   put('logo', '*', 'logo.svg', 'image/svg+xml')
   for (const locale of ['ko', 'en']) {
@@ -183,7 +183,7 @@ describe('JobQueue', () => {
     m.profiles.favicon.sources = { icon: 'icon' }
     const env = setup(m)
     const icon = env.blobs.put(image('logo.png'))
-    sources.put(env.db, { project: P, slot: 'icon', locale: '*', hash: icon, contentType: 'image/png' })
+    sources.put(env.db, { project: P, slot: 'icon', locale: '*', hash: icon, contentType: 'image/png', size: 0 })
     reconcile(env.deps, P)
     writeFileSync(join(env.blobDir, 'sha256', icon.slice(0, 2), icon.slice(2, 4), icon), new TextEncoder().encode('not an image'))
     const q = startQueue(env, 1)

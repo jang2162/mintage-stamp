@@ -3,6 +3,7 @@ CREATE TABLE projects (
   created_at TEXT NOT NULL
 );
 
+-- 원본의 판. 올릴 때마다 (slot, locale) 의 다음 판으로 쌓이고, size 는 그 바이트 수다.
 CREATE TABLE sources (
   project TEXT NOT NULL REFERENCES projects(slug),
   slot TEXT NOT NULL,
@@ -10,6 +11,7 @@ CREATE TABLE sources (
   version INTEGER NOT NULL,
   hash TEXT NOT NULL,
   content_type TEXT NOT NULL,
+  size INTEGER NOT NULL,
   created_at TEXT NOT NULL,
   PRIMARY KEY (project, slot, locale, version)
 );

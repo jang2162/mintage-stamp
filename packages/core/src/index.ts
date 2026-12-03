@@ -43,6 +43,7 @@ export type {
   ConfigSaveResponse,
   ConfigVersionInfo,
   CustomPresetResponse,
+  FontInfo,
   HealthResponse,
   JobsResponse,
   ManifestPushResponse,
@@ -52,6 +53,10 @@ export type {
   PresetInfo,
   PresetSaveResponse,
   PresetUser,
+  ProjectDetail,
+  ProjectSummary,
   SourceInfo,
+  SourceVersionInfo,
+  TemplateInfo,
   TokenInfo,
 } from './api.ts'
