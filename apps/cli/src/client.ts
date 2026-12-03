@@ -31,6 +31,14 @@ export class ApiClient {
     return (await this.#send('GET', path)).json() as Promise<T>
   }
 
+  /** 404 면 null. 그 밖의 실패는 다른 호출과 같이 CliError 다. */
+  async getJsonOrNull<T>(path: string): Promise<T | null> {
+    const res = await this.#request('GET', path)
+    if (res.status === 404) return null
+    if (!res.ok) throw await this.#failure('GET', path, res)
+    return res.json() as Promise<T>
+  }
+
   async putJson<T>(path: string, body: unknown): Promise<T> {
     const res = await this.#send('PUT', path, JSON.stringify(body), 'application/json')
     return res.json() as Promise<T>
@@ -46,6 +54,12 @@ export class ApiClient {
   }
 
   async #send(method: string, path: string, body?: BodyInit, contentType?: string): Promise<Response> {
+    const res = await this.#request(method, path, body, contentType)
+    if (!res.ok) throw await this.#failure(method, path, res)
+    return res
+  }
+
+  async #request(method: string, path: string, body?: BodyInit, contentType?: string): Promise<Response> {
     const headers: Record<string, string> = {}
     if (this.#token) headers.Authorization = `Bearer ${this.#token}`
     if (contentType) headers['content-type'] = contentType
@@ -56,7 +70,6 @@ export class ApiClient {
       const cause = (e as { cause?: { code?: string } }).cause?.code ?? (e as Error).message
       throw new CliError(1, `cannot reach ${this.server} (${cause})`)
     }
-    if (!res.ok) throw await this.#failure(method, path, res)
     return res
   }
 

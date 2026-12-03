@@ -4,6 +4,7 @@ import { CliError } from './errors.ts'
 import { registerInit } from './commands/init.ts'
 import { registerLogin } from './commands/login.ts'
 import { registerPresets } from './commands/presets.ts'
+import { registerPush } from './commands/push.ts'
 import type { Io } from './io.ts'
 
 function program(io: Io): Command {
@@ -15,6 +16,7 @@ function program(io: Io): Command {
   registerLogin(root, io)
   registerInit(root, io)
   registerPresets(root, io)
+  registerPush(root, io)
   return root
 }
 
