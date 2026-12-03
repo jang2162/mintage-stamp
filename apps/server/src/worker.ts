@@ -165,7 +165,7 @@ export class JobQueue {
       size: f.bytes.length,
     }))
     this.#settle(job, (current) => {
-      outputs.upsert(db, { ...current, status: 'done', filesJson: JSON.stringify(stored), error: null })
+      outputs.upsert(db, { ...current, status: 'done', filesJson: JSON.stringify(stored), filesFingerprint: job.fingerprint, error: null })
       jobs.finishIf(db, job.id, 'running', 'done')
     })
   }

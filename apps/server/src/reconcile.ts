@@ -140,7 +140,7 @@ export function reconcile(deps: ReconcileDeps, project: string): ManifestPushRes
       }
 
       if (e.error !== undefined) {
-        outputs.upsert(db, { ...row, status: 'failed', fingerprint: '', filesJson: '[]', error: e.error })
+        outputs.upsert(db, { ...row, status: 'failed', fingerprint: '', filesJson: '[]', filesFingerprint: null, error: e.error })
         jobs.supersedeQueued(db, project, id)
         counts.failed++
         continue
@@ -162,8 +162,15 @@ export function reconcile(deps: ReconcileDeps, project: string): ManifestPushRes
         else counts.queued++
         continue
       }
-      // 새로 만들어질 때까지 이전 파일은 그대로 내려준다.
-      outputs.upsert(db, { ...row, status: 'pending', fingerprint: e.fingerprint, filesJson: prev?.filesJson ?? '[]', error: null })
+      // 새로 만들어질 때까지 이전 파일은 그것을 만든 지문과 함께 그대로 내려준다.
+      outputs.upsert(db, {
+        ...row,
+        status: 'pending',
+        fingerprint: e.fingerprint,
+        filesJson: prev?.filesJson ?? '[]',
+        filesFingerprint: prev?.filesFingerprint ?? null,
+        error: null,
+      })
       jobs.supersedeQueued(db, project, id)
       jobs.enqueue(db, project, id, e.fingerprint)
       counts.queued++

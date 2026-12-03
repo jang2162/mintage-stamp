@@ -18,8 +18,15 @@ export type OutputInfo = {
   id: string
   key: OutputKey
   status: OutputStatus
+  /** 지금 입력의 지문. 전개 오류로 failed 면 ''. */
   fingerprint: string
+  /** 마지막으로 성공한 생성의 결과. 입력이 바뀐 뒤(pending)나 생성이 실패한 뒤(failed)에도 옛 결과를 그대로 둔다. */
   files: OutputFile[]
+  /**
+   * the fingerprint that produced `files`; equals `fingerprint` only when status is done.
+   * 아직 만든 적이 없으면 null. 받은 파일의 입력 지문으로 기록할 값은 fingerprint 가 아니라 이것이다.
+   */
+  filesFingerprint: string | null
   notes: string[]
   error: string | null
   updatedAt: string

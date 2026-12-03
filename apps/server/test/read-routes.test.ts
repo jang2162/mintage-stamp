@@ -157,6 +157,35 @@ describe('outputs', () => {
   })
 })
 
+describe('outputs filesFingerprint', () => {
+  it('pairs files with the fingerprint that produced them', async () => {
+    const env = await withOutputs()
+    // 원본이 없는 산출물은 전개 오류로 failed(지문 '')다. 만들어지는 것만 본다.
+    const listOutputs = async () =>
+      ((await (await env.get(`/api/v1/projects/${P}/outputs`)).json()) as OutputInfo[]).filter((o) => o.fingerprint !== '')
+    const first = await listOutputs()
+    expect(first.length).toBeGreaterThan(0)
+    expect(first.every((o) => o.status === 'pending' && o.filesFingerprint === null)).toBe(true)
+    env.queue.start()
+    await env.queue.drain()
+    await env.queue.stop()
+    const done = await listOutputs()
+    expect(done.every((o) => o.status === 'done' && o.filesFingerprint === o.fingerprint)).toBe(true)
+
+    // 원본이 바뀌면 pending 행은 새 지문과 옛 files·옛 filesFingerprint 를 함께 내보낸다.
+    expect((await env.send('PUT', `/api/v1/projects/${P}/sources/logo`, fixture('images/wide.png'))).status).toBe(201)
+    const after = await listOutputs()
+    const changed = after.filter((o) => o.status === 'pending')
+    expect(changed.length).toBeGreaterThan(0)
+    for (const o of changed) {
+      const prev = done.find((d) => d.id === o.id)!
+      expect(o.fingerprint).not.toBe(prev.fingerprint)
+      expect(o.files).toEqual(prev.files)
+      expect(o.filesFingerprint).toBe(prev.fingerprint)
+    }
+  })
+})
+
 describe('presets', () => {
   it('lists presets as json and table', async () => {
     const env = setup()

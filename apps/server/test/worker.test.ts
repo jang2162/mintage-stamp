@@ -86,6 +86,7 @@ describe('JobQueue', () => {
     for (const o of rows) {
       expect(o.status).toBe('done')
       expect(o.error).toBeNull()
+      expect(o.filesFingerprint).toBe(o.fingerprint)
       const outPath: string = JSON.parse(o.expandedJson).outPath
       const files: OutputFile[] = JSON.parse(o.filesJson)
       expect(files.length).toBeGreaterThan(0)
@@ -197,6 +198,36 @@ describe('JobQueue', () => {
     // 다른 작업은 계속 돈다.
     expect(outputs.get(env.db, P, 'readme-banner/-/-/en')!.status).toBe('done')
     expect(jobsOf(env.db).find((j) => j.outputId === 'readme-banner/-/-/en')!.status).toBe('done')
+  }, 60_000)
+
+  it('a failed regeneration keeps the old files with the fingerprint that made them', async () => {
+    const env = setup(smallManifest())
+    reconcile(env.deps, P)
+    let fail = false
+    const generate: Generate = async (out, ctx) => {
+      if (fail) throw new Error('생성 실패')
+      return generateOutput(out, ctx)
+    }
+    const q = startQueue(env, 1, generate)
+    await q.drain()
+    const banner = 'readme-banner/-/-/en'
+    const before = outputs.get(env.db, P, banner)!
+    expect(before.status).toBe('done')
+    expect(before.filesFingerprint).toBe(before.fingerprint)
+
+    fail = true
+    const m = smallManifest()
+    m.profiles['readme-banner'].vars.title = 'Tote Notes 2'
+    manifests.put(env.db, P, JSON.stringify(m))
+    reconcile(env.deps, P)
+    q.kick()
+    await q.drain()
+
+    const after = outputs.get(env.db, P, banner)!
+    expect(after.status).toBe('failed')
+    expect(after.fingerprint).not.toBe(before.fingerprint)
+    expect(after.filesJson).toBe(before.filesJson)
+    expect(after.filesFingerprint).toBe(before.fingerprint)
   }, 60_000)
 
   it('corrupted expanded_json fails only that job without an unhandled rejection', async () => {

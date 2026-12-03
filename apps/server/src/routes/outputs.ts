@@ -12,6 +12,7 @@ function toInfo(o: outputs.OutputRow): OutputInfo {
     status: o.status as OutputInfo['status'],
     fingerprint: o.fingerprint,
     files: JSON.parse(o.filesJson) as OutputFile[],
+    filesFingerprint: o.filesFingerprint,
     notes: JSON.parse(o.notesJson) as string[],
     error: o.error,
     updatedAt: o.updatedAt,

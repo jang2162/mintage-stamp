@@ -43,6 +43,7 @@ CREATE TABLE outputs (
   status TEXT NOT NULL,
   fingerprint TEXT NOT NULL,
   files_json TEXT NOT NULL,
+  files_fingerprint TEXT,
   notes_json TEXT NOT NULL,
   error TEXT,
   expanded_json TEXT NOT NULL,

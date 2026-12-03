@@ -51,7 +51,7 @@ function jobsOf(db: Db): JobRow[] {
 function completeAll(db: Db): void {
   for (let job = jobs.claimNext(db); job; job = jobs.claimNext(db)) {
     const o = outputs.get(db, job.project, job.outputId)!
-    outputs.upsert(db, { ...o, status: 'done', fingerprint: job.fingerprint })
+    outputs.upsert(db, { ...o, status: 'done', fingerprint: job.fingerprint, filesFingerprint: job.fingerprint })
     jobs.finish(db, job.id, 'done')
   }
 }
@@ -89,13 +89,19 @@ describe('reconcile', () => {
     completeAll(db)
     const files = JSON.stringify([{ path: 'x.png', hash: 'h', contentType: 'image/png', size: 1 }])
     for (const o of outputs.list(db, P)) outputs.upsert(db, { ...o, filesJson: files })
+    const oldFingerprint = new Map(outputs.list(db, P).map((o) => [o.id, o.fingerprint]))
     sources.put(db, { project: P, slot: 'screen-list', locale: 'en', hash: blobs.put(image('wide.png')), contentType: 'image/png' })
 
     expect(reconcile(deps, P)).toEqual({ outputs: TOTAL, queued: 2, unchanged: TOTAL - 2, failed: 0, removed: 0 })
     const pending = outputs.list(db, P).filter((o) => o.status === 'pending')
     expect(pending.map((o) => o.id).sort()).toEqual(['appstore/list/ipad-13/en', 'appstore/list/iphone-6.9/en'])
     // 새로 만들어질 때까지 이전 파일은 그대로 둔다.
-    for (const o of pending) expect(o.filesJson).toBe(files)
+    // files 를 만든 지문도 옛 것 그대로다 — 새 지문과 짝지어 내보내지 않는다.
+    for (const o of pending) {
+      expect(o.filesJson).toBe(files)
+      expect(o.filesFingerprint).toBe(oldFingerprint.get(o.id))
+      expect(o.filesFingerprint).not.toBe(o.fingerprint)
+    }
     expect(jobsOf(db).filter((j) => j.status === 'queued')).toHaveLength(2)
   })
 
@@ -128,6 +134,7 @@ describe('reconcile', () => {
     for (const o of failed) {
       expect(o.error).toBe('변수 title 에 en 값이 없습니다')
       expect(o.filesJson).toBe('[]')
+      expect(o.filesFingerprint).toBeNull()
       expect(o.fingerprint).toBe('')
     }
     // 먼저 넣었던 작업은 superseded, 새 작업은 없다.
@@ -201,6 +208,7 @@ describe('reconcile', () => {
     expect(after.status).toBe('pending')
     expect(after.error).toBeNull()
     expect(after.fingerprint).not.toBe(o.fingerprint)
+    expect(after.filesFingerprint).toBe(o.fingerprint)
     expect(jobsOf(db).filter((j) => j.outputId === id && j.status === 'queued')).toHaveLength(1)
   })
 
