@@ -1,4 +1,4 @@
-import { builtinPresets, PROJECT_PATTERN } from '@mintage/core'
+import { PROJECT_PATTERN } from '@mintage/core'
 import type { ManifestPushResponse } from '@mintage/core'
 import type { Context, MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
@@ -6,6 +6,7 @@ import { apiError, type AppEnv } from '../auth.ts'
 import type { BlobStore } from '../blobs.ts'
 import type { Db } from '../db.ts'
 import { currentFontHashes, inTransaction, reconcile, reconcileAll, type ReconcileDeps } from '../reconcile.ts'
+import { presetRegistry } from '../repo/presets.ts'
 import * as projects from '../repo/projects.ts'
 import type { JobQueue } from '../worker.ts'
 
@@ -36,10 +37,13 @@ export const bodyBytes = async (c: Context): Promise<Uint8Array> => new Uint8Arr
 /** JSON 본문. 읽지 못하면 undefined. */
 export const bodyJson = (c: Context): Promise<unknown> => c.req.json().catch(() => undefined)
 
-/** 재조정에 넘길 의존성. 설정 검증도 같은 presets 를 써야 하므로 설정 라우트도 이것을 받는다. */
+/**
+ * 재조정에 넘길 의존성. 설정 검증도 같은 presets 를 써야 하므로 설정 라우트도 이것을 받는다.
+ * presets 는 이 시점의 내장 + 사용자 프리셋이다. 프리셋을 읽고 나서 판을 확인하는 트랜잭션이면 그 안에서 presetRegistry 로 다시 읽는다.
+ */
 export async function reconcileDeps(c: Context<AppEnv>): Promise<ReconcileDeps & { queue: JobQueue }> {
   const { db, blobs, queue } = writeDeps(c)
-  return { db, blobs, queue, fontHashes: await currentFontHashes(db), presets: builtinPresets }
+  return { db, blobs, queue, fontHashes: await currentFontHashes(db), presets: presetRegistry(db) }
 }
 
 /**
@@ -58,7 +62,7 @@ export async function writeAndReconcile<T>(
   const w = inTransaction(deps.db, write)
   if (!w.changed) return w
   try {
-    return { ...w, counts: reconcile(deps, project) }
+    return { ...w, counts: reconcile({ ...deps, presets: presetRegistry(deps.db) }, project) }
   } catch (reconcileError) {
     console.error(`[reconcile] ${project} 재조정 실패 — 쓰기는 저장됐다`, reconcileError)
     return { ...w, reconcileError }

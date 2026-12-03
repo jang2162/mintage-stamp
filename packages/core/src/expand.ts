@@ -1,6 +1,7 @@
 import { canonicalJson, fingerprint, RENDERER_VERSION, sha256Hex } from './hash.ts'
 import { isLocalizedMap } from './locale.ts'
 import type { Localized } from './locale.ts'
+import { CUSTOM_PRESET_PREFIX } from './presets/custom.ts'
 import type { DeviceSpec, OutputSpec, Preset, PresetRegistry } from './presets/types.ts'
 import { outputKeyId } from './output-key.ts'
 import type { OutputKey } from './output-key.ts'
@@ -168,7 +169,8 @@ export function expandProfile(name: string, project: ProjectConfig, sources: Sou
         result.fingerprint = fingerprint({
           sources: usedSources,
           template: templateHash,
-          preset: { id: preset.id, version: preset.version },
+          // 사용자 프리셋의 판은 제목만 고쳐도 오른다. 결과를 바꾸는 값(크기·형식·알파·기기)은 settings 에 이미 있으므로 판은 넣지 않는다.
+          preset: { id: preset.id, version: preset.id.startsWith(CUSTOM_PRESET_PREFIX) ? 0 : preset.version },
           // 받을 경로는 레포마다 다르므로 넣지 않는다. 같은 설정이면 어느 레포가 받든 같은 지문이다.
           settings: { output, device, vars, background: profile.background, key, locale: lang },
           renderer: RENDERER_VERSION,

@@ -76,6 +76,11 @@ describe('llms.txt', () => {
     // 설정 저장은 판 확인이 필수다.
     expect(t).toContain('If-Match: "v<판>"')
     for (const code of ['428 `precondition_required`', '412 `version_conflict`', '422 `invalid_config`']) expect(t).toContain(code)
+    // 사용자 프리셋의 판 확인과 거부 코드.
+    expect(t).toContain('If-None-Match: *')
+    for (const code of ['405 `method_not_allowed`', '409 `preset_in_use`', '`invalid_preset`', '422 `preset_breaks_config`']) {
+      expect(t).toContain(code)
+    }
     expect(t).toContain('?name=<파일 이름>')
     expect(t).not.toContain('manifest')
     expect(t).toMatch(/종료 중/)

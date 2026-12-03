@@ -208,7 +208,8 @@ describe('presets', () => {
   it('lists presets as json and table', async () => {
     const env = setup()
     const list = (await (await env.get('/api/v1/presets')).json()) as Preset[]
-    expect(list).toEqual(builtinPresets.list())
+    // 사용자 프리셋이 없으면 내장 목록에 builtin·usedBy 만 붙는다.
+    expect(list).toEqual(builtinPresets.list().map((p) => ({ ...p, builtin: true, usedBy: [] })))
     const table = await env.get('/api/v1/presets?format=table')
     expect(table.headers.get('content-type')).toContain('text/plain')
     expect(await table.text()).toBe(formatPresetTable(builtinPresets.list()))

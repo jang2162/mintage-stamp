@@ -1,5 +1,7 @@
 import type { OutputKey } from './output-key.ts'
 import type { ProjectConfig } from './project-config.ts'
+import type { PresetDef } from './presets/custom.ts'
+import type { Preset } from './presets/types.ts'
 
 /** 서버 HTTP API 의 수준. 호환되지 않게 바뀔 때만 올린다. */
 export const API_LEVEL = 1
@@ -54,3 +56,15 @@ export type ConfigSaveResponse = { version: number } & ManifestPushResponse
 export type ConfigVersionInfo = { version: number; createdAt: string; tokenName: string | null }
 
 export type ApiError = { error: { code: string; message: string; issues?: { path: string; message: string }[] } }
+
+/** 프리셋을 설정에서 쓰는 자리. */
+export type PresetUser = { project: string; profile: string }
+
+/** GET /presets 의 항목과 GET /presets/:id. builtin 은 코드에 든 읽기 전용 프리셋인지. */
+export type PresetInfo = Preset & { builtin: boolean; usedBy: PresetUser[] }
+
+/** GET /presets/custom/:name. preset 은 PUT 본문으로 그대로 다시 보낼 수 있는 모양이다. */
+export type CustomPresetResponse = { version: number; preset: PresetDef }
+
+/** PUT /presets/custom/:name. projects 는 이 프리셋을 써서 재조정한 프로젝트와 새로 넣은(또는 대기 중인) 작업 수. */
+export type PresetSaveResponse = { version: number; projects: { project: string; queued: number }[] }

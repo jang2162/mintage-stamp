@@ -15,6 +15,8 @@ export type { OutputAxes } from './output-path.ts'
 
 export { builtinPresets } from './presets/data.ts'
 export { formatPresetTable } from './presets/table.ts'
+export { CUSTOM_PRESET_PREFIX, mergeRegistry, parsePresetDef, toPreset } from './presets/custom.ts'
+export type { PresetDef } from './presets/custom.ts'
 export type { DeviceSpec, OutputSpec, Preset, PresetKind, PresetRegistry } from './presets/types.ts'
 
 export { builtinTemplates } from './template/builtin.ts'
@@ -40,11 +42,15 @@ export type {
   ConfigResponse,
   ConfigSaveResponse,
   ConfigVersionInfo,
+  CustomPresetResponse,
   HealthResponse,
   JobsResponse,
   ManifestPushResponse,
   OutputFile,
   OutputInfo,
   OutputStatus,
+  PresetInfo,
+  PresetSaveResponse,
+  PresetUser,
   SourceInfo,
 } from './api.ts'

@@ -78,3 +78,12 @@ CREATE TABLE tokens (
   created_at TEXT NOT NULL,
   revoked_at TEXT
 );
+
+-- 사용자 프리셋(custom/<name>). 모든 프로젝트가 함께 쓰는 전역 자원이고, 판 번호만 두며 이력은 남기지 않는다.
+-- json 은 parsePresetDef 를 지난 PresetDef 다.
+CREATE TABLE custom_presets (
+  name TEXT PRIMARY KEY,
+  version INTEGER NOT NULL,
+  json TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);

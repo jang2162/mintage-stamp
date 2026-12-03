@@ -34,6 +34,7 @@ describe('@mintage/core/light', () => {
     expect(Object.keys(light).sort()).toEqual(
       [
         'API_LEVEL',
+        'CUSTOM_PRESET_PREFIX',
         'ConfigError',
         'LOCALE_PATTERN',
         'PROJECT_PATTERN',
@@ -41,6 +42,7 @@ describe('@mintage/core/light', () => {
         'builtinPresets',
         'formatPresetTable',
         'outputKeyId',
+        'parsePresetDef',
         'parseProjectConfig',
         'parseRepoConfig',
         'resolveOutputPath',

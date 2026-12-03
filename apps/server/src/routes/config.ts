@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { apiError, requireScope, type AppEnv } from '../auth.ts'
 import { inTransaction, reconcile, templateNames } from '../reconcile.ts'
 import * as configs from '../repo/configs.ts'
+import { presetRegistry } from '../repo/presets.ts'
 import { bodyJson, existingProject, reconcileDeps, uploadLimit } from './common.ts'
 
 const etag = (version: number): string => `"v${version}"`
@@ -31,18 +32,20 @@ async function save(c: Context<AppEnv>, project: string, ifMatch: string, json: 
   // 폰트 해시는 비동기라 트랜잭션 밖에서 먼저 구한다. 그 뒤로는 동기라 다른 요청이 끼지 않는다.
   const deps = await reconcileDeps(c)
   const result = inTransaction(deps.db, (): SaveResult => {
-    const now = configs.current(deps.db, project)
+    // 트랜잭션 밖에서 읽은 프리셋은 그 사이 프리셋 저장으로 낡았을 수 있다. 검증과 재조정은 지금 것을 쓴다.
+    const d = { ...deps, presets: presetRegistry(deps.db) }
+    const now = configs.current(d.db, project)
     const version = now?.version ?? 0
     if (ifMatch !== etag(version)) return { ok: false, conflict: version }
     try {
-      parseProjectConfig(json, deps.presets, { templateNames: templateNames(deps.db, project) })
+      parseProjectConfig(json, d.presets, { templateNames: templateNames(d.db, project) })
     } catch (e) {
       if (e instanceof ConfigError) return { ok: false, issues: e.issues }
       throw e
     }
     // 받은 형태로 저장한다 — 재조정이 매번 다시 파싱한다.
-    const saved = configs.insert(deps.db, project, JSON.stringify(json), c.get('tokenId'))
-    return { ok: true, body: { version: saved, ...reconcile(deps, project) } }
+    const saved = configs.insert(d.db, project, JSON.stringify(json), c.get('tokenId'))
+    return { ok: true, body: { version: saved, ...reconcile(d, project) } }
   })
   if (result.ok) deps.queue.kick()
   return result
