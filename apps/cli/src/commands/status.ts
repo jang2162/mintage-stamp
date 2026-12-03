@@ -85,9 +85,17 @@ export function registerStatus(program: Command, io: Io): void {
 
       // 못 읽는 경로는 planPull 이 이미 errors 에 넣었다.
       const failing = new Set(plan.errors.map((e) => e.path))
-      const modified = Object.entries(lock?.files ?? {})
-        .filter(([path, e]) => !failing.has(path) && disk(path) !== e.hash)
-        .map(([path]) => path)
+      const lockErrors: { path: string; message: string }[] = []
+      const modified: string[] = []
+      for (const [path, e] of Object.entries(lock?.files ?? {})) {
+        if (failing.has(path)) continue
+        try {
+          if (disk(path) !== e.hash) modified.push(path)
+        } catch (err) {
+          // planPull 이 읽지 않은 잠금 항목(keepLocked 등)이 디렉터리가 된 경우. 경로별 오류로 두고 계속 간다.
+          lockErrors.push({ path, message: (err as Error).message })
+        }
+      }
 
       const pulled = (profile: string) => Object.hasOwn(repo.outputs, profile)
       const mine = outputs.filter((o) => pulled(o.key.profile))
@@ -108,7 +116,7 @@ export function registerStatus(program: Command, io: Io): void {
         notes: mine.filter((o) => o.notes.length > 0).map((o) => ({ id: o.id, notes: o.notes })),
         stale: [...stale].sort(),
         modified: modified.sort(),
-        errors: [...sourceErrors, ...plan.errors],
+        errors: [...sourceErrors, ...plan.errors, ...lockErrors],
         jobs: { pending: jobs.pending, done: jobs.done },
       }
       result.upToDate =

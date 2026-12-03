@@ -161,6 +161,28 @@ describe('status', { timeout: 30_000 }, () => {
     })
   }
 
+  it('a locked path that became a directory is reported, not a crash', async () => {
+    const { dir } = await seeded(server, 'status-locked-dir')
+    await synced(dir, 'status-locked-dir')
+    // 서버에서 프로필 이름이 바뀌면 이 레포의 outputs 는 알 수 없는 프로필을 가리킨다 — planPull 은 그 잠금 파일을 읽지 않는다.
+    await editConfig(server, 'status-locked-dir', (c) => {
+      const p = c.profiles as Profiles
+      p.banner = p['readme-banner']!
+      delete p['readme-banner']
+    })
+    await waitJobs(server, 'status-locked-dir')
+    rmSync(join(dir, 'docs/images/banner.png'))
+    mkdirSync(join(dir, 'docs/images/banner.png'))
+    const r = await run(dir, server, ['status', '--json'])
+    expect(r.code).toBe(1)
+    expect(r.err).not.toContain('unexpected')
+    const res = JSON.parse(r.out) as StatusJson
+    expect(res.errors.map((e) => e.path)).toContain('docs/images/banner.png')
+    expect(res.modified).not.toContain('docs/images/banner.png')
+    const text = await run(dir, server, ['status'])
+    expect(text.out).toMatch(/^error: docs\/images\/banner\.png: /m)
+  })
+
   it('a source missing locally is informational, not out of date', async () => {
     const { dir } = await seeded(server, 'status-not-present')
     await synced(dir, 'status-not-present')
