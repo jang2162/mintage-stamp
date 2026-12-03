@@ -8,14 +8,14 @@
 
 Every channel wants its own size of the same brand asset: favicons, app icons, GitHub social previews, Open Graph images and App Store screenshots. Whenever the logo or a screenshot changes, someone has to remake all of them by hand.
 
-mintage-stamp keeps the sources and a manifest (`mintage.json`) in your repository. A server you host renders every output from presets and templates. The `mintage` CLI uploads the sources and pulls the results back into your repository. When a source changes, only the outputs that depend on it are rendered again.
+mintage-stamp keeps your brand sources in your repository. The project's configuration (profiles, locales, templates) lives on a server you host, which renders every output from presets and templates. The repository's `mintage.json` only says where the sources are and where the outputs go. The `mintage` CLI uploads the sources and pulls the results back. When a source changes, only the outputs that depend on it are rendered again.
 
 It is for developers and coding agents who maintain app or project branding in a Git repository.
 
 ## Features
 
-- Render favicons, logo sizes, GitHub images, web images and App Store screenshots from one manifest.
-- Re-render only the outputs whose inputs changed, after any source, template or manifest edit.
+- Render favicons, logo sizes, GitHub images, web images and App Store screenshots from one server-side configuration.
+- Re-render only the outputs whose inputs changed, after any source, template or configuration edit.
 - Localize outputs per language with the `locales` setting.
 - Pull results into fixed paths and track them in `mintage-lock.json`, so `mintage status` shows what is out of date.
 - Let coding agents drive everything through the server's `/llms.txt`.
@@ -44,27 +44,52 @@ pnpm exec mintage --version
 
 ## Quick Start
 
-1. Log in with a `push` token issued by the server administrator, then create the project:
+1. Log in with a `push` token issued by the server administrator, then connect the repository to a project. `init` creates the project if it does not exist:
 
    ```bash
    pnpm exec mintage login --server https://<YOUR_SERVER>
-   pnpm exec mintage init --server https://<YOUR_SERVER>
+   pnpm exec mintage init --project my-app
    ```
 
-2. Describe your sources and outputs in `mintage.json`:
+   ```text
+   created mintage.json for project my-app on https://<YOUR_SERVER>
+   ```
+
+2. Save the server configuration to a file, add a profile, and save it back. Edit `config.json` so that `profiles` holds the favicon profile:
+
+   ```bash
+   pnpm exec mintage config get --out config.json
+   ```
+
+   ```json
+   {
+     "version": 1,
+     "config": {
+       "locales": ["en"],
+       "defaultLocale": "en",
+       "profiles": {
+         "favicon": { "preset": "favicon", "sources": { "icon": "logo" } }
+       }
+     }
+   }
+   ```
+
+   ```bash
+   pnpm exec mintage config set config.json
+   ```
+
+3. Point `mintage.json` at your source and at where the favicon files go:
 
    ```json
    {
      "server": "https://<YOUR_SERVER>",
      "project": "my-app",
      "sources": { "logo": "brand/logo.svg" },
-     "profiles": {
-       "favicon": { "preset": "favicon", "sources": { "icon": "logo" }, "out": "public/" }
-     }
+     "outputs": { "favicon": "public/" }
    }
    ```
 
-3. Upload the sources, wait for rendering and download the results:
+4. Upload the sources, wait for rendering and download the results:
 
    ```bash
    pnpm exec mintage sync
@@ -72,25 +97,37 @@ pnpm exec mintage --version
 
    ```text
    uploaded source logo[*]
-   + profile favicon
-   outputs 1, queued 1, unchanged 0, failed 0, removed 0
    downloaded 8, removed 0, unchanged 0
    ```
 
 The favicon files are now in `public/`. Commit them together with `mintage.json` and `mintage-lock.json`. The CLI never commits for you.
+
+## Connect a repo
+
+To pull a project's outputs into another repository:
+
+1. Run `mintage login --server https://<YOUR_SERVER>` once per machine. The first server you log in to becomes the default.
+2. Run `mintage init --project <id>`. It reads the project's outputs from the server and writes `mintage.json` with a suggested path for each profile.
+3. Edit `mintage.json`. Keep only the profiles you want in `outputs`, and change each path. A value that ends with `/` is a directory. Any other value is a path template that can use `{locale}`, `{device}`, `{shot}` and `{name}`.
+4. Run `mintage sync`.
+
+`mintage.json` never holds a token. In CI, set `MINTAGE_TOKEN` from your secret store. A `read` token is enough to run `mintage pull`. `mintage sync` uploads sources, so it needs a `push` token.
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
 | `mintage login` | Save a token for a server, outside the repository |
-| `mintage init` | Create `mintage.json` and register the project on the server |
+| `mintage init [--project <id>]` | Connect this repository to a project and write `mintage.json` with suggested output paths |
+| `mintage config get` / `config set <file>` | Read or save the project's server configuration, checked by version |
+| `mintage template put <name> <file>` | Upload a template as `project/<name>` |
+| `mintage preset get` / `preset put` / `preset rm` | Read or manage custom presets (`custom/<name>`, admin token) |
 | `mintage capture` | Run the `capture` command from `mintage.json` |
-| `mintage push` | Upload sources, templates and `mintage.json` |
+| `mintage push` | Upload the sources listed in `mintage.json` |
 | `mintage pull` | Download generated files and update `mintage-lock.json` |
 | `mintage sync` | Run capture, push, wait for rendering, then pull |
 | `mintage status` | Compare local sources and pulled files with the server |
-| `mintage presets` | List the built-in presets, without a server |
+| `mintage presets` | List the available presets (built-in only without a server) |
 
 Most commands accept `--json` for machine-readable output on stdout. Exit codes are `0` for success, `1` for a failed run and `2` for a usage, configuration or validation error, or a server that speaks a different API version.
 
@@ -99,7 +136,7 @@ Most commands accept `--json` for machine-readable output on stdout. Exit codes 
 | Setting | Default | Description |
 | --- | --- | --- |
 | `--server` | — | Server URL. Overrides `server` in `mintage.json` and `MINTAGE_SERVER` |
-| `MINTAGE_SERVER` | — | Server URL used when neither `--server` nor `server` is set |
+| `MINTAGE_SERVER` | — | Server URL used when neither `--server` nor `server` is set. The last server you logged in to is the final fallback |
 | `MINTAGE_TOKEN` | — | API token. Overrides the token saved by `mintage login` |
 | `XDG_CONFIG_HOME` | `~/.config` | Where `mintage/credentials.json` is saved |
 
