@@ -1,4 +1,5 @@
 import type { OutputKey } from './output-key.ts'
+import type { ProjectConfig } from './project-config.ts'
 
 /** 서버 HTTP API 의 수준. 호환되지 않게 바뀔 때만 올린다. */
 export const API_LEVEL = 1
@@ -8,8 +9,8 @@ export type HealthResponse = { ok: true; version: string; api: number; core: str
 /** locale 은 공통 판이면 '*' */
 export type SourceInfo = { slot: string; locale: string; hash: string; version: number; contentType: string; updatedAt: string }
 
-/** path 는 레포 기준 전체 경로(GeneratedFile.name) */
-export type OutputFile = { path: string; hash: string; contentType: string; size: number }
+/** name 은 그 산출물 안에서 유일한 파일 이름(GeneratedFile.name). 레포 기준 경로는 CLI 가 resolveOutputPath 로 푼다. */
+export type OutputFile = { name: string; hash: string; contentType: string; size: number }
 
 export type OutputStatus = 'pending' | 'done' | 'failed'
 
@@ -18,6 +19,12 @@ export type OutputInfo = {
   id: string
   key: OutputKey
   status: OutputStatus
+  /** 파일이 여럿인 묶음 프리셋이면 true(받을 경로가 디렉터리여야 한다). */
+  bundle: boolean
+  /** 경로의 {locale} 에 넣을 값(프리셋 localeMap 적용). 언어 축이 없으면 null. CLI 는 이 값을 따른다. */
+  localeDir: string | null
+  /** 템플릿 출력의 형식, 묶음이면 null. 아직 생성 전인 산출물의 제안 경로 확장자로 쓴다. */
+  format: 'png' | 'jpeg' | null
   /** 지금 입력의 지문. 전개 오류로 failed 면 ''. */
   fingerprint: string
   /** 마지막으로 성공한 생성의 결과. 입력이 바뀐 뒤(pending)나 생성이 실패한 뒤(failed)에도 옛 결과를 그대로 둔다. */
@@ -36,5 +43,14 @@ export type OutputInfo = {
 export type JobsResponse = { pending: number; failed: { outputId: string; error: string }[]; done: boolean }
 
 export type ManifestPushResponse = { outputs: number; queued: number; unchanged: number; failed: number; removed: number }
+
+/** GET /projects/:p/config — version 은 ETag "v<판>" 과 같은 값 */
+export type ConfigResponse = { version: number; config: ProjectConfig }
+
+/** PUT /projects/:p/config 와 되돌리기의 성공 응답. 재조정 결과를 함께 싣는다. */
+export type ConfigSaveResponse = { version: number } & ManifestPushResponse
+
+/** 판 목록의 한 줄. tokenName 은 저장한 토큰의 이름(지워진 토큰이면 null). */
+export type ConfigVersionInfo = { version: number; createdAt: string; tokenName: string | null }
 
 export type ApiError = { error: { code: string; message: string; issues?: { path: string; message: string }[] } }

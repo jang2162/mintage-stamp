@@ -34,15 +34,18 @@ describe('@mintage/core/light', () => {
     expect(Object.keys(light).sort()).toEqual(
       [
         'API_LEVEL',
+        'ConfigError',
         'LOCALE_PATTERN',
-        'ManifestError',
         'PROJECT_PATTERN',
         'SLOT_PATTERN',
         'builtinPresets',
         'formatPresetTable',
         'outputKeyId',
-        'parseManifest',
+        'parseProjectConfig',
+        'parseRepoConfig',
+        'resolveOutputPath',
         'sha256Hex',
+        'suggestOutputPath',
       ].sort(),
     )
   })

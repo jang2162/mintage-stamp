@@ -6,8 +6,12 @@ export type { FingerprintInput } from './hash.ts'
 export { isLocaleCode, isLocalizedMap, LOCALE_PATTERN } from './locale.ts'
 export type { Localized } from './locale.ts'
 
-export { ManifestError, MAX_CUSTOM_SIDE, parseManifest, PROJECT_PATTERN, SLOT_PATTERN } from './manifest.ts'
-export type { Manifest, ManifestIssue, ProfileDecl, ShotDecl } from './manifest.ts'
+export { ConfigError, MAX_CUSTOM_SIDE, parseProjectConfig, PROJECT_PATTERN, SLOT_PATTERN } from './project-config.ts'
+export type { ConfigIssue, ProfileConfig, ProjectConfig, ShotDecl } from './project-config.ts'
+export { parseRepoConfig, repoPathProblem } from './repo-config.ts'
+export type { RepoConfig } from './repo-config.ts'
+export { resolveOutputPath, suggestOutputPath } from './output-path.ts'
+export type { OutputAxes } from './output-path.ts'
 
 export { builtinPresets } from './presets/data.ts'
 export { formatPresetTable } from './presets/table.ts'
@@ -27,12 +31,15 @@ export { finishImage, pngChunkTypes } from './render/finish.ts'
 export { generateOutput } from './generate/index.ts'
 export type { GenerateContext, GeneratedFile } from './generate/index.ts'
 
-export { expandManifest, expandProfile, outputKeyId } from './expand.ts'
+export { expandProfile, expandProject, outputKeyId } from './expand.ts'
 export type { ExpandContext, ExpandedOutput, OutputKey, SourceIndex } from './expand.ts'
 
 export { API_LEVEL } from './api.ts'
 export type {
   ApiError,
+  ConfigResponse,
+  ConfigSaveResponse,
+  ConfigVersionInfo,
   HealthResponse,
   JobsResponse,
   ManifestPushResponse,

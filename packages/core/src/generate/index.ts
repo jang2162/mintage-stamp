@@ -1,5 +1,3 @@
-import { posix } from 'node:path'
-
 import type { ExpandedOutput } from '../expand.ts'
 import type { FontSet } from '../fonts.ts'
 import { finishImage } from '../render/finish.ts'
@@ -31,7 +29,8 @@ async function generateTemplate(out: ExpandedOutput, ctx: GenerateContext): Prom
     ...(out.device ? { device: out.device } : {}),
   })
   const bytes = await finishImage(rendered, out.output, out.background !== undefined ? { background: out.background } : {})
-  return [{ name: out.outPath, bytes, contentType: contentTypeOf(`x.${out.output.format}`) }]
+  const name = /\.[^/.]+$/.test(out.output.name) ? out.output.name : `${out.output.name}.${out.output.format}`
+  return [{ name, bytes, contentType: contentTypeOf(`x.${out.output.format}`) }]
 }
 
 export async function generateOutput(out: ExpandedOutput, ctx: GenerateContext): Promise<GeneratedFile[]> {
@@ -40,13 +39,8 @@ export async function generateOutput(out: ExpandedOutput, ctx: GenerateContext):
     case 'template':
       return generateTemplate(out, ctx)
     case 'resize':
-      return underOutPath(out, await generateLogo(out, ctx.loadBlob))
+      return generateLogo(out, ctx.loadBlob)
     case 'favicon':
-      return underOutPath(out, await generateFavicon(out, ctx.loadBlob))
+      return generateFavicon(out, ctx.loadBlob)
   }
-}
-
-// 묶음 생성기는 파일 이름만 정한다. 서버와 CLI 가 각자 잇지 않도록 레포 기준 경로로 바꿔 돌려준다.
-function underOutPath(out: ExpandedOutput, files: GeneratedFile[]): GeneratedFile[] {
-  return files.map((f) => ({ ...f, name: posix.join(out.outPath, f.name) }))
 }

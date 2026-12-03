@@ -1,8 +1,9 @@
-import example from './fixtures/manifest.example.json' with { type: 'json' }
-import { expandManifest, expandProfile, outputKeyId } from '../src/expand.ts'
+import example from './fixtures/project-config.example.json' with { type: 'json' }
+import { expandProfile, expandProject, outputKeyId } from '../src/expand.ts'
 import type { SourceIndex } from '../src/expand.ts'
-import { parseManifest } from '../src/manifest.ts'
-import type { Manifest } from '../src/manifest.ts'
+import { canonicalJson, fingerprint, RENDERER_VERSION, sha256Hex } from '../src/hash.ts'
+import { parseProjectConfig } from '../src/project-config.ts'
+import type { ProjectConfig } from '../src/project-config.ts'
 import { builtinPresets } from '../src/presets/data.ts'
 import { builtinTemplates } from '../src/template/builtin.ts'
 
@@ -14,10 +15,10 @@ const baseSources: SourceIndex = {
   'screen-list': { ko: 'h-list-ko', en: 'h-list-en' },
 }
 
-function manifest(edit?: (m: any) => void): Manifest {
+function manifest(edit?: (m: any) => void): ProjectConfig {
   const m = structuredClone(example) as any
   edit?.(m)
-  return parseManifest(m, builtinPresets)
+  return parseProjectConfig(m, builtinPresets, { templateNames: [] })
 }
 
 function sources(edit?: (s: SourceIndex) => void): SourceIndex {
@@ -31,10 +32,10 @@ describe('expandProfile', () => {
     const out = expandProfile('appstore', manifest(), sources(), ctx)
     expect(out).toHaveLength(8)
     expect(out.every((o) => !o.error)).toBe(true)
-    const paths = out.map((o) => o.outPath)
-    expect(paths).toContain('fastlane/screenshots/en-US/iphone-6.9-home.png')
-    expect(paths).toContain('fastlane/screenshots/ko/ipad-13-list.png')
-    expect(new Set(paths).size).toBe(8)
+    expect(new Set(out.map((o) => outputKeyId(o.key))).size).toBe(8)
+    // {locale} 에 넣을 값은 프리셋 localeMap 을 거친다(en → en-US).
+    expect(new Set(out.map((o) => o.localeDir))).toEqual(new Set(['ko', 'en-US']))
+    expect(out.every((o) => o.bundle === false && o.format === 'png')).toBe(true)
 
     const ipad = out.find((o) => outputKeyId(o.key) === 'appstore/home/ipad-13/en')!
     expect([ipad.output.width, ipad.output.height]).toEqual([2064, 2752])
@@ -71,7 +72,7 @@ describe('expandProfile', () => {
   })
 
   it('shared-only source slot leaves no fallback note', () => {
-    const outs = expandManifest(manifest(), sources(), ctx)
+    const outs = expandProject(manifest(), sources(), ctx)
     const usingLogo = outs.filter((o) => Object.values(o.images).includes('h-logo'))
     expect(usingLogo.map((o) => outputKeyId(o.key)).sort()).toEqual(['favicon/-/-/-', 'readme-banner/-/-/en'])
     for (const o of usingLogo) expect(o.notes).toEqual([])
@@ -97,14 +98,16 @@ describe('expandProfile', () => {
     expect(out[0].key).toEqual({ profile: 'favicon', shot: null, device: null, locale: null })
     expect(out[0].templateId).toBeNull()
     expect(out[0].images).toEqual({ icon: 'h-logo' })
-    expect(out[0].outPath).toBe('public/')
+    expect(out[0].bundle).toBe(true)
+    expect(out[0].localeDir).toBeNull()
+    expect(out[0].format).toBeNull()
     expect(out[0].output.name).toBe('favicon')
     // 언어 축이 없으면 기본 언어로 그린다
     expect(out[0].locale).toBe('ko')
   })
 
   it('logo resize notes missing logo-dark and expands once', () => {
-    const m = manifest((m) => (m.profiles.logo = { preset: 'logo', out: 'brand/' }))
+    const m = manifest((m) => (m.profiles.logo = { preset: 'logo' }))
     const out = expandProfile('logo', m, sources(), ctx)
     expect(out).toHaveLength(1)
     expect(out[0].images).toEqual({ logo: 'h-logo' })
@@ -149,16 +152,19 @@ describe('expandProfile', () => {
     expect(reordered.fingerprint).toBe(a.fingerprint)
   })
 
-  it('fingerprint changes with out path', () => {
-    const a = expandProfile('readme-banner', manifest(), sources(), ctx)[0]
-    const moved = expandProfile(
-      'readme-banner',
-      manifest((m) => (m.profiles['readme-banner'].out = 'docs/banner-2.png')),
-      sources(),
-      ctx,
-    )[0]
-    expect(moved.outPath).toBe('docs/banner-2.png')
-    expect(moved.fingerprint).not.toBe(a.fingerprint)
+  it('fingerprint ignores output paths', () => {
+    // 경로는 레포마다 다르므로 지문의 입력이 아니다. 지문을 입력에서 직접 다시 계산해 경로가 끼지 않았음을 고정한다.
+    const [a] = expandProfile('readme-banner', manifest(), sources(), ctx)
+    expect(a).not.toHaveProperty('outPath')
+    const expected = fingerprint({
+      sources: { 'logo@*': 'h-logo' },
+      template: sha256Hex(canonicalJson(builtinTemplates['builtin/banner-basic'])),
+      preset: { id: 'github/readme-banner', version: 1 },
+      settings: { output: a!.output, vars: a!.vars, key: a!.key, locale: 'en' },
+      renderer: RENDERER_VERSION,
+      fonts: ctx.fontHashes,
+    })
+    expect(a!.fingerprint).toBe(expected)
   })
 
   it('readme-banner limited to en', () => {
@@ -166,7 +172,7 @@ describe('expandProfile', () => {
     expect(out).toHaveLength(1)
     expect(out[0].key.locale).toBe('en')
     expect(out[0].locale).toBe('en')
-    expect(out[0].outPath).toBe('docs/images/banner.png')
+    expect(out[0].localeDir).toBe('en')
     expect(out[0].images).toEqual({ logo: 'h-logo' })
     expect(out[0].vars).toEqual({ title: 'Tote Notes', 'brand.background': '#0f172a', 'brand.foreground': '#ffffff' })
   })
@@ -176,11 +182,6 @@ describe('expandProfile', () => {
     const out = expandProfile('readme-banner', m, sources(), ctx)
     expect(out[0].error).toContain('nope')
     expect(out[0].fingerprint).toBe('')
-  })
-
-  it('directory out gets output name', () => {
-    const m = manifest((m) => (m.profiles['readme-banner'].out = 'docs/images/'))
-    expect(expandProfile('readme-banner', m, sources(), ctx)[0].outPath).toBe('docs/images/readme-banner.png')
   })
 })
 
@@ -193,14 +194,13 @@ describe('custom and template vars', () => {
         locales: ['en'],
         size: [800, 400],
         vars: { title: 'Hero', 'brand.background': '#000000', 'brand.foreground': '#ffffff' },
-        out: 'docs/hero.png',
       }
     })
     const out = expandProfile('hero', m, sources(), ctx)
     expect(out).toHaveLength(1)
     expect(out[0].error).toBeUndefined()
     expect(out[0].output).toEqual({ name: 'custom', width: 800, height: 400, format: 'png', alpha: true })
-    expect(out[0].outPath).toBe('docs/hero.png')
+    expect(out[0].format).toBe('png')
     expect(out[0].fingerprint).toMatch(/^[0-9a-f]{64}$/)
     expect(builtinPresets.get('custom')!.outputs).toEqual([])
   })
@@ -213,10 +213,10 @@ describe('custom and template vars', () => {
         locales: ['en'],
         size: [10, 20],
         format: 'jpeg',
-        out: 'h.jpg',
       }
       m.profiles.hero.vars = m.profiles['readme-banner'].vars
     })
+    expect(expandProfile('hero', m, sources(), ctx)[0].format).toBe('jpeg')
     expect(expandProfile('hero', m, sources(), ctx)[0].output).toEqual({
       name: 'custom',
       width: 10,
@@ -229,7 +229,6 @@ describe('custom and template vars', () => {
   it('missing template var fails that output only', () => {
     const m = manifest((m) => {
       m.profiles.other = structuredClone(m.profiles['readme-banner'])
-      m.profiles.other.out = 'docs/other.png'
       delete m.profiles['readme-banner'].vars.title
     })
     const [broken] = expandProfile('readme-banner', m, sources(), ctx)
@@ -251,8 +250,8 @@ describe('outputKeyId', () => {
   })
 })
 
-describe('expandManifest', () => {
+describe('expandProject', () => {
   it('expands every profile', () => {
-    expect(expandManifest(manifest(), sources(), ctx)).toHaveLength(1 + 1 + 8)
+    expect(expandProject(manifest(), sources(), ctx)).toHaveLength(1 + 1 + 8)
   })
 })

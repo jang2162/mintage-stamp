@@ -1,4 +1,4 @@
-/** name 은 레포 기준 전체 경로다(묶음도 outPath 아래로 이어 붙인 경로). */
+/** name 은 파일 이름만이다(산출물 안에서 유일). 레포 기준 경로는 받는 쪽이 mintage.json outputs 로 푼다. */
 export type GeneratedFile = { name: string; bytes: Uint8Array; contentType: string }
 
 const CONTENT_TYPES: Record<string, string> = {

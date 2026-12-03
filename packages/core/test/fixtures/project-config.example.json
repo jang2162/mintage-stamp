@@ -1,23 +1,14 @@
 {
-  "server": "https://mintage.example.com",
-  "project": "tote-notes",
-  "capture": "pnpm capture",
   "locales": ["ko", "en"],
   "defaultLocale": "ko",
-  "sources": {
-    "logo": "brand/logo.svg",
-    "screen-home": { "ko": "temp/captures/ko/home.png", "en": "temp/captures/en/home.png" },
-    "screen-list": { "ko": "temp/captures/ko/list.png", "en": "temp/captures/en/list.png" }
-  },
   "profiles": {
     "readme-banner": {
       "preset": "github/readme-banner",
       "template": "builtin/banner-basic",
       "locales": ["en"],
-      "vars": { "title": "Tote Notes", "brand.background": "#0f172a", "brand.foreground": "#ffffff" },
-      "out": "docs/images/banner.png"
+      "vars": { "title": "Tote Notes", "brand.background": "#0f172a", "brand.foreground": "#ffffff" }
     },
-    "favicon": { "preset": "favicon", "sources": { "icon": "logo" }, "out": "public/" },
+    "favicon": { "preset": "favicon", "sources": { "icon": "logo" } },
     "appstore": {
       "preset": "appstore",
       "devices": ["iphone-6.9", "ipad-13"],
@@ -29,8 +20,7 @@
           "vars": { "title": { "ko": "한눈에 정리", "en": "Everything at a glance" } }
         },
         { "id": "list", "sources": { "screen": "screen-list" }, "vars": { "title": { "ko": "빠른 검색", "en": "Find it fast" } } }
-      ],
-      "out": "fastlane/screenshots/{locale}/{device}-{shot}.png"
+      ]
     }
   }
 }

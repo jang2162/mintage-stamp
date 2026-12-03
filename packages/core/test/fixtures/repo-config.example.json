@@ -1,0 +1,16 @@
+{
+  "$schema": "https://mintage.example.com/mintage.schema.json",
+  "server": "https://mintage.example.com",
+  "project": "tote-notes",
+  "capture": "pnpm capture",
+  "sources": {
+    "logo": "brand/logo.svg",
+    "screen-home": { "ko": "temp/captures/ko/home.png", "en": "temp/captures/en/home.png" },
+    "screen-list": { "ko": "temp/captures/ko/list.png", "en": "temp/captures/en/list.png" }
+  },
+  "outputs": {
+    "readme-banner": "docs/images/banner.png",
+    "appstore": "fastlane/screenshots/{locale}/{device}-{shot}.png",
+    "favicon": "public/"
+  }
+}

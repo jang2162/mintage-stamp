@@ -2,13 +2,13 @@ import { readFileSync } from 'node:fs'
 
 import sharp from 'sharp'
 
-import example from './fixtures/manifest.example.json' with { type: 'json' }
+import example from './fixtures/project-config.example.json' with { type: 'json' }
 import { expandProfile } from '../src/expand.ts'
 import type { ExpandedOutput, SourceIndex } from '../src/expand.ts'
 import { FontSet, loadBundledFonts } from '../src/fonts.ts'
 import { generateOutput } from '../src/generate/index.ts'
 import type { GenerateContext, GeneratedFile } from '../src/generate/index.ts'
-import { parseManifest } from '../src/manifest.ts'
+import { parseProjectConfig } from '../src/project-config.ts'
 import { pngChunkTypes } from '../src/render/finish.ts'
 import { builtinPresets } from '../src/presets/data.ts'
 import { builtinTemplates } from '../src/template/builtin.ts'
@@ -41,7 +41,9 @@ function bundle(presetId: string, images: Record<string, string>): ExpandedOutpu
     templateId: null,
     images,
     vars: {},
-    outPath: 'public/',
+    bundle: true,
+    localeDir: null,
+    format: null,
     fingerprint: 'f',
     notes: [],
   }
@@ -70,7 +72,7 @@ describe('generateOutput', () => {
       const files = await generateOutput(bundle('logo', { logo: hash }), ctx)
       expect(files).toHaveLength(7)
       expect(files.every((f) => f.contentType === 'image/png')).toBe(true)
-      const big = files.find((f) => f.name === 'public/logo-512.png')!
+      const big = files.find((f) => f.name === 'logo-512.png')!
       expect(await size(big.bytes)).toEqual([512, 512])
       const meta = await sharp(big.bytes).metadata()
       expect(meta.hasAlpha).toBe(true)
@@ -81,46 +83,43 @@ describe('generateOutput', () => {
   it('logo-dark slot adds dark files', async () => {
     const files = await generateOutput(bundle('logo', { logo: 'h-logo-svg', 'logo-dark': 'h-logo-png' }), ctx)
     expect(files).toHaveLength(14)
-    expect(files.map((f) => f.name)).toContain('public/logo-dark-1024.png')
+    expect(files.map((f) => f.name)).toContain('logo-dark-1024.png')
   })
 
   it('logo file names come from the preset output names', async () => {
     const out = bundle('logo', { logo: 'h-logo-svg', 'logo-dark': 'h-logo-png' })
     out.preset = { ...out.preset, outputs: [{ name: 'mark-small.png', width: 16, height: 16, format: 'png', alpha: true }] }
-    out.outPath = 'brand/icons/'
     const files = await generateOutput(out, ctx)
-    expect(files.map((f) => f.name)).toEqual(['brand/icons/mark-small.png', 'brand/icons/mark-dark-small.png'])
+    expect(files.map((f) => f.name)).toEqual(['mark-small.png', 'mark-dark-small.png'])
   })
 
   it('favicon bundle', async () => {
     const files = await generateOutput(bundle('favicon', { icon: 'h-logo-svg' }), ctx)
     expect(new Set(files.map((f) => f.name))).toEqual(
-      new Set(
-        [
-          'favicon.ico',
-          'favicon.svg',
-          'favicon-96x96.png',
-          'apple-touch-icon.png',
-          'web-app-manifest-192x192.png',
-          'web-app-manifest-512x512.png',
-          'site.webmanifest',
-          'favicon.html',
-        ].map((n) => `public/${n}`),
-      ),
+      new Set([
+        'favicon.ico',
+        'favicon.svg',
+        'favicon-96x96.png',
+        'apple-touch-icon.png',
+        'web-app-manifest-192x192.png',
+        'web-app-manifest-512x512.png',
+        'site.webmanifest',
+        'favicon.html',
+      ]),
     )
-    const html = new TextDecoder().decode(files.find((f) => f.name === 'public/favicon.html')!.bytes)
+    const html = new TextDecoder().decode(files.find((f) => f.name === 'favicon.html')!.bytes)
     expect(html).toContain('<link rel="icon"')
     const types = Object.fromEntries(files.map((f) => [f.name, f.contentType]))
-    expect(types['public/favicon.ico']).toBe('image/x-icon')
-    expect(types['public/favicon.svg']).toBe('image/svg+xml')
-    expect(types['public/site.webmanifest']).toBe('application/manifest+json')
-    expect(types['public/favicon.html']).toBe('text/html')
+    expect(types['favicon.ico']).toBe('image/x-icon')
+    expect(types['favicon.svg']).toBe('image/svg+xml')
+    expect(types['site.webmanifest']).toBe('application/manifest+json')
+    expect(types['favicon.html']).toBe('text/html')
     expect(metadataChunks(files)).toEqual([])
   })
 
   it('favicon accepts png source', async () => {
     const files = await generateOutput(bundle('favicon', { icon: 'h-logo-png' }), ctx)
-    expect(files.map((f) => f.name)).toContain('public/favicon.ico')
+    expect(files.map((f) => f.name)).toContain('favicon.ico')
     expect(metadataChunks(files)).toEqual([])
   })
 
@@ -132,7 +131,7 @@ describe('generateOutput', () => {
   })
 
   it('template output goes through finish', async () => {
-    const manifest = parseManifest(structuredClone(example), builtinPresets)
+    const manifest = parseProjectConfig(structuredClone(example), builtinPresets, { templateNames: [] })
     const sources: SourceIndex = { 'screen-home': { '*': 'h-screen' }, 'screen-list': { '*': 'h-screen' } }
     const outs = expandProfile('appstore', manifest, sources, {
       presets: builtinPresets,
@@ -142,10 +141,27 @@ describe('generateOutput', () => {
     const out = outs.find((o) => o.key.device === 'iphone-6.9' && o.key.locale === 'ko' && o.key.shot === 'home')!
     const files = await generateOutput(out, ctx)
     expect(files).toHaveLength(1)
-    expect(files[0]!.name).toBe(out.outPath)
+    expect(files[0]!.name).toBe('screenshot.png')
     expect(files[0]!.contentType).toBe('image/png')
     const meta = await sharp(files[0]!.bytes).metadata()
     expect(meta.hasAlpha).toBe(false)
     expect([meta.width, meta.height]).toEqual([out.output.width, out.output.height])
+  })
+
+  it('template file name keeps an existing extension', async () => {
+    const manifest = parseProjectConfig(structuredClone(example), builtinPresets, { templateNames: [] })
+    const [out] = expandProfile(
+      'readme-banner',
+      manifest,
+      { logo: { '*': 'h-logo-png' } },
+      {
+        presets: builtinPresets,
+        templates: builtinTemplates,
+        fontHashes: [],
+      },
+    )
+    expect(out!.output.name).toBe('readme-banner.png')
+    const files = await generateOutput(out!, ctx)
+    expect(files.map((f) => f.name)).toEqual(['readme-banner.png'])
   })
 })
