@@ -171,6 +171,21 @@ describe('parseManifest', () => {
     ).not.toThrow()
   })
 
+  it('rejects out paths that leave the repo', () => {
+    for (const out of ['/etc/x.png', '../x.png', 'a/../../b.png', 'a/..', 'a\\b.png', 'C:x.png', 'c:/x.png']) {
+      const issues = issuesOf(variant((m) => (m.profiles['readme-banner'].out = out)))
+      expect(issues.map((i) => i.path)).toContain('profiles.readme-banner.out')
+    }
+    for (const out of ['og.png', 'public/og.png', 'a..b/og.png', './og.png']) {
+      expect(() =>
+        parseManifest(
+          variant((m) => (m.profiles['readme-banner'].out = out)),
+          registry,
+        ),
+      ).not.toThrow()
+    }
+  })
+
   it('rejects unknown keys at every level', () => {
     expect(issuesOf(variant((m) => (m.extra = 1)))[0].path).toBe('')
     expect(issuesOf(variant((m) => (m.profiles.appstore.device = ['ipad-13'])))[0].path).toBe('profiles.appstore')

@@ -97,6 +97,18 @@ const manifestSchema = z.strictObject({
 
 const dot = (path: PropertyKey[]) => path.map(String).join('.')
 
+/**
+ * out 은 CLI 가 그 경로에 파일을 쓰고 지우는 레포 기준 경로다. 레포 밖을 가리킬 수 있는 꼴이면 이유를, 아니면 undefined.
+ * 운영체제마다 달리 읽히는 꼴(\ 구분자, 드라이브 문자)도 막는다.
+ */
+function repoPathProblem(out: string): string | undefined {
+  if (out.startsWith('/')) return '절대 경로'
+  if (/^[A-Za-z]:/.test(out)) return '드라이브 문자'
+  if (out.includes('\\')) return '\\ 구분자'
+  if (out.split('/').includes('..')) return '.. 세그먼트'
+  return undefined
+}
+
 function crossCheck(m: Manifest, presets: PresetRegistry): ManifestIssue[] {
   const issues: ManifestIssue[] = []
   const add = (path: string, message: string) => issues.push({ path, message })
@@ -111,6 +123,8 @@ function crossCheck(m: Manifest, presets: PresetRegistry): ManifestIssue[] {
 
   for (const [name, p] of Object.entries(m.profiles)) {
     const base = `profiles.${name}`
+    const outProblem = repoPathProblem(p.out)
+    if (outProblem) add(`${base}.out`, `out 은 레포 안의 상대 경로여야 합니다(${outProblem}): ${p.out}`)
     if (p.template?.startsWith('project/') && !SLOT_PATTERN.test(p.template.slice('project/'.length))) {
       add(`${base}.template`, `프로젝트 템플릿 이름이 올바르지 않습니다(${SLOT_RULE}): ${p.template}`)
     }
