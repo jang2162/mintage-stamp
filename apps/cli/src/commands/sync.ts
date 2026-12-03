@@ -44,16 +44,16 @@ export function registerSync(program: Command, io: Io): void {
     .option('--timeout <s>', 'seconds to wait for generation', seconds, DEFAULT_TIMEOUT)
     .option('--json', 'print machine-readable JSON')
     .action(async (opts: SyncOptions) => {
-      const { manifest } = loadProject(io.cwd)
-      const server = resolveServer({ flag: opts.server, manifest, env: io.env })
+      const { repo } = loadProject(io.cwd)
+      const server = resolveServer({ flag: opts.server, repo, env: io.env })
       const client = new ApiClient(server, readToken(server, io.env), io.fetch)
       // 캡처는 오래 걸릴 수 있으니 서버가 맞는지 먼저 본다.
       await client.checkApi()
-      const captured = opts.capture && manifest.capture !== undefined
+      const captured = opts.capture && repo.capture !== undefined
       if (captured) await capture(io, { json: opts.json })
 
       const pushed = await push(io, { server: opts.server, json: opts.json })
-      const jobs = await waitJobs(io, client, manifest.project, opts.timeout)
+      const jobs = await waitJobs(io, client, repo.project, opts.timeout)
       // 시간이 다했어도 끝난 것은 받는다.
       const pulled = await pull(io, { server: opts.server, json: opts.json })
 

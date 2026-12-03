@@ -90,7 +90,7 @@ describe('llms.txt', () => {
     const t = llmsText(URL_A)
     const usage = t.slice(t.indexOf('## 주요 사용법'), t.indexOf('## API'))
     const commands = [...usage.matchAll(/^- `mintage (\w+)/gm)].map((m) => m[1]).sort()
-    expect(commands).toEqual(['capture', 'init', 'login', 'presets', 'pull', 'push', 'status', 'sync'])
+    expect(commands).toEqual(['capture', 'config', 'init', 'login', 'preset', 'presets', 'pull', 'push', 'status', 'sync', 'template'])
     expect(usage).toContain('--server')
     // sync 는 capture → push → 기다림 → pull 이다.
     expect(usage).toMatch(/`mintage sync`[^\n]*capture[^\n]*push[^\n]*pull/)

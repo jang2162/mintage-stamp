@@ -2,13 +2,16 @@ import { Command, CommanderError } from 'commander'
 import pkg from '../package.json' with { type: 'json' }
 import { CliError } from './errors.ts'
 import { registerCapture } from './commands/capture.ts'
+import { registerConfig } from './commands/config.ts'
 import { registerInit } from './commands/init.ts'
 import { registerLogin } from './commands/login.ts'
+import { registerPreset } from './commands/preset.ts'
 import { registerPresets } from './commands/presets.ts'
 import { registerPull } from './commands/pull.ts'
 import { registerPush } from './commands/push.ts'
 import { registerStatus } from './commands/status.ts'
 import { registerSync } from './commands/sync.ts'
+import { registerTemplate } from './commands/template.ts'
 import type { Io } from './io.ts'
 
 function program(io: Io): Command {
@@ -20,6 +23,9 @@ function program(io: Io): Command {
   registerLogin(root, io)
   registerInit(root, io)
   registerPresets(root, io)
+  registerPreset(root, io)
+  registerConfig(root, io)
+  registerTemplate(root, io)
   registerPush(root, io)
   registerPull(root, io)
   registerStatus(root, io)

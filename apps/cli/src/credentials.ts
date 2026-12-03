@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { CliError } from './errors.ts'
 
 type Env = Record<string, string | undefined>
-type CredentialsFile = { servers: Record<string, { token: string }> }
+/** default 는 마지막으로 로그인한 서버. 다른 곳에서 서버가 정해지지 않을 때 쓴다. */
+type CredentialsFile = { default?: string; servers: Record<string, { token: string }> }
 
 function configDir(env: Env): string {
   return join(env.XDG_CONFIG_HOME || join(env.HOME || homedir(), '.config'), 'mintage')
@@ -34,7 +35,9 @@ function readFile(env: Env): CredentialsFile {
   }
   try {
     const parsed = JSON.parse(text) as Partial<CredentialsFile>
-    if (parsed && typeof parsed.servers === 'object' && parsed.servers !== null) return { servers: parsed.servers }
+    if (parsed && typeof parsed.servers === 'object' && parsed.servers !== null) {
+      return typeof parsed.default === 'string' ? { default: parsed.default, servers: parsed.servers } : { servers: parsed.servers }
+    }
   } catch {
     // 아래에서 같은 오류로 알린다.
   }
@@ -47,6 +50,11 @@ export function readToken(server: string, env: Env): string | null {
   return readFile(env).servers[originOf(server)]?.token ?? null
 }
 
+/** 자격 파일의 기본 서버. 없으면 null. */
+export function readDefaultServer(env: Env): string | null {
+  return readFile(env).default ?? null
+}
+
 /** 디렉터리 700, 파일 600. 같은 디렉터리 임시 파일에 쓰고 rename 해 반쯤 쓴 파일을 남기지 않는다. */
 export function saveToken(server: string, token: string, env: Env): void {
   const dir = configDir(env)
@@ -54,6 +62,7 @@ export function saveToken(server: string, token: string, env: Env): void {
   chmodSync(dir, 0o700)
   const data = readFile(env)
   data.servers[originOf(server)] = { token }
+  data.default = server
   const path = credentialsPath(env)
   const tmp = `${path}.${process.pid}.tmp`
   writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`, { mode: 0o600 })

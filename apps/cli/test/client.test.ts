@@ -77,7 +77,9 @@ describe('ApiClient', () => {
     it('422 exits 2 with issue lines', async () => {
       const client = new ApiClient(server.url, server.pushToken)
       await client.putJson('/api/v1/projects/cli-test', {})
-      const e = await rejection(client.putJson('/api/v1/projects/cli-test/manifest', { nope: true }))
+      const res = await client.call('PUT', '/api/v1/projects/cli-test/config', { json: { nope: true }, headers: { 'If-Match': '"v1"' } })
+      expect(res.status).toBe(422)
+      const e = client.failure('PUT', '/api/v1/projects/cli-test/config', res)
       expect(e.code).toBe(2)
       expect(
         e.message

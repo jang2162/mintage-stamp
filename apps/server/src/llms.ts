@@ -20,16 +20,19 @@ export function llmsText(publicUrl: string): string {
 
 프로젝트 설정(언어·프로필·템플릿 참조)의 정본은 서버에 있다(아래 API 의 \`config\`). 레포의 \`mintage.json\` 은 그 레포 몫만 갖는다: \`server\`(주소), \`project\`(프로젝트 ID), \`capture\`(선택, 캡처 명령), \`sources\`(선택, 원본 자리 → 레포 파일 경로. 값은 경로 하나이거나 \`{ "<언어>": "<경로>" }\`), \`outputs\`(프로필 이름 → 받을 경로). 토큰 자리는 없다. \`outputs\` 에 적은 프로필만 받는다. 값이 \`/\` 로 끝나면 디렉터리(\`<값><파일 이름>\`), 아니면 파일 경로 틀로 \`{locale}\`(산출물의 \`localeDir\`)·\`{device}\`·\`{shot}\`·\`{name}\`(파일 이름에서 확장자를 뺀 것)을 채운다. 묶음 프로필(\`bundle: true\`)은 디렉터리만 된다. 산출물이 언어·기기·장 중 한 축으로 둘 이상이면 그 축의 자리표시자가 있어야 하고, 없으면 그 프로필은 받지 않고 오류다.
 
-명령은 \`mintage.json\` 이 있는 디렉터리(또는 그 아래)에서 실행한다. \`mintage.json\` 은 현재 디렉터리에서 위로 git 루트까지 찾는다. 서버 주소는 \`--server\` > \`mintage.json\` 의 \`server\` > 환경 변수 \`MINTAGE_SERVER\` 순이고, 토큰은 \`MINTAGE_TOKEN\` > \`mintage login\` 이 저장한 자격 파일 순이다. 대부분의 명령은 \`--json\` 으로 기계용 JSON 을 stdout 에 낸다. 종료 코드는 0 성공, 1 실행 실패(실패한 산출물·네트워크·서버 오류), 2 사용법·설정·검증 오류이거나 서버의 API 판이 다를 때다.
+명령은 \`mintage.json\` 이 있는 디렉터리(또는 그 아래)에서 실행한다. \`mintage.json\` 은 현재 디렉터리에서 위로 git 루트까지 찾는다. 서버 주소는 \`--server\` > \`mintage.json\` 의 \`server\` > 환경 변수 \`MINTAGE_SERVER\` > 마지막으로 \`mintage login\` 한 서버 순이고, 토큰은 \`MINTAGE_TOKEN\` > \`mintage login\` 이 저장한 자격 파일 순이다. 대부분의 명령은 \`--json\` 으로 기계용 JSON 을 stdout 에 낸다. 종료 코드는 0 성공, 1 실행 실패(실패한 산출물·네트워크·서버 오류), 2 사용법·설정·검증 오류이거나 서버의 API 판이 다를 때다.
 
-- \`mintage login\`: 서버 주소(\`--server\`)와 토큰을 받아 저장소 밖 자격 파일에 저장한다. \`--token-stdin\` 이면 토큰을 stdin 에서 읽는다.
-- \`mintage init\`: \`mintage.json\` 초안을 두고 서버에 프로젝트를 만든다(\`--project <slug>\`, 생략하면 디렉터리 이름).
+- \`mintage login\`: 서버 주소(\`--server\`)와 토큰을 받아 저장소 밖 자격 파일에 저장하고, 그 서버를 기본 서버로 둔다. \`--token-stdin\` 이면 토큰을 stdin 에서 읽는다.
+- \`mintage init\`: 레포를 서버 프로젝트에 연결한다(\`--project <id>\`, 생략하면 디렉터리 이름. 없으면 만든다). 서버의 산출물 목록으로 \`outputs\` 에 제안 경로를 채운 \`mintage.json\` 을 쓴다. 아직 산출물이 없는 프로필(원본이 없어 전개되지 않음)은 넣지 않고 \`no outputs yet: <이름들>\` 로 알린다. \`mintage.json\` 이 이미 있으면 2 로 거부한다.
+- \`mintage config\`: 서버 설정을 판 번호와 함께 다룬다. \`config get [--out <파일>]\` 은 \`{ "version": N, "config": {…} }\` 를 stdout 이나 레포 안 파일로 낸다. \`config set <파일>\` 은 그 파일의 \`version\` 을 \`If-Match\` 로 붙여 저장한다 — 저장 전에 서버 현재 판과 견준 \`+ profile\`/\`- profile\`/\`~ profile\`/\`~ <필드>\` 줄을 내고, 성공하면 \`saved version N\` 과 재조정 요약을 낸다. \`version\` 이 없는 파일은 2, 그사이 판이 바뀌었으면(412) 아무것도 저장하지 않고 2 — 다시 \`config get --out\` 으로 받아 고친 뒤 저장한다.
+- \`mintage template\`: \`template put <이름> <파일>\` 로 레포의 템플릿 JSON 을 \`project/<이름>\` 으로 올린다. 설정이 \`project/<이름>\` 을 가리키려면 먼저 올려야 한다. 서버가 거부하면(422) 이슈 줄과 2.
 - \`mintage capture\`: \`mintage.json\` 의 \`capture\` 명령(원본 화면 캡처 등)을 실행한다.
 - \`mintage push\`: \`mintage.json\` 의 \`sources\` 중 바뀐 원본만 올린다. 서버 설정은 바꾸지 않는다. 산출물은 서버가 비동기로 만든다.
 - \`mintage pull\`: \`outputs\` 에 적은 프로필의 산출물을 그 경로로 받고 \`mintage-lock.json\` 을 갱신한다. 받은 뒤 손으로 고친 파일은 서버 쪽이 그대로면 두고, 서버에 새 판이 있으면 덮는다. 둘 다 경고를 남긴다. 서버에서 생성이 실패한 산출물이 있으면 나머지를 다 받은 뒤 그 목록(id 와 오류)을 내고 1 로 끝난다.
 - \`mintage sync\`: capture → push → 생성 완료 대기 → pull 을 한 번에 한다(\`--no-capture\`, \`--timeout <초>\`).
 - \`mintage status\`: 로컬 원본·받은 파일을 서버와 견준다(바뀐 원본, 대기·실패 산출물, 받을 것). 로컬에 없는 원본은 \`not present locally (run mintage capture)\` 안내로만 내고 1 의 이유로 세지 않는다. 최신이면 0, 아니면 1.
-- \`mintage presets\`: 쓸 수 있는 규격 프리셋 표를 본다(서버 없이 된다).
+- \`mintage presets\`: 쓸 수 있는 규격 프리셋 표를 본다. 서버가 정해져 있으면 서버의 표(내장 + 사용자 프리셋), 아니면 내장만 보이고 stderr 에 \`built-in presets only (no server configured)\` 를 낸다.
+- \`mintage preset\`: 사용자 프리셋(\`custom/<name>\`, admin 토큰)을 다룬다. \`preset get <id> [--out <파일>]\` 은 \`{ "version": N, "preset": {…} }\`(내장은 판 없이 \`{ "preset": {…} }\` — 복제해 올릴 수 있는 모양)를 낸다. \`preset put <name> <파일>\` 은 파일의 \`version\` 이 있으면 \`If-Match\`, 없으면 새로 만들기(\`If-None-Match: *\`)로 올리고 \`saved custom/<name> v<N>\` 과 프로젝트별 재생성 수를 낸다. 판이 다르면(412)·내장 이름(405)·검증 실패나 쓰는 프로젝트 설정이 깨짐(422)은 2. \`preset rm <name>\` 은 쓰는 프로필이 있으면(409) 그 목록을 내고 2.
 
 CLI 는 커밋하지 않는다. 받은 파일과 \`mintage-lock.json\` 은 사람이(또는 에이전트가) 커밋한다.
 

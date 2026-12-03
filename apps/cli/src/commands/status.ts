@@ -37,11 +37,11 @@ export function registerStatus(program: Command, io: Io): void {
     .option('--server <url>', 'server URL (overrides mintage.json and MINTAGE_SERVER)')
     .option('--json', 'print machine-readable JSON')
     .action(async (opts: { server?: string; json?: boolean }) => {
-      const { root, manifest } = loadProject(io.cwd)
-      const server = resolveServer({ flag: opts.server, manifest, env: io.env })
+      const { root, repo } = loadProject(io.cwd)
+      const server = resolveServer({ flag: opts.server, repo, env: io.env })
       const client = new ApiClient(server, readToken(server, io.env), io.fetch)
       await client.checkApi()
-      const base = `/api/v1/projects/${manifest.project}`
+      const base = `/api/v1/projects/${repo.project}`
       const [outputs, sources, jobs] = await Promise.all([
         client.getJson<OutputInfo[]>(`${base}/outputs`),
         client.getJson<SourceInfo[]>(`${base}/sources`),
@@ -54,7 +54,7 @@ export function registerStatus(program: Command, io: Io): void {
       const changed: string[] = []
       const missing: string[] = []
       const sourceErrors: { path: string; message: string }[] = []
-      for (const [slot, decl] of Object.entries(manifest.sources)) {
+      for (const [slot, decl] of Object.entries(repo.sources)) {
         const entries = typeof decl === 'string' ? [[COMMON, decl] as const] : Object.entries(decl)
         for (const [locale, path] of entries) {
           const label = `${slot}[${locale}] ${path}`

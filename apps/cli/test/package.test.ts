@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { makeRepo } from './helpers/repo.ts'
+import { makeRepo, seedProject } from './helpers/repo.ts'
 import { startTestServer, type TestServer } from './helpers/server.ts'
 
 const CLI_DIR = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -60,6 +60,7 @@ describe('npm package', () => {
   })
 
   it('status talks to a real server', async () => {
+    await seedProject(server, 'pkg-status')
     const { dir } = makeRepo(server, 'pkg-status', dirs)
     const cfg = mkdtempSync(join(tmpdir(), 'mintage-cli-cfg-'))
     dirs.push(cfg)

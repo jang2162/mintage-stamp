@@ -66,11 +66,11 @@ export function failIfPullFailed(result: PullResult): void {
  * json 이면 사람용 줄을 찍지 않는다(경고·오류 줄은 stderr 라 그대로 찍는다). sync 도 이것을 부른다.
  */
 export async function pull(io: Io, opts: PullOptions): Promise<PullResult> {
-  const { root, manifest } = loadProject(io.cwd)
-  const server = resolveServer({ flag: opts.server, manifest, env: io.env })
+  const { root, repo } = loadProject(io.cwd)
+  const server = resolveServer({ flag: opts.server, repo, env: io.env })
   const client = new ApiClient(server, readToken(server, io.env), io.fetch)
   await client.checkApi()
-  const outputs = await client.getJson<OutputInfo[]>(`/api/v1/projects/${manifest.project}/outputs`)
+  const outputs = await client.getJson<OutputInfo[]>(`/api/v1/projects/${repo.project}/outputs`)
   const lock = readLock(root)
   const plan: PullPlan = planPull(outputs, lock, diskHasher(root))
   const old = lock?.files ?? {}
@@ -131,7 +131,7 @@ export async function pull(io: Io, opts: PullOptions): Promise<PullResult> {
     }
   }
 
-  writeLock(root, { version: 1, server, project: manifest.project, files })
+  writeLock(root, { version: 1, server, project: repo.project, files })
 
   result.overwriteModified = plan.overwriteModified.filter((p) => result.downloaded.includes(p))
   for (const p of result.overwriteModified) io.stderr(`warning: overwrote locally modified file: ${p}\n`)

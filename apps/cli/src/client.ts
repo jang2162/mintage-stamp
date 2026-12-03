@@ -49,6 +49,45 @@ export class ApiClient {
     return (await this.#send('PUT', path, new Uint8Array(bytes), contentType)).json() as Promise<T>
   }
 
+  async getText(path: string): Promise<string> {
+    return (await this.#send('GET', path)).text()
+  }
+
+  /**
+   * 상태 코드를 부르는 쪽이 가려야 하는 요청(412·409 등). 응답 본문을 JSON 으로 읽어(아니면 null) 함께 돌려준다.
+   * 연결 실패만 여기서 CliError 다. 나머지 실패는 부르는 쪽이 다룬 뒤 failure 로 넘긴다.
+   */
+  async call(
+    method: string,
+    path: string,
+    opts: { json?: unknown; headers?: Record<string, string> } = {},
+  ): Promise<{ status: number; statusText: string; body: unknown }> {
+    const body = opts.json === undefined ? undefined : JSON.stringify(opts.json)
+    const res = await this.#request(method, path, body, body === undefined ? undefined : 'application/json', opts.headers)
+    const text = await res.text()
+    let parsed: unknown = null
+    try {
+      parsed = text ? JSON.parse(text) : null
+    } catch {
+      // JSON 이 아닌 본문은 상태 코드만으로 다룬다.
+    }
+    return { status: res.status, statusText: res.statusText, body: parsed }
+  }
+
+  /** call 의 결과 중 부르는 쪽이 따로 다루지 않은 실패를 다른 호출과 같은 CliError 로 바꾼다. */
+  failure(method: string, path: string, res: { status: number; statusText: string; body: unknown }): CliError {
+    const err = (res.body as Partial<ApiError> | null)?.error
+    const message = err?.message ?? res.statusText
+    const where = `${method} ${path}`
+    if (res.status === 401) return new CliError(2, `unauthorized: ${message}`, `run mintage login --server ${this.server}`)
+    if (res.status === 403) return new CliError(2, `forbidden: ${message} (${where})`, 'use a token with a wider scope')
+    if (res.status === 422) {
+      const lines = err?.issues?.length ? `\n${issueLines(err.issues)}` : ''
+      return new CliError(2, `rejected: ${message}${lines}`)
+    }
+    return new CliError(1, `server error ${res.status} on ${where}: ${message}`)
+  }
+
   async getBytes(path: string): Promise<Uint8Array> {
     return new Uint8Array(await (await this.#send('GET', path)).arrayBuffer())
   }
@@ -59,8 +98,14 @@ export class ApiClient {
     return res
   }
 
-  async #request(method: string, path: string, body?: BodyInit, contentType?: string): Promise<Response> {
-    const headers: Record<string, string> = {}
+  async #request(
+    method: string,
+    path: string,
+    body?: BodyInit,
+    contentType?: string,
+    extra: Record<string, string> = {},
+  ): Promise<Response> {
+    const headers: Record<string, string> = { ...extra }
     if (this.#token) headers.Authorization = `Bearer ${this.#token}`
     if (contentType) headers['content-type'] = contentType
     let res: Response
@@ -74,20 +119,12 @@ export class ApiClient {
   }
 
   async #failure(method: string, path: string, res: Response): Promise<CliError> {
-    let err: ApiError['error'] | undefined
+    let body: unknown = null
     try {
-      err = ((await res.json()) as ApiError).error
+      body = await res.json()
     } catch {
       // 본문이 ApiError 가 아니면 상태 코드만으로 알린다.
     }
-    const message = err?.message ?? res.statusText
-    const where = `${method} ${path}`
-    if (res.status === 401) return new CliError(2, `unauthorized: ${message}`, `run mintage login --server ${this.server}`)
-    if (res.status === 403) return new CliError(2, `forbidden: ${message} (${where})`, 'use a token with a wider scope')
-    if (res.status === 422) {
-      const lines = err?.issues?.length ? `\n${issueLines(err.issues)}` : ''
-      return new CliError(2, `rejected: ${message}${lines}`)
-    }
-    return new CliError(1, `server error ${res.status} on ${where}: ${message}`)
+    return this.failure(method, path, { status: res.status, statusText: res.statusText, body })
   }
 }

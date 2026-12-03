@@ -3,12 +3,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { runCli } from '../src/cli.ts'
+import { saveToken } from '../src/credentials.ts'
 import { CliError } from '../src/errors.ts'
 import { findProject, loadProject, resolveServer } from '../src/project.ts'
 import { testIo } from './helpers/io.ts'
 
 const FIXTURES = new URL('../../../packages/core/test/fixtures/', import.meta.url)
-const example = JSON.parse(readFileSync(new URL('manifest.example.json', FIXTURES), 'utf8')) as Record<string, unknown>
+const example = JSON.parse(readFileSync(new URL('repo-config.example.json', FIXTURES), 'utf8')) as Record<string, unknown>
 
 const tmp = (): string => mkdtempSync(join(tmpdir(), 'mintage-cli-'))
 
@@ -50,7 +51,8 @@ describe('loadProject', () => {
     writeFileSync(join(dir, 'mintage.json'), JSON.stringify(example))
     const p = loadProject(dir)
     expect(p.root).toBe(dir)
-    expect(p.manifest.project).toBe(example.project)
+    expect(p.repo.project).toBe(example.project)
+    expect(p.repo.outputs).toEqual(example.outputs)
     expect(p.raw).toEqual(example)
   })
 
@@ -74,18 +76,23 @@ describe('loadProject', () => {
 })
 
 describe('resolveServer', () => {
-  const manifest = { ...example, server: 'https://from-manifest.example.com/' } as never
+  const repo = { ...example, server: 'https://from-manifest.example.com/' } as never
 
   it('server precedence', () => {
-    const env = { MINTAGE_SERVER: 'https://from-env.example.com' }
-    expect(resolveServer({ flag: 'https://from-flag.example.com//', manifest, env })).toBe('https://from-flag.example.com')
-    expect(resolveServer({ manifest, env })).toBe('https://from-manifest.example.com')
+    const home = tmp()
+    saveToken('https://from-login.example.com', 'ms_x', { XDG_CONFIG_HOME: home })
+    const env = { MINTAGE_SERVER: 'https://from-env.example.com', XDG_CONFIG_HOME: home }
+    expect(resolveServer({ flag: 'https://from-flag.example.com//', repo, env })).toBe('https://from-flag.example.com')
+    expect(resolveServer({ repo, env })).toBe('https://from-manifest.example.com')
     expect(resolveServer({ env })).toBe('https://from-env.example.com')
+    // 마지막으로 로그인한 서버가 자격 파일의 기본 서버다.
+    expect(resolveServer({ env: { XDG_CONFIG_HOME: home } })).toBe('https://from-login.example.com')
   })
 
   it('exits 2 without a server or with a non-http one', () => {
-    expect(thrown(() => resolveServer({ env: {} })).code).toBe(2)
-    expect(thrown(() => resolveServer({ flag: 'ftp://x', env: {} })).code).toBe(2)
+    const env = { XDG_CONFIG_HOME: tmp() }
+    expect(thrown(() => resolveServer({ env })).code).toBe(2)
+    expect(thrown(() => resolveServer({ flag: 'ftp://x', env })).code).toBe(2)
   })
 })
 

@@ -12,13 +12,13 @@ export function registerLogin(program: Command, io: Io): void {
     .option('--server <url>', 'server URL')
     .option('--token-stdin', 'read the token from stdin instead of prompting')
     .action(async (opts: { server?: string; tokenStdin?: boolean }) => {
-      let manifest
+      let repo
       try {
-        manifest = loadProject(io.cwd).manifest
+        repo = loadProject(io.cwd).repo
       } catch {
         // mintage.json 이 없거나 깨졌어도 login 은 --server 로 할 수 있다.
       }
-      const server = resolveServer({ flag: opts.server, manifest, env: io.env })
+      const server = resolveServer({ flag: opts.server, repo, env: io.env })
       const entered = opts.tokenStdin ? (await io.readStdin()).split(/\r?\n/)[0] : await io.readLine(`Token for ${server}: `)
       const token = entered?.trim() ?? ''
       if (!token) throw new CliError(2, 'no token given', 'pipe it in with --token-stdin')

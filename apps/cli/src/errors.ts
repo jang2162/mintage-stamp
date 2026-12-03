@@ -15,3 +15,6 @@ export class CliError extends Error {
 export function issueLines(issues: readonly { path: string; message: string }[]): string {
   return issues.map((i) => `  ${i.path || '(root)'}: ${i.message}`).join('\n')
 }
+
+/** SLOT_PATTERN 을 사람 말로 옮긴 것. 템플릿·프리셋 이름 오류의 안내에 쓴다. */
+export const NAME_RULE = 'start with a letter or digit; then letters, digits, ".", "_" or "-" (at most 128)'

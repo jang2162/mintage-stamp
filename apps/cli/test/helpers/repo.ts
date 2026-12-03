@@ -9,16 +9,21 @@ import type { TestServer } from './server.ts'
 export const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '../../../../packages/core/test/fixtures')
 export const IMAGES = join(FIXTURES, 'images')
 
-export type Repo = { dir: string; manifest: Record<string, unknown>; write(m: unknown): void }
+export type Repo = { dir: string; config: Record<string, unknown>; write(m: unknown): void }
 
-/** 예시 매니페스트와 고정 이미지를 임시 레포에 복사한다. 만든 디렉터리는 dirs 에 넣는다. */
+const readJson = (name: string) => JSON.parse(readFileSync(join(FIXTURES, name), 'utf8')) as Record<string, unknown>
+
+/** 서버 몫 설정의 예시. 부를 때마다 새 객체라 고쳐 써도 된다. */
+export const projectConfig = (): Record<string, unknown> => readJson('project-config.example.json')
+
+/** 예시 레포 설정(mintage.json)과 고정 이미지를 임시 레포에 복사한다. 만든 디렉터리는 dirs 에 넣는다. */
 export function makeRepo(srv: TestServer, project: string, dirs: string[]): Repo {
   const dir = mkdtempSync(join(tmpdir(), 'mintage-cli-repo-'))
   dirs.push(dir)
   mkdirSync(join(dir, '.git'))
-  const manifest = JSON.parse(readFileSync(join(FIXTURES, 'manifest.example.json'), 'utf8')) as Record<string, unknown>
-  manifest.server = srv.url
-  manifest.project = project
+  const config = readJson('repo-config.example.json')
+  config.server = srv.url
+  config.project = project
   const copy = (from: string, to: string) => {
     mkdirSync(dirname(join(dir, to)), { recursive: true })
     copyFileSync(join(IMAGES, from), join(dir, to))
@@ -29,8 +34,44 @@ export function makeRepo(srv: TestServer, project: string, dirs: string[]): Repo
     copy('screen-portrait.png', `temp/captures/${l}/list.png`)
   }
   const write = (m: unknown) => writeFileSync(join(dir, 'mintage.json'), `${JSON.stringify(m, null, 2)}\n`)
-  write(manifest)
-  return { dir, manifest, write }
+  write(config)
+  return { dir, config, write }
+}
+
+/** 관리 토큰으로 서버 API 를 부른다. body 가 문자열·바이트가 아니면 JSON 으로 보낸다. */
+export async function api(
+  srv: TestServer,
+  method: string,
+  path: string,
+  body?: unknown,
+  headers: Record<string, string> = {},
+): Promise<Response> {
+  const raw = body === undefined || typeof body === 'string' || body instanceof Uint8Array
+  return fetch(`${srv.url}/api/v1${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${srv.adminToken}`, ...(raw ? {} : { 'content-type': 'application/json' }), ...headers },
+    body: raw ? (body as BodyInit | undefined) : JSON.stringify(body),
+  })
+}
+
+export async function configVersion(srv: TestServer, project: string): Promise<number> {
+  return ((await (await api(srv, 'GET', `/projects/${project}/config`)).json()) as { version: number }).version
+}
+
+/** 프로젝트를 만들고 서버 설정을 config 로 한 판 저장한다. 저장된 판을 돌려준다. */
+export async function seedProject(srv: TestServer, project: string, config: unknown = projectConfig()): Promise<number> {
+  await api(srv, 'PUT', `/projects/${project}`, {})
+  const current = await configVersion(srv, project)
+  const res = await api(srv, 'PUT', `/projects/${project}/config`, config, { 'If-Match': `"v${current}"` })
+  if (res.status !== 200) throw new Error(`seed config: HTTP ${res.status} ${await res.text()}`)
+  return ((await res.json()) as { version: number }).version
+}
+
+/** 고정 이미지 하나를 원본으로 올린다. locale 이 없으면 공통 판이다. */
+export async function uploadSource(srv: TestServer, project: string, slot: string, image: string, locale?: string): Promise<void> {
+  const query = locale ? `?locale=${locale}` : ''
+  const res = await api(srv, 'PUT', `/projects/${project}/sources/${slot}${query}`, new Uint8Array(readFileSync(join(IMAGES, image))))
+  if (!res.ok) throw new Error(`upload ${slot}: HTTP ${res.status}`)
 }
 
 export async function run(
