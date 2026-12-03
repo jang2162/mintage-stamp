@@ -50,11 +50,18 @@ export function registerStatus(program: Command, io: Io): void {
       const remote = new Map(sources.map((s) => [`${s.slot}\u0000${s.locale}`, s.hash]))
       const changed: string[] = []
       const missing: string[] = []
+      const sourceErrors: { path: string; message: string }[] = []
       for (const [slot, decl] of Object.entries(manifest.sources)) {
         const entries = typeof decl === 'string' ? [[COMMON, decl] as const] : Object.entries(decl)
         for (const [locale, path] of entries) {
           const label = `${slot}[${locale}] ${path}`
-          const hash = disk(path)
+          let hash: string | null
+          try {
+            hash = disk(path)
+          } catch (e) {
+            sourceErrors.push({ path, message: (e as Error).message })
+            continue
+          }
           if (hash === null) missing.push(label)
           else if (remote.get(`${slot}\u0000${locale}`) !== hash) changed.push(label)
         }
@@ -70,8 +77,10 @@ export function registerStatus(program: Command, io: Io): void {
       for (const p of plan.remove) stale.add(p)
       for (const e of plan.errors) stale.delete(e.path)
 
+      // 못 읽는 경로는 planPull 이 이미 errors 에 넣었다.
+      const failing = new Set(plan.errors.map((e) => e.path))
       const modified = Object.entries(lock?.files ?? {})
-        .filter(([path, e]) => disk(path) !== e.hash)
+        .filter(([path, e]) => !failing.has(path) && disk(path) !== e.hash)
         .map(([path]) => path)
 
       const result: StatusResult = {
@@ -84,7 +93,7 @@ export function registerStatus(program: Command, io: Io): void {
         notes: outputs.filter((o) => o.notes.length > 0).map((o) => ({ id: o.id, notes: o.notes })),
         stale: [...stale].sort(),
         modified: modified.sort(),
-        errors: plan.errors,
+        errors: [...sourceErrors, ...plan.errors],
         jobs: { pending: jobs.pending, done: jobs.done },
       }
       result.upToDate =
@@ -102,7 +111,7 @@ export function registerStatus(program: Command, io: Io): void {
           ...result.notes.flatMap((o) => o.notes.map((n) => `note: ${o.id}: ${n}`)),
           ...result.stale.map((p) => `stale: ${p}`),
           ...result.modified.map((p) => `modified locally: ${p}`),
-          ...result.errors.map((e) => `conflict: ${e.path}: ${e.message}`),
+          ...result.errors.map((e) => `error: ${e.path}: ${e.message}`),
         ]
         if (result.upToDate) lines.push('up to date')
         io.stdout(`${lines.join('\n')}\n`)

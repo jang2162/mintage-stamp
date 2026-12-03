@@ -9,13 +9,25 @@ import { readLock, writeLock, type LockFile } from '../lock.ts'
 import { planPull, type PullPlan } from '../plan-pull.ts'
 import { loadProject, resolveServer } from '../project.ts'
 
-/** 레포 기준 경로의 디스크 해시. 안전하지 않은 경로는 없는 파일로 보고, 쓸 때 resolveInside 가 다시 거부한다. */
+/**
+ * 레포 기준 경로의 디스크 해시. 안전하지 않은 경로는 없는 파일로 보고, 쓸 때 resolveInside 가 다시 거부한다.
+ * 디렉터리이거나 일반 파일 밑의 경로면 CliError 를 던진다 — planPull 이 그 파일만 오류로 둔다.
+ */
 export function diskHasher(root: string): (rel: string) => string | null {
   return (rel) => {
+    let abs: string
     try {
-      return hashFile(resolveInside(root, rel))
+      abs = resolveInside(root, rel)
     } catch (e) {
       if (e instanceof CliError) return null
+      throw e
+    }
+    try {
+      return hashFile(abs)
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code
+      if (code === 'EISDIR') throw new CliError(1, 'path is a directory')
+      if (code === 'ENOTDIR') throw new CliError(1, 'a parent of the path is not a directory')
       throw e
     }
   }
@@ -23,6 +35,8 @@ export function diskHasher(root: string): (rel: string) => string | null {
 
 export type PullResult = {
   downloaded: string[]
+  /** downloaded 중 잠금에 있었는데 디스크에서 지워져 다시 받은 것. */
+  restored: string[]
   removed: string[]
   unchanged: number
   overwriteModified: string[]
@@ -70,6 +84,7 @@ export function registerPull(program: Command, io: Io): void {
 
       const result: PullResult = {
         downloaded: [],
+        restored: [],
         removed: [],
         unchanged: plan.keep.length,
         overwriteModified: [],
@@ -77,14 +92,17 @@ export function registerPull(program: Command, io: Io): void {
         failed: [...plan.errors],
       }
 
+      const disk = diskHasher(root)
       for (const d of plan.download) {
         try {
+          const deleted = old[d.path] !== undefined && disk(d.path) === null
           const abs = resolveInside(root, d.path)
           const bytes = await client.getBytes(`/api/v1/blobs/${d.hash}`)
           if (sha256Hex(bytes) !== d.hash) throw new CliError(1, `hash mismatch for ${d.path}`)
           writeFileAtomic(abs, bytes)
           files[d.path] = { outputId: d.outputId, hash: d.hash, filesFingerprint: d.filesFingerprint }
           result.downloaded.push(d.path)
+          if (deleted) result.restored.push(d.path)
         } catch (e) {
           if (old[d.path]) files[d.path] = old[d.path]
           result.failed.push({ path: d.path, message: message(e) })
@@ -109,7 +127,10 @@ export function registerPull(program: Command, io: Io): void {
       for (const f of result.failed) io.stderr(`error: ${f.path}: ${f.message}\n`)
 
       if (opts.json) io.stdout(`${JSON.stringify(result, null, 2)}\n`)
-      else io.stdout(`downloaded ${result.downloaded.length}, removed ${result.removed.length}, unchanged ${result.unchanged}\n`)
+      else {
+        for (const p of result.restored) io.stdout(`restored ${p}\n`)
+        io.stdout(`downloaded ${result.downloaded.length}, removed ${result.removed.length}, unchanged ${result.unchanged}\n`)
+      }
       if (result.failed.length > 0) throw new CliError(1, `${result.failed.length} file(s) failed`)
     })
 }

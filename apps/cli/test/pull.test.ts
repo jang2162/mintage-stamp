@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { sha256Hex, type OutputInfo } from '@mintage/core/light'
@@ -88,6 +88,29 @@ describe('planPull', () => {
     const plan = planPull([], lock({ 'a.png': 'h1', 'b.png': 'h1', 'c.png': 'h1' }), disk({ 'a.png': 'h1', 'b.png': 'mine' }))
     expect(plan.remove).toEqual(['a.png'])
     expect(plan.keepModified).toEqual(['b.png'])
+  })
+
+  it('unreadable disk path is a per-file error and the rest proceeds', () => {
+    const throwing = (rel: string) => {
+      if (rel === 'bad.png' || rel === 'old.png') throw new Error('path is a directory')
+      return null
+    }
+    const plan = planPull(
+      [
+        output('a', [
+          ['bad.png', 'h1'],
+          ['ok.png', 'h2'],
+        ]),
+      ],
+      lock({ 'old.png': 'h0' }),
+      throwing,
+    )
+    expect(plan.errors).toEqual([
+      { path: 'bad.png', message: 'path is a directory' },
+      { path: 'old.png', message: 'path is a directory' },
+    ])
+    expect(plan.download.map((d) => d.path)).toEqual(['ok.png'])
+    expect(plan.remove).toEqual([])
   })
 
   it('same path from two outputs is an error', () => {
@@ -222,6 +245,38 @@ describe('pull', () => {
     expect(readFileSync(join(dir, touched!), 'utf8')).toBe('mine')
     expect(Object.keys(readLock(dir)!.files).some((p) => p.startsWith('public/'))).toBe(false)
   })
+
+  it('deleted file is restored and reported', async () => {
+    const { dir } = await pushed('pull-restored')
+    expect((await run(dir, server, ['pull'])).code).toBe(0)
+    const banner = 'docs/images/banner.png'
+    const hash = readLock(dir)!.files[banner]!.hash
+    rmSync(join(dir, banner))
+    const r = await run(dir, server, ['pull'])
+    expect(r.code, r.err).toBe(0)
+    expect(r.out).toContain(`restored ${banner}`)
+    expect(r.out).toContain('downloaded 1, removed 0,')
+    expect(r.err).not.toContain('warning')
+    expect(hashOf(dir, banner)).toBe(hash)
+  })
+
+  for (const [kind, block] of [
+    ['EISDIR', (dir: string) => mkdirSync(join(dir, 'docs/images/banner.png'), { recursive: true })],
+    ['ENOTDIR', (dir: string) => (mkdirSync(join(dir, 'docs'), { recursive: true }), writeFileSync(join(dir, 'docs/images'), 'a file'))],
+  ] as const) {
+    it(`${kind} target path fails only that file`, async () => {
+      const project = `pull-${kind.toLowerCase()}`
+      const { dir } = await pushed(project)
+      block(dir)
+      const r = await run(dir, server, ['pull'])
+      expect(r.code).toBe(1)
+      expect(r.err).toContain('error: docs/images/banner.png:')
+      expect(r.err).not.toContain('unexpected')
+      const others = (await outputs(project)).flatMap((o) => o.files).filter((f) => f.path !== 'docs/images/banner.png')
+      expect(Object.keys(readLock(dir)!.files).sort()).toEqual(others.map((f) => f.path).sort())
+      for (const f of others) expect(hashOf(dir, f.path)).toBe(f.hash)
+    })
+  }
 
   it('partial failure keeps lock consistent', async () => {
     const { dir } = await pushed('pull-partial')

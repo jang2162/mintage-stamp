@@ -1,4 +1,4 @@
-import { copyFileSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { IMAGES, makeRepo, run, waitJobs } from './helpers/repo.ts'
@@ -76,6 +76,30 @@ describe('status', () => {
     expect(text.out).toMatch(new RegExp(`^failed: ${failed.id}: .*title`, 'm'))
     expect(text.out).toContain(`note: ${note.id}: screen-list: en 없음 → ko 판 사용`)
   })
+
+  for (const [kind, block] of [
+    ['EISDIR', (dir: string) => mkdirSync(join(dir, 'docs/images/banner.png'))],
+    ['ENOTDIR', (dir: string) => writeFileSync(join(dir, 'docs/images'), 'a file')],
+  ] as const) {
+    it(`${kind} path is reported, not a crash`, async () => {
+      const project = `status-${kind.toLowerCase()}`
+      const { dir } = makeRepo(server, project, dirs)
+      expect((await run(dir, server, ['push'])).code).toBe(0)
+      await waitJobs(server, project)
+      expect((await run(dir, server, ['pull'])).code).toBe(0)
+      rmSync(join(dir, 'docs/images'), { recursive: true })
+      if (kind === 'EISDIR') mkdirSync(join(dir, 'docs/images'))
+      block(dir)
+      const r = await run(dir, server, ['status', '--json'])
+      expect(r.code).toBe(1)
+      expect(r.err).not.toContain('unexpected')
+      const res = JSON.parse(r.out) as StatusJson & { errors: { path: string; message: string }[] }
+      expect(res.errors.map((e) => e.path)).toEqual(['docs/images/banner.png'])
+      expect(res.modified).toEqual([])
+      const text = await run(dir, server, ['status'])
+      expect(text.out).toMatch(/^error: docs\/images\/banner\.png: /m)
+    })
+  }
 
   it('reports stale after the server regenerates', async () => {
     const { dir, manifest, write } = makeRepo(server, 'status-stale', dirs)
