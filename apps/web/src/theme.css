@@ -15,6 +15,9 @@
   --color-link-hover: #bbf7d0;
   --color-danger: #fecaca;
   --color-danger-bg: #7f1d1d;
+  --color-ok-bg: #14532d;
+  --color-wait: #fde68a;
+  --color-wait-bg: #713f12;
 
   --font-sans: 'IBM Plex Sans KR', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
@@ -80,6 +83,50 @@
     border: 1px solid var(--color-line-strong);
     border-radius: 8px;
     padding: 11px 12px;
+  }
+
+  .card {
+    background: var(--color-panel);
+    border: 1px solid var(--color-line);
+    border-radius: 12px;
+  }
+
+  /* 상태 배지. 색만으로 상태를 알리지 않게 늘 글자를 함께 쓴다. */
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .tag-ok {
+    background: var(--color-ok-bg);
+    color: var(--color-link);
+  }
+
+  .tag-wait {
+    background: var(--color-wait-bg);
+    color: var(--color-wait);
+  }
+
+  .tag-bad {
+    background: var(--color-danger-bg);
+    color: var(--color-danger);
+  }
+
+  .tag-none {
+    background: var(--color-divider);
+    color: var(--color-soft);
+  }
+
+  .btn-danger {
+    background: var(--color-danger-bg);
+    border-color: var(--color-danger-bg);
+    color: var(--color-danger);
   }
 
   .nav-link {

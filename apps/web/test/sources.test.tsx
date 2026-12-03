@@ -1,0 +1,178 @@
+import type { ConfigResponse, SourceInfo, SourceVersionInfo } from '@mintage/core/light'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+
+import { Sources } from '../src/pages/Sources.tsx'
+import { fakeApi, json, renderRoute } from './fake-api.tsx'
+
+afterEach(() => vi.unstubAllGlobals())
+
+const CONFIG: ConfigResponse = {
+  version: 3,
+  config: {
+    locales: ['ko', 'en'],
+    defaultLocale: 'ko',
+    profiles: {
+      appstore: { preset: 'appstore', shots: [{ id: 'home', sources: { screen: 'screen-home' } }] },
+      og: { preset: 'og', sources: { logo: 'logo' } },
+    },
+  },
+}
+
+const source = (slot: string, locale: string, version: number): SourceInfo => ({
+  slot,
+  locale,
+  hash: `${slot}${locale}`.padEnd(64, '0'),
+  version,
+  contentType: 'image/png',
+  updatedAt: '2026-12-01T10:00:00.000Z',
+})
+
+const SOURCES = [source('logo', '*', 3), source('background', '*', 1)]
+
+const VERSIONS: SourceVersionInfo[] = [
+  {
+    locale: '*',
+    version: 3,
+    hash: '3f9a'.padEnd(61, '0') + 'c21',
+    contentType: 'image/svg+xml',
+    size: 2048,
+    updatedAt: '2026-12-01T10:00:00.000Z',
+  },
+  {
+    locale: '*',
+    version: 2,
+    hash: '81be'.padEnd(61, '0') + '09d',
+    contentType: 'image/png',
+    size: 4096,
+    updatedAt: '2026-11-30T10:00:00.000Z',
+  },
+]
+
+function api(extra: Record<string, unknown> = {}) {
+  return fakeApi({ 'GET /projects/demo/config': CONFIG, 'GET /projects/demo/sources': SOURCES, ...extra })
+}
+
+function renderSources() {
+  return renderRoute('/p/demo/sources', '/p/:p/sources', <Sources />)
+}
+
+test('sources lists referenced but missing slot', async () => {
+  api()
+  renderSources()
+
+  const missing = await screen.findByRole('row', { name: /screen-home/ })
+  expect(within(missing).getByText('없음', { selector: '.tag' })).toBeTruthy()
+  expect(within(missing).getByText('appstore')).toBeTruthy()
+
+  const logo = screen.getByRole('row', { name: /^logo/ })
+  expect(within(logo).queryByText('없음', { selector: '.tag' })).toBeNull()
+  expect(within(logo).getByText('og')).toBeTruthy()
+  const background = screen.getByRole('row', { name: /background/ })
+  expect(within(background).getByText('참조하는 프로필 없음')).toBeTruthy()
+  expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['자리', '공통 *', 'ko (기본)', 'en'])
+})
+
+test('upload sends bytes to slot and locale', async () => {
+  const uploaded = { ...source('screen-home', 'en', 1), created: true }
+  const a = api({
+    'PUT /projects/demo/sources/screen-home': () => json(uploaded, 201),
+    'PUT /projects/demo/sources/logo': () => json(uploaded, 201),
+  })
+  const user = userEvent.setup()
+  renderSources()
+
+  await user.click(await screen.findByRole('button', { name: 'screen-home · en' }))
+  const panel = screen.getByRole('complementary', { name: '선택한 원본' })
+  const file = new File([new Uint8Array([137, 80, 78, 71])], 'home.png', { type: 'image/png' })
+  await user.upload(within(panel).getByLabelText('파일 고르기'), file)
+
+  await waitFor(() => expect(a.find('PUT', '/projects/demo/sources/screen-home')).toHaveLength(1))
+  const [put] = a.find('PUT', '/projects/demo/sources/screen-home')
+  expect(put.search.get('locale')).toBe('en')
+  expect(put.init.body).toBe(file)
+
+  await user.click(screen.getByRole('button', { name: 'logo · 공통 *' }))
+  const dropped = new File(['<svg/>'], 'logo.svg', { type: 'image/svg+xml' })
+  // 고른 칸이 바뀌면 패널을 새로 그리므로 다시 찾는다.
+  const logoPanel = screen.getByRole('complementary', { name: '선택한 원본' })
+  fireEvent.drop(within(logoPanel).getByText(/끌어다 놓거나/), { dataTransfer: { files: [dropped] } })
+  await waitFor(() => expect(a.find('PUT', '/projects/demo/sources/logo')).toHaveLength(1))
+  const [drop] = a.find('PUT', '/projects/demo/sources/logo')
+  expect(drop.search.get('locale')).toBe('*')
+  expect(drop.init.body).toBe(dropped)
+})
+
+test('upload shows the server rejection', async () => {
+  api({
+    'PUT /projects/demo/sources/logo': () => json({ error: { code: 'unsupported_media', message: 'PNG·JPEG·WebP·SVG 만 받는다' } }, 415),
+  })
+  const user = userEvent.setup()
+  renderSources()
+  await user.click(await screen.findByRole('button', { name: 'logo · ko (기본)' }))
+  await user.upload(screen.getByLabelText('파일 고르기'), new File(['GIF89a'], 'a.png', { type: 'image/png' }))
+  expect((await screen.findByRole('alert')).textContent).toContain('PNG·JPEG·WebP·SVG 만 받는다')
+})
+
+test('version history expands', async () => {
+  const a = api({ 'GET /projects/demo/sources/logo/versions': VERSIONS })
+  const user = userEvent.setup()
+  renderSources()
+
+  await user.click(await screen.findByRole('button', { name: 'logo · 공통 *' }))
+  const toggle = screen.getByRole('button', { name: '판 이력' })
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  expect(a.find('GET', '/projects/demo/sources/logo/versions')).toHaveLength(0)
+
+  await user.click(toggle)
+  expect(toggle.getAttribute('aria-expanded')).toBe('true')
+  const list = await screen.findByRole('list', { name: '판 이력' })
+  const items = within(list).getAllByRole('listitem')
+  expect(items).toHaveLength(2)
+  expect(items[0].textContent).toContain('v3')
+  expect(items[0].textContent).toContain('3f9a…c21')
+  expect(items[1].textContent).toContain('v2')
+})
+
+test('delete slot asks confirmation', async () => {
+  const a = api({ 'DELETE /projects/demo/sources/logo': { outputs: 1, queued: 0, unchanged: 0, failed: 1, removed: 0 } })
+  const user = userEvent.setup()
+  renderSources()
+
+  await user.click(await screen.findByRole('button', { name: 'logo · 공통 *' }))
+  await user.click(screen.getByRole('button', { name: '자리 지우기' }))
+  let dialog = screen.getByRole('dialog', { name: '자리 지우기' })
+  expect(dialog.textContent).toContain('logo')
+  await user.click(within(dialog).getByRole('button', { name: '취소' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(a.find('DELETE', '/projects/demo/sources/logo')).toHaveLength(0)
+
+  await user.click(screen.getByRole('button', { name: '자리 지우기' }))
+  dialog = screen.getByRole('dialog', { name: '자리 지우기' })
+  await user.click(within(dialog).getByRole('button', { name: '지우기' }))
+  await waitFor(() => expect(a.find('DELETE', '/projects/demo/sources/logo')).toHaveLength(1))
+  expect(new Headers(a.find('DELETE', '/projects/demo/sources/logo')[0].init.headers).get('X-Mintage-Client')).toBe('web')
+})
+
+test('new slot uploads under a validated name', async () => {
+  const a = api({ 'PUT /projects/demo/sources/icon': () => json({ ...source('icon', 'ko', 1), created: true }, 201) })
+  const user = userEvent.setup()
+  renderSources()
+  await screen.findByRole('row', { name: /screen-home/ })
+
+  await user.click(screen.getByRole('button', { name: '새 자리에 올리기' }))
+  const dialog = screen.getByRole('dialog', { name: '새 자리에 올리기' })
+  await user.type(within(dialog).getByLabelText('자리 이름'), '-bad')
+  await user.selectOptions(within(dialog).getByLabelText('언어'), 'ko')
+  const file = new File([new Uint8Array([1])], 'icon.png', { type: 'image/png' })
+  await user.upload(within(dialog).getByLabelText('파일'), file)
+  await user.click(within(dialog).getByRole('button', { name: '올리기' }))
+  expect(within(dialog).getByRole('alert').textContent).toContain('영문·숫자로 시작')
+
+  await user.clear(within(dialog).getByLabelText('자리 이름'))
+  await user.type(within(dialog).getByLabelText('자리 이름'), 'icon')
+  await user.click(within(dialog).getByRole('button', { name: '올리기' }))
+  await waitFor(() => expect(a.find('PUT', '/projects/demo/sources/icon')).toHaveLength(1))
+  expect(a.find('PUT', '/projects/demo/sources/icon')[0].search.get('locale')).toBe('ko')
+  expect(a.find('PUT', '/projects/demo/sources/icon')[0].init.body).toBe(file)
+})

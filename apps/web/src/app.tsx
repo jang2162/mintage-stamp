@@ -5,6 +5,9 @@ import { BrowserRouter, Link, Route, Routes, useNavigate, useParams } from 'reac
 import { ApiRequestError, setLoginRedirect } from './api.ts'
 import { Shell } from './layout/Shell.tsx'
 import { Login } from './pages/Login.tsx'
+import { Overview } from './pages/Overview.tsx'
+import { Projects } from './pages/Projects.tsx'
+import { Sources } from './pages/Sources.tsx'
 import { t, type StringKey } from './strings.ts'
 
 export function createQueryClient(): QueryClient {
@@ -54,12 +57,12 @@ export function AppRoutes() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route element={<Shell />}>
-        <Route index element={<Placeholder page="nav.projects" />} />
+        <Route index element={<Projects />} />
         <Route path="presets" element={<Placeholder page="nav.presets" />} />
         <Route path="tokens" element={<Placeholder page="nav.tokens" />} />
         <Route path="p/:p">
-          <Route index element={<Placeholder page="nav.overview" />} />
-          <Route path="sources" element={<Placeholder page="nav.sources" />} />
+          <Route index element={<Overview />} />
+          <Route path="sources" element={<Sources />} />
           <Route path="config" element={<Placeholder page="nav.config" />} />
           <Route path="outputs" element={<Placeholder page="nav.outputs" />} />
           <Route path="templates" element={<Placeholder page="nav.templates" />} />
