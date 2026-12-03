@@ -1,4 +1,4 @@
-import { resolveOutputPath, suggestOutputPath } from '../src/output-path.ts'
+import { profileAxes, resolveOutputPath, suggestOutputPath } from '../src/output-path.ts'
 import type { OutputKey } from '../src/output-key.ts'
 
 const NO_AXES = { locale: false, device: false, shot: false }
@@ -141,5 +141,29 @@ describe('suggestOutputPath', () => {
         expect(r, `${pattern} ${JSON.stringify(axes)}`).toHaveProperty('path')
       }
     }
+  })
+})
+
+describe('profileAxes', () => {
+  const key = (locale: string | null, device: string | null, shot: string | null): { key: OutputKey } => ({
+    key: { profile: 'p', locale, device, shot },
+  })
+
+  it('no outputs or one output has no axes', () => {
+    expect(profileAxes([])).toEqual({ locale: false, device: false, shot: false })
+    expect(profileAxes([key('en', 'phone', 'home')])).toEqual({ locale: false, device: false, shot: false })
+  })
+
+  it('an axis counts only when it has two or more distinct values', () => {
+    const outs = [key('en', 'phone', 'home'), key('ko', 'phone', 'home'), key('en', 'phone', 'home')]
+    expect(profileAxes(outs)).toEqual({ locale: true, device: false, shot: false })
+  })
+
+  it('null and a value are two distinct values', () => {
+    expect(profileAxes([key(null, 'phone', null), key(null, 'tablet', 'list'), key(null, 'phone', null)])).toEqual({
+      locale: false,
+      device: true,
+      shot: true,
+    })
   })
 })

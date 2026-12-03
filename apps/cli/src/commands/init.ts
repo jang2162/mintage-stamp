@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import type { Command } from 'commander'
-import { PROJECT_PATTERN, suggestOutputPath, type ConfigResponse, type OutputInfo } from '@mintage/core/light'
+import { profileAxes, PROJECT_PATTERN, suggestOutputPath, type ConfigResponse, type OutputInfo } from '@mintage/core/light'
 import { ApiClient } from '../client.ts'
 import { readToken } from '../credentials.ts'
 import { CliError } from '../errors.ts'
@@ -36,11 +36,10 @@ export function suggestOutputs(profiles: string[], outputs: OutputInfo[]): { out
       pending.push(profile)
       continue
     }
-    const many = (pick: (o: OutputInfo) => string | null) => new Set(rows.map(pick)).size > 1
     result[profile] = suggestOutputPath(profile, {
       bundle: rows.some((o) => o.bundle),
       format: rows.find((o) => o.format !== null)?.format ?? null,
-      axes: { locale: many((o) => o.key.locale), device: many((o) => o.key.device), shot: many((o) => o.key.shot) },
+      axes: profileAxes(rows),
     })
   }
   return { outputs: result, pending }

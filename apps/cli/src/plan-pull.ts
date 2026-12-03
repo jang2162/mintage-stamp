@@ -1,4 +1,4 @@
-import { resolveOutputPath, type OutputAxes, type OutputInfo, type RepoConfig } from '@mintage/core/light'
+import { profileAxes, resolveOutputPath, type OutputInfo, type RepoConfig } from '@mintage/core/light'
 import type { LockFile } from './lock.ts'
 
 export type PullDownload = { path: string; hash: string; outputId: string; filesFingerprint: string }
@@ -34,12 +34,6 @@ function byProfile(outputs: OutputInfo[]): Map<string, OutputInfo[]> {
     groups.set(o.key.profile, list)
   }
   return groups
-}
-
-/** 같은 프로필의 산출물들이 각 축으로 값이 둘 이상인지. */
-function axesOf(outs: OutputInfo[]): OutputAxes {
-  const many = (pick: (o: OutputInfo) => string | null) => new Set(outs.map(pick)).size > 1
-  return { locale: many((o) => o.key.locale), device: many((o) => o.key.device), shot: many((o) => o.key.shot) }
 }
 
 /**
@@ -82,7 +76,7 @@ export function planPull(outputs: OutputInfo[], repo: RepoConfig, lock: LockFile
       continue
     }
     for (const o of outs) if (o.status === 'failed') plan.failedOutputs.push({ id: o.id, error: o.error })
-    const axes = axesOf(outs)
+    const axes = profileAxes(outs)
     // 한 파일이라도 풀리지 않으면 그 프로필은 통째로 받지 않는다 — 일부만 받으면 나머지가 지워진다.
     const resolved: PullDownload[] = []
     let failure: string | null = null

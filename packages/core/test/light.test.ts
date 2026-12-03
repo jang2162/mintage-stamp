@@ -45,6 +45,7 @@ describe('@mintage/core/light', () => {
         'parsePresetDef',
         'parseProjectConfig',
         'parseRepoConfig',
+        'profileAxes',
         'resolveOutputPath',
         'sha256Hex',
         'suggestOutputPath',

@@ -1,8 +1,17 @@
 import type { OutputKey } from './output-key.ts'
 import { repoPathProblem } from './repo-config.ts'
 
-/** 그 프로필의 산출물들이 각 축으로 값이 둘 이상인지. CLI 는 같은 프로필의 OutputInfo.key 들에서 센다. */
+/** 그 프로필의 산출물들이 각 축으로 값이 둘 이상인지. profileAxes 로 센다. */
 export type OutputAxes = { locale: boolean; device: boolean; shot: boolean }
+
+/**
+ * 한 프로필의 산출물들에서 축마다 값이 둘 이상인지 센다. CLI 의 init(제안)과 pull(경로 풀이)이 같은 기준을 쓴다.
+ * 생성 전·실패한 행도 넘긴다 — 원본이 일부 언어만 있어도 받을 경로는 모든 언어를 담아야 한다.
+ */
+export function profileAxes(outputs: { key: OutputKey }[]): OutputAxes {
+  const many = (pick: (key: OutputKey) => string | null) => new Set(outputs.map((o) => pick(o.key))).size > 1
+  return { locale: many((k) => k.locale), device: many((k) => k.device), shot: many((k) => k.shot) }
+}
 
 const AXIS_TOKENS = [
   ['locale', '{locale}'],
@@ -26,13 +35,14 @@ export function resolveOutputPath(
 ): { path: string } | { error: string } {
   const isDir = pattern.endsWith('/')
   // 묶음은 파일이 여럿이라 틀 하나로는 모두 다른 경로를 만들 수 없다.
-  if (out.bundle && !isDir) return { error: `여러 파일을 받는 프로필이라 경로가 / 로 끝나야 합니다: ${pattern}` }
+  if (out.bundle && !isDir) return { error: `this profile produces several files, so its path must end with /: ${pattern}` }
   for (const [axis, token] of AXIS_TOKENS) {
-    if (axes[axis] && !pattern.includes(token)) return { error: `${axis} 값이 여럿이라 경로에 ${token} 이 있어야 합니다: ${pattern}` }
+    if (axes[axis] && !pattern.includes(token))
+      return { error: `the profile has several ${axis} values, so its path needs ${token}: ${pattern}` }
   }
   // 파일 이름은 서버가 준 값이다. 디렉터리 밖으로 나가는 이름은 받지 않는다.
   if (file.name === '' || file.name === '.' || file.name === '..' || /[/\\]/.test(file.name)) {
-    return { error: `파일 이름이 올바르지 않습니다: ${file.name}` }
+    return { error: `invalid file name from the server: ${file.name}` }
   }
 
   const values: Record<string, string | null> = {
@@ -42,13 +52,13 @@ export function resolveOutputPath(
     '{name}': stem(file.name),
   }
   const empty = Object.keys(values).find((token) => values[token] === null && pattern.includes(token))
-  if (empty) return { error: `이 산출물에는 ${empty} 에 넣을 값이 없습니다: ${pattern}` }
+  if (empty) return { error: `this output has no value for ${empty}: ${pattern}` }
   // 한 번에 바꾼다. 차례로 바꾸면 넣은 값 안의 {name} 같은 글자가 다시 바뀐다.
   let path = pattern.replace(/\{(?:locale|device|shot|name)\}/g, (token) => values[token]!)
   if (isDir) path += file.name
 
   const problem = repoPathProblem(path)
-  if (problem) return { error: `풀린 경로가 레포 안의 상대 경로가 아닙니다(${problem}): ${path}` }
+  if (problem) return { error: `resolved path is not a relative path inside the repository (${problem}): ${path}` }
   return { path }
 }
 
@@ -60,7 +70,7 @@ export function suggestOutputPath(profile: string, info: { bundle: boolean; form
   const { locale, device, shot } = info.axes
   // 묶음은 디렉터리에만 받으므로 값이 여럿인 축마다 디렉터리 한 단을 둔다(R47).
   if (info.bundle) return `assets/${profile}/${locale ? '{locale}/' : ''}${device ? '{device}/' : ''}${shot ? '{shot}/' : ''}`
-  if (info.format === null) throw new Error(`템플릿 산출물인데 형식이 없습니다: ${profile}`)
+  if (info.format === null) throw new Error(`template output has no format: ${profile}`)
   if (!locale && !device && !shot) return `assets/${profile}.${info.format}`
   const dir = locale ? `assets/${profile}/{locale}/` : `assets/${profile}/`
   const file = `${device ? '{device}-' : ''}${shot ? '{shot}' : '{name}'}`
