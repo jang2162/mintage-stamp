@@ -4,6 +4,7 @@ import { ApiClient } from '../client.ts'
 import { readToken } from '../credentials.ts'
 import { CliError } from '../errors.ts'
 import type { Io } from '../io.ts'
+import { profileOf } from '../plan-pull.ts'
 import { loadProject, resolveServer } from '../project.ts'
 import { capture } from './capture.ts'
 import { failIfPullFailed, pull, type PullResult } from './pull.ts'
@@ -58,8 +59,9 @@ export function registerSync(program: Command, io: Io): void {
       const pulled = await pull(io, { server: opts.server, json: opts.json })
 
       // 실패한 산출물은 pull 이 서버 목록으로 이미 알렸다. 그 뒤에 실패한 것만 더 찍는다.
+      // 이 레포가 받지 않는 프로필의 실패는 pull 과 같이 세지 않는다.
       const reported = new Set(pulled.failedOutputs.map((o) => o.id))
-      const unreported = jobs.failed.filter((f) => !reported.has(f.outputId))
+      const unreported = jobs.failed.filter((f) => !reported.has(f.outputId) && Object.hasOwn(repo.outputs, profileOf(f.outputId)))
       for (const f of unreported) io.stderr(`failed: ${f.outputId}: ${f.error}\n`)
       if (opts.json) {
         const out: SyncResult = { captured, push: pushed, jobs, pull: pulled }

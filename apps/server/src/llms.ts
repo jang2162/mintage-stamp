@@ -28,9 +28,9 @@ export function llmsText(publicUrl: string): string {
 - \`mintage template\`: \`template put <이름> <파일>\` 로 레포의 템플릿 JSON 을 \`project/<이름>\` 으로 올린다. 설정이 \`project/<이름>\` 을 가리키려면 먼저 올려야 한다. 서버가 거부하면(422) 이슈 줄과 2.
 - \`mintage capture\`: \`mintage.json\` 의 \`capture\` 명령(원본 화면 캡처 등)을 실행한다.
 - \`mintage push\`: \`mintage.json\` 의 \`sources\` 중 바뀐 원본만 올린다. 서버 설정은 바꾸지 않는다. 산출물은 서버가 비동기로 만든다.
-- \`mintage pull\`: \`outputs\` 에 적은 프로필의 산출물을 그 경로로 받고 \`mintage-lock.json\` 을 갱신한다. 받은 뒤 손으로 고친 파일은 서버 쪽이 그대로면 두고, 서버에 새 판이 있으면 덮는다. 둘 다 경고를 남긴다. 서버에서 생성이 실패한 산출물이 있으면 나머지를 다 받은 뒤 그 목록(id 와 오류)을 내고 1 로 끝난다.
-- \`mintage sync\`: capture → push → 생성 완료 대기 → pull 을 한 번에 한다(\`--no-capture\`, \`--timeout <초>\`).
-- \`mintage status\`: 로컬 원본·받은 파일을 서버와 견준다(바뀐 원본, 대기·실패 산출물, 받을 것). 로컬에 없는 원본은 \`not present locally (run mintage capture)\` 안내로만 내고 1 의 이유로 세지 않는다. 최신이면 0, 아니면 1.
+- \`mintage pull\`: \`outputs\` 에 적은 프로필의 산출물을 그 경로로 받고 \`mintage-lock.json\` 을 갱신한다. 받은 뒤 손으로 고친 파일은 서버 쪽이 그대로면 두고, 서버에 새 판이 있으면 덮는다. 둘 다 경고를 남긴다. \`outputs\` 에서 뺀 프로필이나 서버에서 사라진 산출물의 파일은 손대지 않은 것만 지운다. \`outputs\` 가 서버에 없는 프로필을 가리키거나(\`unknown profile <이름>\`) 자리표시자가 모자라면 그 프로필의 기존 파일을 지우지도 갱신하지도 않고 잠금에 둔 채 \`error: outputs.<이름>: …\` 를 내고 1 로 끝난다. 서버에서 생성이 실패한 산출물(\`outputs\` 에 적은 프로필의 것만)이 있으면 나머지를 다 받은 뒤 그 목록(id 와 오류)을 내고 1 로 끝난다. 이 레포가 받지 않는 프로필의 실패는 종료 코드에 들지 않는다.
+- \`mintage sync\`: capture → push → 생성 완료 대기 → pull 을 한 번에 한다(\`--no-capture\`, \`--timeout <초>\`). 종료 코드 규칙은 pull 과 같다.
+- \`mintage status\`: 로컬 원본·받은 파일을 서버와 견준다(바뀐 원본, 대기·실패 산출물, 받을 것). 첫 줄은 서버 설정의 판(\`config v<판>\`)이다. \`outputs\` 가 서버에 없는 프로필을 가리키면 오류 줄을 낸다. 로컬에 없는 원본, 이 레포가 받지 않는 프로필(\`not pulled by this repo: <이름들>\`)과 그 생성 실패(\`failed (not pulled by this repo): …\`)는 안내로만 내고 1 의 이유로 세지 않는다. 최신이면 0, 아니면 1.
 - \`mintage presets\`: 쓸 수 있는 규격 프리셋 표를 본다. 서버가 정해져 있으면 서버의 표(내장 + 사용자 프리셋), 아니면 내장만 보이고 stderr 에 \`built-in presets only (no server configured)\` 를 낸다.
 - \`mintage preset\`: 사용자 프리셋(\`custom/<name>\`, admin 토큰)을 다룬다. \`preset get <id> [--out <파일>]\` 은 \`{ "version": N, "preset": {…} }\`(내장은 판 없이 \`{ "preset": {…} }\` — 복제해 올릴 수 있는 모양)를 낸다. \`preset put <name> <파일>\` 은 파일의 \`version\` 이 있으면 \`If-Match\`, 없으면 새로 만들기(\`If-None-Match: *\`)로 올리고 \`saved custom/<name> v<N>\` 과 프로젝트별 재생성 수를 낸다. 판이 다르면(412)·내장 이름(405)·검증 실패나 쓰는 프로젝트 설정이 깨짐(422)은 2. \`preset rm <name>\` 은 쓰는 프로필이 있으면(409) 그 목록을 내고 2.
 

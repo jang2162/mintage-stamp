@@ -113,3 +113,15 @@ export function listFiles(dir: string): string[] {
   walk(dir)
   return out.sort()
 }
+
+/** 서버 설정을 받아 fn 으로 고친 뒤 지금 판에 맞춰 저장한다. 저장된 판을 돌려준다. */
+export async function editConfig(srv: TestServer, project: string, fn: (config: Record<string, unknown>) => void): Promise<number> {
+  const { version, config } = (await (await api(srv, 'GET', `/projects/${project}/config`)).json()) as {
+    version: number
+    config: Record<string, unknown>
+  }
+  fn(config)
+  const res = await api(srv, 'PUT', `/projects/${project}/config`, config, { 'If-Match': `"v${version}"` })
+  if (res.status !== 200) throw new Error(`edit config: HTTP ${res.status} ${await res.text()}`)
+  return ((await res.json()) as { version: number }).version
+}

@@ -1,5 +1,5 @@
 import type { Command } from 'commander'
-import type { JobsResponse, OutputInfo, SourceInfo } from '@mintage/core/light'
+import type { ConfigResponse, JobsResponse, OutputInfo, SourceInfo } from '@mintage/core/light'
 import { ApiClient } from '../client.ts'
 import { readToken } from '../credentials.ts'
 import { CliError } from '../errors.ts'
@@ -14,11 +14,16 @@ const COMMON = '*'
 
 export type StatusResult = {
   upToDate: boolean
+  /** 서버 설정의 판 번호. */
+  configVersion: number
+  /** 서버 설정에 있지만 이 레포의 outputs 에 없는 프로필과, 그 프로필의 생성 실패. 정보일 뿐 최신 여부에 들지 않는다. */
+  unpulled: { profiles: string[]; failed: { id: string; error: string | null }[] }
   /**
    * `<slot>[<locale>] <path>` 꼴. changed 는 서버와 해시가 다르거나 서버에 없는 것(아직 push 안 함).
    * missing 은 로컬에 없는 원본이다. 서버가 원본의 정본 보관소라 원본을 커밋하지 않는 레포도 있으므로 안내로만 낸다.
    */
   sources: { changed: string[]; missing: string[] }
+  /** 이 레포가 받는 프로필의 산출물만. */
   outputs: { pending: string[]; failed: { id: string; error: string | null; notes: string[] }[] }
   /** 대체 표시 등 생성에 붙은 안내. 문제로 세지 않는다. */
   notes: { id: string; notes: string[] }[]
@@ -42,10 +47,11 @@ export function registerStatus(program: Command, io: Io): void {
       const client = new ApiClient(server, readToken(server, io.env), io.fetch)
       await client.checkApi()
       const base = `/api/v1/projects/${repo.project}`
-      const [outputs, sources, jobs] = await Promise.all([
+      const [outputs, sources, jobs, config] = await Promise.all([
         client.getJson<OutputInfo[]>(`${base}/outputs`),
         client.getJson<SourceInfo[]>(`${base}/sources`),
         client.getJson<JobsResponse>(`${base}/jobs`),
+        client.getJson<ConfigResponse>(`${base}/config`),
       ])
       const disk = diskHasher(root)
       const lock = readLock(root)
@@ -70,12 +76,9 @@ export function registerStatus(program: Command, io: Io): void {
         }
       }
 
+      const plan = planPull(outputs, repo, lock, disk)
       const stale = new Set<string>()
-      for (const o of outputs) {
-        if (o.filesFingerprint === null) continue
-        for (const f of o.files) if (lock?.files[f.path]?.filesFingerprint !== o.filesFingerprint) stale.add(f.path)
-      }
-      const plan = planPull(outputs, lock, disk)
+      for (const t of plan.targets) if (lock?.files[t.path]?.filesFingerprint !== t.filesFingerprint) stale.add(t.path)
       for (const p of plan.download) stale.add(p.path)
       for (const p of plan.remove) stale.add(p)
       for (const e of plan.errors) stale.delete(e.path)
@@ -86,14 +89,23 @@ export function registerStatus(program: Command, io: Io): void {
         .filter(([path, e]) => !failing.has(path) && disk(path) !== e.hash)
         .map(([path]) => path)
 
+      const pulled = (profile: string) => Object.hasOwn(repo.outputs, profile)
+      const mine = outputs.filter((o) => pulled(o.key.profile))
       const result: StatusResult = {
         upToDate: false,
+        configVersion: config.version,
+        unpulled: {
+          profiles: Object.keys(config.config.profiles)
+            .filter((p) => !pulled(p))
+            .sort(),
+          failed: outputs.filter((o) => !pulled(o.key.profile) && o.status === 'failed').map((o) => ({ id: o.id, error: o.error })),
+        },
         sources: { changed, missing },
         outputs: {
-          pending: outputs.filter((o) => o.status === 'pending').map((o) => o.id),
-          failed: outputs.filter((o) => o.status === 'failed').map((o) => ({ id: o.id, error: o.error, notes: o.notes })),
+          pending: mine.filter((o) => o.status === 'pending').map((o) => o.id),
+          failed: mine.filter((o) => o.status === 'failed').map((o) => ({ id: o.id, error: o.error, notes: o.notes })),
         },
-        notes: outputs.filter((o) => o.notes.length > 0).map((o) => ({ id: o.id, notes: o.notes })),
+        notes: mine.filter((o) => o.notes.length > 0).map((o) => ({ id: o.id, notes: o.notes })),
         stale: [...stale].sort(),
         modified: modified.sort(),
         errors: [...sourceErrors, ...plan.errors],
@@ -107,10 +119,13 @@ export function registerStatus(program: Command, io: Io): void {
         io.stdout(`${JSON.stringify(result, null, 2)}\n`)
       } else {
         const lines = [
+          `config v${result.configVersion}`,
+          ...(result.unpulled.profiles.length > 0 ? [`not pulled by this repo: ${result.unpulled.profiles.join(', ')}`] : []),
           ...changed.map((s) => `changed locally: source ${s}`),
           ...missing.map((s) => `not present locally (run mintage capture): source ${s}`),
           ...result.outputs.pending.map((id) => `pending: ${id}`),
           ...result.outputs.failed.map((f) => `failed: ${f.id}: ${f.error ?? 'unknown error'}`),
+          ...result.unpulled.failed.map((f) => `failed (not pulled by this repo): ${f.id}: ${f.error ?? 'unknown error'}`),
           ...result.notes.flatMap((o) => o.notes.map((n) => `note: ${o.id}: ${n}`)),
           ...result.stale.map((p) => `stale: ${p}`),
           ...result.modified.map((p) => `modified locally: ${p}`),

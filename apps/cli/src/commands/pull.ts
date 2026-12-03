@@ -42,7 +42,7 @@ export type PullResult = {
   overwriteModified: string[]
   keepModified: string[]
   failed: { path: string; message: string }[]
-  /** 서버에서 생성이 실패한 산출물. 그 산출물의 옛 파일(있으면)은 그대로 받는다. */
+  /** 서버에서 생성이 실패한 산출물(이 레포가 받는 프로필의 것만). 그 산출물의 옛 파일(있으면)은 그대로 받는다. */
   failedOutputs: { id: string; error: string | null }[]
 }
 
@@ -56,7 +56,8 @@ export type PullOptions = { server?: string; json?: boolean }
 export function failIfPullFailed(result: PullResult): void {
   const problems = [
     ...(result.failedOutputs.length > 0 ? [`${result.failedOutputs.length} output(s) failed`] : []),
-    ...(result.failed.length > 0 ? [`${result.failed.length} file(s) failed`] : []),
+    // 파일별 실패와 경로를 풀지 못한 프로필(outputs.<이름>)을 함께 센다.
+    ...(result.failed.length > 0 ? [`${result.failed.length} error(s)`] : []),
   ]
   if (problems.length > 0) throw new CliError(1, problems.join(', '))
 }
@@ -72,18 +73,15 @@ export async function pull(io: Io, opts: PullOptions): Promise<PullResult> {
   await client.checkApi()
   const outputs = await client.getJson<OutputInfo[]>(`/api/v1/projects/${repo.project}/outputs`)
   const lock = readLock(root)
-  const plan: PullPlan = planPull(outputs, lock, diskHasher(root))
+  const plan: PullPlan = planPull(outputs, repo, lock, diskHasher(root))
   const old = lock?.files ?? {}
 
   // 받지 못한 파일은 디스크가 그대로이므로 옛 잠금 항목을 둔다.
   const files: LockFile['files'] = {}
+  const targets = new Map(plan.targets.map((t) => [t.path, t]))
   const entryFor = (path: string) => {
-    for (const o of outputs) {
-      if (o.filesFingerprint === null) continue
-      const f = o.files.find((x) => x.path === path)
-      if (f) return { outputId: o.id, hash: f.hash, filesFingerprint: o.filesFingerprint }
-    }
-    return undefined
+    const t = targets.get(path)
+    return t && { outputId: t.outputId, hash: t.hash, filesFingerprint: t.filesFingerprint }
   }
   for (const path of plan.keep) files[path] = entryFor(path)!
   // 손댄 파일 중 대상인 것(잠금 = 서버)은 계속 추적한다. 대상이 아닌 것은 잠금에서 놓아준다.
@@ -91,6 +89,8 @@ export async function pull(io: Io, opts: PullOptions): Promise<PullResult> {
     const e = entryFor(path)
     if (e) files[path] = e
   }
+  // 경로를 풀지 못한 프로필의 파일은 잠금에 그대로 둔다.
+  for (const path of plan.keepLocked) files[path] = old[path]!
   for (const { path } of plan.errors) if (old[path]) files[path] = old[path]
 
   const result: PullResult = {
@@ -101,7 +101,7 @@ export async function pull(io: Io, opts: PullOptions): Promise<PullResult> {
     overwriteModified: [],
     keepModified: plan.keepModified,
     failed: [...plan.errors],
-    failedOutputs: outputs.filter((o) => o.status === 'failed').map((o) => ({ id: o.id, error: o.error })),
+    failedOutputs: plan.failedOutputs,
   }
 
   const disk = diskHasher(root)

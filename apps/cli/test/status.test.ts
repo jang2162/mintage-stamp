@@ -1,7 +1,7 @@
 import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { IMAGES, makeRepo, run, waitJobs } from './helpers/repo.ts'
+import { editConfig, IMAGES, makeRepo, projectConfig, run, seedProject, waitJobs } from './helpers/repo.ts'
 import { startTestServer, type TestServer } from './helpers/server.ts'
 
 let server: TestServer
@@ -19,26 +19,88 @@ afterAll(async () => {
 
 type StatusJson = {
   upToDate: boolean
+  configVersion: number
+  unpulled: { profiles: string[]; failed: { id: string; error: string | null }[] }
   sources: { changed: string[]; missing: string[] }
   outputs: { pending: string[]; failed: { id: string; error: string | null; notes: string[] }[] }
   notes: { id: string; notes: string[] }[]
   stale: string[]
   modified: string[]
+  errors: { path: string; message: string }[]
 }
 
-describe('status', () => {
+type Profiles = Record<string, Record<string, unknown>>
+
+/** 서버에 예시 설정(edit 로 고칠 수 있다)을 올리고 예시 레포를 만든다. */
+async function seeded(srv: TestServer, project: string, edit?: (profiles: Profiles) => void) {
+  const config = projectConfig()
+  edit?.(config.profiles as Profiles)
+  const version = await seedProject(srv, project, config)
+  return { ...makeRepo(srv, project, dirs), version }
+}
+
+/** 원본을 올리고 생성을 기다린 뒤 받는다. */
+async function synced(dir: string, project: string) {
+  expect((await run(dir, server, ['push'])).code).toBe(0)
+  await waitJobs(server, project)
+  expect((await run(dir, server, ['pull'])).code).toBe(0)
+}
+
+// 테스트마다 실제 서버가 이미지를 만든다. 기계가 바쁘면 기본 5초를 넘긴다.
+describe('status', { timeout: 30_000 }, () => {
   it('up to date after push and pull', async () => {
-    const { dir } = makeRepo(server, 'status-clean', dirs)
-    expect((await run(dir, server, ['push'])).code).toBe(0)
-    await waitJobs(server, 'status-clean')
-    expect((await run(dir, server, ['pull'])).code).toBe(0)
+    const { dir, version } = await seeded(server, 'status-clean')
+    await synced(dir, 'status-clean')
     const r = await run(dir, server, ['status'])
     expect(r.code, r.err).toBe(0)
+    expect(r.out.split('\n')[0]).toBe(`config v${version}`)
     expect(r.out).toContain('up to date')
+    expect(r.out).not.toContain('not pulled by this repo')
+  })
+
+  it('status shows config version and unpulled profiles', async () => {
+    // 이 레포가 받지 않는 appstore 의 산출물 하나가 실패한다.
+    const { dir, config, write, version } = await seeded(server, 'status-unpulled', (p) => {
+      const shots = p.appstore!.shots as { vars: { title: Record<string, string> } }[]
+      delete shots[0]!.vars.title.en
+    })
+    config.outputs = { 'readme-banner': 'docs/images/banner.png' }
+    write(config)
+    await synced(dir, 'status-unpulled')
+
+    const r = await run(dir, server, ['status'])
+    expect(r.code, r.out).toBe(0)
+    const lines = r.out.split('\n')
+    expect(lines[0]).toBe(`config v${version}`)
+    expect(lines).toContain('not pulled by this repo: appstore, favicon')
+    expect(r.out).toMatch(/^failed \(not pulled by this repo\): appstore\/home\/[^:]+\/en: /m)
+    expect(r.out).not.toMatch(/^failed: /m)
+    expect(r.out).toContain('up to date')
+    const json = JSON.parse((await run(dir, server, ['status', '--json'])).out) as StatusJson
+    expect(json.upToDate).toBe(true)
+    expect(json.configVersion).toBe(version)
+    expect(json.unpulled.profiles).toEqual(['appstore', 'favicon'])
+    expect(json.unpulled.failed.length).toBeGreaterThan(0)
+    expect(json.outputs.failed).toEqual([])
+
+    // 서버 설정이 바뀌면 판이 오르고, 서버에 없는 프로필을 가리키는 outputs 는 오류다.
+    const next = await editConfig(server, 'status-unpulled', (c) => {
+      const p = c.profiles as Profiles
+      p.banner = p['readme-banner']!
+      delete p['readme-banner']
+    })
+    await waitJobs(server, 'status-unpulled')
+    const after = await run(dir, server, ['status'])
+    expect(after.code).toBe(1)
+    expect(after.out.split('\n')[0]).toBe(`config v${next}`)
+    expect(after.out).toContain('error: outputs.readme-banner: unknown profile readme-banner')
+    expect(after.out).toContain('not pulled by this repo: appstore, banner, favicon')
+    // 받지 않게 된 것이 아니라 잠금에 둔 것이라 stale 이 아니다.
+    expect(after.out).not.toContain('stale: docs/images/banner.png')
   })
 
   it('reports changed sources, pending and stale', async () => {
-    const { dir } = makeRepo(idle, 'status-pending', dirs)
+    const { dir } = await seeded(idle, 'status-pending')
     expect((await run(dir, idle, ['push'])).code).toBe(0)
     copyFileSync(join(IMAGES, 'wide.png'), join(dir, 'temp/captures/en/list.png'))
     const r = await run(dir, idle, ['status', '--json'])
@@ -55,14 +117,14 @@ describe('status', () => {
   })
 
   it('status reports failed with error and fallback notes', async () => {
-    const { dir, manifest, write } = makeRepo(idle, 'status-failed', dirs)
-    const profiles = manifest.profiles as Record<string, Record<string, unknown>>
     // 변수가 빠지면 전개 오류로 failed 가 된다.
-    profiles['readme-banner']!.vars = { 'brand.background': '#0f172a', 'brand.foreground': '#ffffff' }
+    const { dir, config, write } = await seeded(idle, 'status-failed', (p) => {
+      p['readme-banner']!.vars = { 'brand.background': '#0f172a', 'brand.foreground': '#ffffff' }
+    })
     // en 판이 없으면 ko 판으로 대체하고 notes 에 적는다.
-    const sources = manifest.sources as Record<string, Record<string, string>>
+    const sources = config.sources as Record<string, Record<string, string>>
     sources['screen-list'] = { ko: 'temp/captures/ko/list.png' }
-    write(manifest)
+    write(config)
     expect((await run(dir, idle, ['push'])).code).toBe(0)
     const r = await run(dir, idle, ['status', '--json'])
     expect(r.code).toBe(1)
@@ -83,17 +145,15 @@ describe('status', () => {
   ] as const) {
     it(`${kind} path is reported, not a crash`, async () => {
       const project = `status-${kind.toLowerCase()}`
-      const { dir } = makeRepo(server, project, dirs)
-      expect((await run(dir, server, ['push'])).code).toBe(0)
-      await waitJobs(server, project)
-      expect((await run(dir, server, ['pull'])).code).toBe(0)
+      const { dir } = await seeded(server, project)
+      await synced(dir, project)
       rmSync(join(dir, 'docs/images'), { recursive: true })
       if (kind === 'EISDIR') mkdirSync(join(dir, 'docs/images'))
       block(dir)
       const r = await run(dir, server, ['status', '--json'])
       expect(r.code).toBe(1)
       expect(r.err).not.toContain('unexpected')
-      const res = JSON.parse(r.out) as StatusJson & { errors: { path: string; message: string }[] }
+      const res = JSON.parse(r.out) as StatusJson
       expect(res.errors.map((e) => e.path)).toEqual(['docs/images/banner.png'])
       expect(res.modified).toEqual([])
       const text = await run(dir, server, ['status'])
@@ -102,10 +162,8 @@ describe('status', () => {
   }
 
   it('a source missing locally is informational, not out of date', async () => {
-    const { dir } = makeRepo(server, 'status-not-present', dirs)
-    expect((await run(dir, server, ['push'])).code).toBe(0)
-    await waitJobs(server, 'status-not-present')
-    expect((await run(dir, server, ['pull'])).code).toBe(0)
+    const { dir } = await seeded(server, 'status-not-present')
+    await synced(dir, 'status-not-present')
     // 원본을 커밋하지 않는 레포의 새 클론: 캡처 결과가 없다.
     rmSync(join(dir, 'temp'), { recursive: true })
     const r = await run(dir, server, ['status'])
@@ -121,14 +179,12 @@ describe('status', () => {
   })
 
   it('reports stale after the server regenerates', async () => {
-    const { dir, manifest, write } = makeRepo(server, 'status-stale', dirs)
-    expect((await run(dir, server, ['push'])).code).toBe(0)
-    await waitJobs(server, 'status-stale')
-    expect((await run(dir, server, ['pull'])).code).toBe(0)
-    const profiles = manifest.profiles as Record<string, Record<string, unknown>>
-    profiles['readme-banner']!.vars = { ...(profiles['readme-banner']!.vars as object), title: 'Changed' }
-    write(manifest)
-    expect((await run(dir, server, ['push'])).code).toBe(0)
+    const { dir } = await seeded(server, 'status-stale')
+    await synced(dir, 'status-stale')
+    await editConfig(server, 'status-stale', (c) => {
+      const banner = (c.profiles as Profiles)['readme-banner']!
+      banner.vars = { ...(banner.vars as object), title: 'Changed' }
+    })
     await waitJobs(server, 'status-stale')
     const r = await run(dir, server, ['status'])
     expect(r.code).toBe(1)

@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { JobsResponse, OutputInfo } from '@mintage/core/light'
 import { readLock } from '../src/lock.ts'
-import { makeRepo, run } from './helpers/repo.ts'
+import { makeRepo, projectConfig, run, seedProject, type Repo } from './helpers/repo.ts'
 import { startTestServer, type TestServer } from './helpers/server.ts'
 
 type SyncJson = {
@@ -34,29 +34,40 @@ async function get<T>(srv: TestServer, path: string): Promise<{ status: number; 
   return { status: res.status, body: (await res.json()) as T }
 }
 
+type Profiles = Record<string, Record<string, unknown>>
+
+/** 서버에 예시 설정(edit 로 고칠 수 있다)을 올리고 예시 레포를 만든다. */
+async function seeded(project: string, srv = server, edit?: (profiles: Profiles) => void): Promise<Repo> {
+  const config = projectConfig()
+  edit?.(config.profiles as Profiles)
+  await seedProject(srv, project, config)
+  return makeRepo(srv, project, dirs)
+}
+
 /** 캡처 결과(temp/captures)를 치워 두고, capture 가 그것을 다시 만들게 한다. */
-function captureRepo(project: string, srv = server) {
-  const repo = makeRepo(srv, project, dirs)
+async function captureRepo(project: string) {
+  const repo = await seeded(project)
   renameSync(join(repo.dir, 'temp/captures'), join(repo.dir, 'stash'))
-  repo.manifest.capture = 'mkdir -p temp && cp -R stash temp/captures'
-  repo.write(repo.manifest)
+  repo.config.capture = 'mkdir -p temp && cp -R stash temp/captures'
+  repo.write(repo.config)
   return repo
 }
 
-describe('capture', () => {
+// 테스트마다 실제 서버가 이미지를 만든다. 기계가 바쁘면 기본 5초를 넘긴다.
+describe('capture', { timeout: 30_000 }, () => {
   it('without capture in mintage.json is a usage error', async () => {
-    const { dir, manifest, write } = makeRepo(server, 'capture-none', dirs)
-    delete manifest.capture
-    write(manifest)
+    const { dir, config, write } = makeRepo(server, 'capture-none', dirs)
+    delete config.capture
+    write(config)
     const r = await run(dir, server, ['capture'])
     expect(r.code).toBe(2)
     expect(r.err).toContain('capture')
   })
 
   it('sync runs capture with locales env', async () => {
-    const { dir, manifest, write } = makeRepo(server, 'sync-locales', dirs)
-    manifest.capture = 'printf %s "$MINTAGE_LOCALES" > locales.txt; echo captured-out; echo captured-err >&2'
-    write(manifest)
+    const { dir, config, write } = await seeded('sync-locales')
+    config.capture = 'printf %s "$MINTAGE_LOCALES" > locales.txt; echo captured-out; echo captured-err >&2'
+    write(config)
     const r = await run(dir, server, ['sync', '--json'], undefined, ENV)
     expect(r.code, r.err).toBe(0)
     expect(readFileSync(join(dir, 'locales.txt'), 'utf8')).toBe('ko,en')
@@ -68,9 +79,9 @@ describe('capture', () => {
   })
 
   it('capture runs in the mintage.json directory and streams output', async () => {
-    const { dir, manifest, write } = makeRepo(server, 'capture-cwd', dirs)
-    manifest.capture = 'pwd -P > where.txt; echo hello'
-    write(manifest)
+    const { dir, config, write } = makeRepo(server, 'capture-cwd', dirs)
+    config.capture = 'pwd -P > where.txt; echo hello'
+    write(config)
     const r = await run(join(dir, 'brand'), server, ['capture'], undefined, ENV)
     expect(r.code, r.err).toBe(0)
     expect(r.out).toContain('hello')
@@ -78,18 +89,28 @@ describe('capture', () => {
   })
 })
 
-describe('sync', () => {
-  it('sync end to end', async () => {
-    const { dir } = captureRepo('sync-e2e')
+// 테스트마다 실제 서버가 이미지를 만든다. 기계가 바쁘면 기본 5초를 넘긴다.
+describe('sync', { timeout: 30_000 }, () => {
+  it('sync end to end with new shape', async () => {
+    const { dir, config, write } = await captureRepo('sync-e2e')
+    // favicon 은 받지 않는다.
+    delete (config.outputs as Record<string, string>).favicon
+    write(config)
     const r = await run(dir, server, ['sync'], undefined, ENV)
     expect(r.code, r.err).toBe(0)
     expect(existsSync(join(dir, 'temp/captures/ko/home.png'))).toBe(true)
     const { body: outs } = await get<OutputInfo[]>(server, '/api/v1/projects/sync-e2e/outputs')
-    const files = outs.flatMap((o) => o.files)
-    expect(files.length).toBeGreaterThan(0)
+    const mine = outs.filter((o) => o.key.profile !== 'favicon')
     const lock = readLock(dir)!
-    expect(Object.keys(lock.files).sort()).toEqual(files.map((f) => f.path).sort())
-    for (const f of files) expect(existsSync(join(dir, f.path))).toBe(true)
+    expect(
+      Object.values(lock.files)
+        .map((e) => e.hash)
+        .sort(),
+    ).toEqual(mine.flatMap((o) => o.files.map((f) => f.hash)).sort())
+    expect(Object.keys(lock.files)).toContain('docs/images/banner.png')
+    expect(Object.keys(lock.files)).toContain('fastlane/screenshots/en-US/iphone-6.9-home.png')
+    expect(Object.keys(lock.files).some((p) => p.startsWith('public/'))).toBe(false)
+    for (const p of Object.keys(lock.files)) expect(existsSync(join(dir, p))).toBe(true)
 
     const again = await run(dir, server, ['sync', '--json'], undefined, ENV)
     expect(again.code, again.err).toBe(0)
@@ -102,18 +123,18 @@ describe('sync', () => {
   })
 
   it('--no-capture skips capture', async () => {
-    const { dir, manifest, write } = makeRepo(server, 'sync-nocapture', dirs)
-    manifest.capture = 'exit 7'
-    write(manifest)
+    const { dir, config, write } = await seeded('sync-nocapture')
+    config.capture = 'exit 7'
+    write(config)
     const r = await run(dir, server, ['sync', '--no-capture', '--json'], undefined, ENV)
     expect(r.code, r.err).toBe(0)
     expect((JSON.parse(r.out) as SyncJson).captured).toBe(false)
   })
 
   it('capture failure stops before push', async () => {
-    const { dir, manifest, write } = makeRepo(server, 'sync-capfail', dirs)
-    manifest.capture = 'exit 3'
-    write(manifest)
+    const { dir, config, write } = makeRepo(server, 'sync-capfail', dirs)
+    config.capture = 'exit 3'
+    write(config)
     const r = await run(dir, server, ['sync'], undefined, ENV)
     expect(r.code).toBe(1)
     expect(r.err).toContain('capture failed (exit 3)')
@@ -122,11 +143,12 @@ describe('sync', () => {
   })
 
   it('failed outputs exit 1 but others pulled', async () => {
-    const { dir, manifest, write } = makeRepo(server, 'sync-failed', dirs)
-    delete manifest.capture
-    const profiles = manifest.profiles as Record<string, { shots?: { id: string; vars: { title: Record<string, string> } }[] }>
-    delete profiles.appstore!.shots![0]!.vars.title.en
-    write(manifest)
+    const { dir, config, write } = await seeded('sync-failed', server, (p) => {
+      const shots = p.appstore!.shots as { vars: { title: Record<string, string> } }[]
+      delete shots[0]!.vars.title.en
+    })
+    delete config.capture
+    write(config)
     const r = await run(dir, server, ['sync'], undefined, ENV)
     expect(r.code).toBe(1)
     expect(r.err).toMatch(/failed/)
@@ -136,14 +158,22 @@ describe('sync', () => {
     for (const o of outs.filter((x) => x.status === 'failed')) expect(r.err.split(`failed: ${o.id}:`).length - 1).toBe(1)
     const done = outs.filter((o) => o.status === 'done').flatMap((o) => o.files)
     expect(done.length).toBeGreaterThan(0)
-    for (const f of done) expect(existsSync(join(dir, f.path))).toBe(true)
-    expect(Object.keys(readLock(dir)!.files).length).toBeGreaterThanOrEqual(done.length)
+    const pulled = Object.values(readLock(dir)!.files).map((e) => e.hash)
+    for (const f of done) expect(pulled).toContain(f.hash)
+    for (const p of Object.keys(readLock(dir)!.files)) expect(existsSync(join(dir, p))).toBe(true)
+
+    // 이 레포가 받지 않는 프로필의 실패는 종료 코드에 영향이 없다(pull 과 같은 규칙).
+    delete (config.outputs as Record<string, string>).appstore
+    write(config)
+    const unmapped = await run(dir, server, ['sync'], undefined, ENV)
+    expect(unmapped.code, unmapped.err).toBe(0)
+    expect(unmapped.err).not.toMatch(/^failed: /m)
   })
 
   it('timeout exits 1', async () => {
-    const { dir, manifest, write } = makeRepo(stalled, 'sync-timeout', dirs)
-    delete manifest.capture
-    write(manifest)
+    const { dir, config, write } = await seeded('sync-timeout', stalled)
+    delete config.capture
+    write(config)
     const started = Date.now()
     const r = await run(dir, stalled, ['sync', '--timeout', '2'], undefined, ENV)
     expect(r.code).toBe(1)
