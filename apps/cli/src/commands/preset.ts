@@ -53,6 +53,14 @@ export function registerPreset(program: Command, io: Io): void {
       } else {
         const res = await client.getJsonOrNull<PresetInfo>(`/api/v1/presets/${encodeURIComponent(id)}`)
         if (!res) throw new CliError(2, `no preset ${id}`, 'see mintage presets')
+        // 묶음 프리셋은 사용자 프리셋으로 만들 수 없다(템플릿 종류만 올라간다). 복제 모양을 내지 않는다.
+        if (res.kind !== 'template') {
+          throw new CliError(
+            2,
+            `${id} is a built-in bundle preset; built-in bundle presets cannot be cloned`,
+            'only template presets can be cloned',
+          )
+        }
         // 내장 프리셋은 판이 없다. 서버가 정하는 칸을 빼면 그대로 사용자 프리셋으로 올릴 수 있는 모양이다.
         const { id: _id, kind: _kind, version: _version, target: _target, builtin: _builtin, usedBy: _usedBy, ...def } = res
         file = { preset: def }
