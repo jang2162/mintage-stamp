@@ -1,27 +1,27 @@
 import {
-  builtinPresets,
   builtinTemplates,
   canonicalJson,
-  expandManifest,
+  expandProject,
   FontSet,
   loadBundledFonts,
   outputKeyId,
   parseFontFile,
-  parseManifest,
+  parseProjectConfig,
   parseTemplate,
 } from '@mintage/core'
-import type { ManifestPushResponse, SourceIndex, TemplateDoc } from '@mintage/core'
+import type { ManifestPushResponse, PresetRegistry, SourceIndex, TemplateDoc } from '@mintage/core'
 import type { BlobStore } from './blobs.ts'
 import type { Db } from './db.ts'
 import * as fontsRepo from './repo/fonts.ts'
 import * as jobs from './repo/jobs.ts'
-import * as manifests from './repo/manifests.ts'
+import * as configs from './repo/configs.ts'
 import * as outputs from './repo/outputs.ts'
 import * as projects from './repo/projects.ts'
 import * as sources from './repo/sources.ts'
 import * as templates from './repo/templates.ts'
 
-export type ReconcileDeps = { db: Db; blobs: BlobStore; fontHashes: string[] }
+/** presets 는 설정 검증과 전개가 함께 쓰는 레지스트리다 — 한 재조정 안에서 둘이 다른 목록을 보지 않게 한 자리에서 받는다. */
+export type ReconcileDeps = { db: Db; blobs: BlobStore; fontHashes: string[]; presets: PresetRegistry }
 
 /** 번들 Pretendard 뒤에 DB 에 등록된 폰트를 붙인다. hashes 는 지문에 들어가는 폰트 해시 목록이다. */
 export async function loadFontSet(db: Db, blobs: BlobStore): Promise<{ fonts: FontSet; hashes: string[] }> {
@@ -102,18 +102,23 @@ export function inTransaction<T>(db: Db, fn: () => T): T {
   }
 }
 
-/** 매니페스트를 다시 전개해 지문이 달라진 산출물만 작업으로 넣는다. */
+/** 프로젝트 템플릿 이름들. 설정의 project/<name> 참조는 이 안에 있어야 한다. */
+export function templateNames(db: Db, project: string): string[] {
+  return templates.list(db, project).map((t) => t.name)
+}
+
+/** 현재 판의 설정을 다시 전개해 지문이 달라진 산출물만 작업으로 넣는다. */
 export function reconcile(deps: ReconcileDeps, project: string): ManifestPushResponse {
   const { db, blobs } = deps
   return inTransaction(db, () => {
     const counts: ManifestPushResponse = { outputs: 0, queued: 0, unchanged: 0, failed: 0, removed: 0 }
-    const stored = manifests.get(db, project)
+    const stored = configs.current(db, project)
     if (!stored) return counts
 
-    const manifest = parseManifest(JSON.parse(stored.json), builtinPresets)
+    const config = parseProjectConfig(JSON.parse(stored.json), deps.presets, { templateNames: templateNames(db, project) })
     const loaded = loadProjectTemplates(db, blobs, project)
-    const expanded = expandManifest(manifest, sourceIndex(db, project), {
-      presets: builtinPresets,
+    const expanded = expandProject(config, sourceIndex(db, project), {
+      presets: deps.presets,
       templates: loaded.templates,
       fontHashes: deps.fontHashes,
     })
@@ -190,7 +195,7 @@ export type ProjectReconcileResult = { project: string; result: ManifestPushResp
 
 /**
  * 모든 프로젝트를 재조정한다(기동 시, 폰트가 바뀌었을 때).
- * 한 프로젝트가 실패해도(저장된 매니페스트를 새 코어가 거부하는 등) 나머지는 계속 돌고, 결과는 프로젝트마다 돌려준다.
+ * 한 프로젝트가 실패해도(저장된 설정을 새 코어가 거부하는 등) 나머지는 계속 돌고, 결과는 프로젝트마다 돌려준다.
  */
 export function reconcileAll(deps: ReconcileDeps): ProjectReconcileResult[] {
   return projects.list(deps.db).map((project) => {

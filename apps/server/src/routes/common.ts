@@ -1,4 +1,4 @@
-import { PROJECT_PATTERN } from '@mintage/core'
+import { builtinPresets, PROJECT_PATTERN } from '@mintage/core'
 import type { ManifestPushResponse } from '@mintage/core'
 import type { Context, MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
@@ -36,16 +36,17 @@ export const bodyBytes = async (c: Context): Promise<Uint8Array> => new Uint8Arr
 /** JSON 본문. 읽지 못하면 undefined. */
 export const bodyJson = (c: Context): Promise<unknown> => c.req.json().catch(() => undefined)
 
-async function reconcileDeps(c: Context<AppEnv>): Promise<ReconcileDeps & { queue: JobQueue }> {
+/** 재조정에 넘길 의존성. 설정 검증도 같은 presets 를 써야 하므로 설정 라우트도 이것을 받는다. */
+export async function reconcileDeps(c: Context<AppEnv>): Promise<ReconcileDeps & { queue: JobQueue }> {
   const { db, blobs, queue } = writeDeps(c)
-  return { db, blobs, queue, fontHashes: await currentFontHashes(db) }
+  return { db, blobs, queue, fontHashes: await currentFontHashes(db), presets: builtinPresets }
 }
 
 /**
  * write 를 먼저 커밋하고, 바뀐 것이 있으면 그 뒤에 프로젝트를 재조정하고 워커를 깨운다.
  * write 가 changed: false 를 돌려주면 재조정도 깨우기도 하지 않는다.
- * 재조정 실패(저장된 매니페스트를 새 core 가 거부하는 등)는 쓰기를 되돌리지 않는다 — 남기고 reconcileError 로 돌려준다.
- * 업로드는 성공으로 답하고, 매니페스트 push 처럼 재조정 결과가 응답인 쪽만 그 오류를 던진다.
+ * 재조정 실패(저장된 설정을 새 core 가 거부하는 등)는 쓰기를 되돌리지 않는다 — 남기고 reconcileError 로 돌려준다.
+ * 업로드는 성공으로 답한다. 재조정 결과가 응답인 설정 저장은 이 함수를 쓰지 않는다(저장과 재조정을 한 트랜잭션에 둔다).
  */
 export async function writeAndReconcile<T>(
   c: Context<AppEnv>,

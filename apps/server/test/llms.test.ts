@@ -72,7 +72,12 @@ describe('llms.txt', () => {
     expect(t).toContain('filesFingerprint')
     expect(t).toContain('issues')
     expect(t).toContain('created')
-    expect(t).toContain('{ outputs, queued, unchanged, failed, removed }')
+    expect(t).toContain('{ version, outputs, queued, unchanged, failed, removed }')
+    // 설정 저장은 판 확인이 필수다.
+    expect(t).toContain('If-Match: "v<판>"')
+    for (const code of ['428 `precondition_required`', '412 `version_conflict`', '422 `invalid_config`']) expect(t).toContain(code)
+    expect(t).toContain('?name=<파일 이름>')
+    expect(t).not.toContain('manifest')
     expect(t).toMatch(/종료 중/)
   })
 
@@ -84,8 +89,8 @@ describe('llms.txt', () => {
     expect(usage).toContain('--server')
     // sync 는 capture → push → 기다림 → pull 이다.
     expect(usage).toMatch(/`mintage sync`[^\n]*capture[^\n]*push[^\n]*pull/)
-    // project/<name> 을 가리키는 매니페스트는 templates 에 선언해야 한다.
-    expect(t).toMatch(/project\/<name>[^\n]*templates/)
+    // project/<name> 을 가리키는 설정보다 템플릿을 먼저 올려야 한다.
+    expect(t).toMatch(/project\/<name>[^\n]*먼저 올려야/)
   })
 
   it('llms lists exactly the registered api routes', async () => {

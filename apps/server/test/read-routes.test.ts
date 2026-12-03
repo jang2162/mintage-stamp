@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { builtinPresets, expandManifest, formatPresetTable, outputKeyId, parseManifest } from '@mintage/core'
-import type { ApiError, JobsResponse, OutputInfo, Preset } from '@mintage/core'
+import { builtinPresets, expandProject, formatPresetTable, outputKeyId, parseProjectConfig } from '@mintage/core'
+import type { JobsResponse, OutputInfo, Preset } from '@mintage/core'
 import { describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.ts'
 import { BlobStore } from '../src/blobs.ts'
@@ -15,7 +15,7 @@ import { JobQueue } from '../src/worker.ts'
 
 const FIXTURES = new URL('../../../packages/core/test/fixtures/', import.meta.url)
 const fixture = (path: string): Uint8Array<ArrayBuffer> => new Uint8Array(readFileSync(new URL(path, FIXTURES)))
-const exampleManifest = (): Record<string, any> => JSON.parse(readFileSync(new URL('manifest.example.json', FIXTURES), 'utf8'))
+const exampleConfig = (): Record<string, any> => JSON.parse(readFileSync(new URL('project-config.example.json', FIXTURES), 'utf8'))
 
 const ADMIN = 'a'.repeat(32)
 const P = 'tote-notes'
@@ -30,7 +30,7 @@ function setup() {
     db,
     blobs,
     concurrency: 2,
-    generate: async () => [{ name: 'x/out.png', bytes: GENERATED, contentType: 'image/png' }],
+    generate: async () => [{ name: 'out.png', bytes: GENERATED, contentType: 'image/png' }],
   })
   const app = createApp({ config, db, blobs, queue })
   const get = (path: string) => app.request(path, { headers: { Authorization: `Bearer ${ADMIN}` } })
@@ -42,10 +42,11 @@ function setup() {
 async function withOutputs() {
   const env = setup()
   expect((await env.send('PUT', `/api/v1/projects/${P}`)).status).toBe(200)
-  expect(
-    (await env.send('PUT', `/api/v1/projects/${P}/manifest`, JSON.stringify(exampleManifest()), { 'content-type': 'application/json' }))
-      .status,
-  ).toBe(200)
+  const saved = await env.send('PUT', `/api/v1/projects/${P}/config`, JSON.stringify(exampleConfig()), {
+    'content-type': 'application/json',
+    'If-Match': '"v1"',
+  })
+  expect(saved.status).toBe(200)
   expect((await env.send('PUT', `/api/v1/projects/${P}/sources/logo`, PNG)).status).toBe(201)
   return env
 }
@@ -117,8 +118,8 @@ describe('jobs wait', () => {
 describe('outputs', () => {
   it('outputs list matches expansion', async () => {
     const env = await withOutputs()
-    const manifest = parseManifest(exampleManifest(), builtinPresets)
-    const expanded = expandManifest(manifest, sourceIndex(env.db, P), {
+    const config = parseProjectConfig(exampleConfig(), builtinPresets, { templateNames: [] })
+    const expanded = expandProject(config, sourceIndex(env.db, P), {
       presets: builtinPresets,
       templates: loadProjectTemplates(env.db, env.blobs, P).templates,
       fontHashes: [],
@@ -128,6 +129,18 @@ describe('outputs', () => {
     expect(list.map((o) => o.id)).toEqual(list.map((o) => o.id).sort())
   })
 
+  it('outputs carry what the client needs to resolve paths', async () => {
+    const env = await withOutputs()
+    const list = (await (await env.get(`/api/v1/projects/${P}/outputs`)).json()) as OutputInfo[]
+    const byId = (id: string) => list.find((o) => o.id === id)!
+    expect(byId('favicon/-/-/-')).toMatchObject({ bundle: true, localeDir: null, format: null })
+    expect(byId('readme-banner/-/-/en')).toMatchObject({ bundle: false, localeDir: 'en', format: 'png' })
+    // appstore 의 localeMap 이 적용된 디렉터리 이름이다. 전개에 실패한 행(원본 없음)도 같은 값을 낸다.
+    const appstore = byId('appstore/home/iphone-6.9/en')
+    expect(appstore.status).toBe('failed')
+    expect(appstore).toMatchObject({ bundle: false, localeDir: 'en-US', format: 'png' })
+  })
+
   it('download returns stored bytes with etag', async () => {
     const env = await withOutputs()
     env.queue.start()
@@ -135,7 +148,9 @@ describe('outputs', () => {
     const list = (await (await env.get(`/api/v1/projects/${P}/outputs`)).json()) as OutputInfo[]
     const done = list.find((o) => o.status === 'done')!
     const file = done.files[0]!
-    const url = `/api/v1/projects/${P}/outputs/${encodeURIComponent(done.id)}/files?path=${encodeURIComponent(file.path)}`
+    expect(file.name).toBe('out.png')
+    const base = `/api/v1/projects/${P}/outputs/${encodeURIComponent(done.id)}/files`
+    const url = `${base}?name=${encodeURIComponent(file.name)}`
     const res = await env.get(url)
     expect(res.status).toBe(200)
     const bytes = new Uint8Array(await res.arrayBuffer())
@@ -152,7 +167,10 @@ describe('outputs', () => {
     expect((await env.get(`/api/v1/blobs/${'0'.repeat(64)}`)).status).toBe(404)
     expect((await env.get(`/api/v1/blobs/not-a-hash`)).status).toBe(404)
     expect((await env.get(`${url}x`)).status).toBe(404)
-    expect((await env.get(`/api/v1/projects/${P}/outputs/${encodeURIComponent('no/-/-/-')}/files?path=a`)).status).toBe(404)
+    expect((await env.get(base)).status).toBe(400)
+    // 옛 ?path= 쿼리는 받지 않는다.
+    expect((await env.get(`${base}?path=${encodeURIComponent(file.name)}`)).status).toBe(400)
+    expect((await env.get(`/api/v1/projects/${P}/outputs/${encodeURIComponent('no/-/-/-')}/files?name=a`)).status).toBe(404)
     await env.queue.stop()
   })
 })
@@ -183,33 +201,6 @@ describe('outputs filesFingerprint', () => {
       expect(o.files).toEqual(prev.files)
       expect(o.filesFingerprint).toBe(prev.fingerprint)
     }
-  })
-})
-
-describe('manifest', () => {
-  it('returns the stored manifest to a read token, 404 before one is pushed', async () => {
-    const env = setup()
-    expect((await env.send('PUT', `/api/v1/projects/${P}`)).status).toBe(200)
-    const issued = await env.send('POST', '/api/v1/tokens', JSON.stringify({ name: 'ci', scope: 'read' }), {
-      'content-type': 'application/json',
-    })
-    const { token } = (await issued.json()) as { token: string }
-    const read = (path: string) => env.app.request(path, { headers: { Authorization: `Bearer ${token}` } })
-
-    const missing = await read(`/api/v1/projects/${P}/manifest`)
-    expect(missing.status).toBe(404)
-    expect(((await missing.json()) as ApiError).error.code).toBe('not_found')
-
-    const manifest = exampleManifest()
-    const put = await env.send('PUT', `/api/v1/projects/${P}/manifest`, JSON.stringify(manifest), { 'content-type': 'application/json' })
-    expect(put.status).toBe(200)
-    const res = await read(`/api/v1/projects/${P}/manifest`)
-    expect(res.status).toBe(200)
-    expect(res.headers.get('content-type')).toMatch(/^application\/json/)
-    expect(await res.json()).toEqual(manifest)
-
-    expect((await env.app.request(`/api/v1/projects/${P}/manifest`)).status).toBe(401)
-    expect((await read('/api/v1/projects/nope/manifest')).status).toBe(404)
   })
 })
 

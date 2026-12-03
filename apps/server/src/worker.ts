@@ -159,7 +159,7 @@ export class JobQueue {
     const expanded = JSON.parse(out.expandedJson) as ExpandedOutput
     const files = await this.#generate(expanded, await this.#context(job.project, expanded))
     const stored: OutputFile[] = files.map((f) => ({
-      path: f.name,
+      name: f.name,
       hash: blobs.put(f.bytes),
       contentType: f.contentType,
       size: f.bytes.length,

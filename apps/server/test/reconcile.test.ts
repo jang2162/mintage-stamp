@@ -1,7 +1,8 @@
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { canonicalJson, sha256Hex } from '@mintage/core'
+import { builtinPresets, canonicalJson, sha256Hex } from '@mintage/core'
+import type { PresetRegistry } from '@mintage/core'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { BlobStore } from '../src/blobs.ts'
 import { openDb } from '../src/db.ts'
@@ -9,7 +10,7 @@ import type { Db } from '../src/db.ts'
 import { loadFontSet, projectTemplates, reconcile, reconcileAll, sourceIndex } from '../src/reconcile.ts'
 import * as jobs from '../src/repo/jobs.ts'
 import type { JobRow } from '../src/repo/jobs.ts'
-import * as manifests from '../src/repo/manifests.ts'
+import * as configs from '../src/repo/configs.ts'
 import * as outputs from '../src/repo/outputs.ts'
 import * as projects from '../src/repo/projects.ts'
 import * as sources from '../src/repo/sources.ts'
@@ -17,7 +18,7 @@ import * as templates from '../src/repo/templates.ts'
 
 const FIXTURES = new URL('../../../packages/core/test/fixtures/', import.meta.url)
 const image = (name: string): Uint8Array => new Uint8Array(readFileSync(new URL(`images/${name}`, FIXTURES)))
-const exampleManifest = (): Record<string, any> => JSON.parse(readFileSync(new URL('manifest.example.json', FIXTURES), 'utf8'))
+const exampleConfig = (): Record<string, any> => JSON.parse(readFileSync(new URL('project-config.example.json', FIXTURES), 'utf8'))
 
 const P = 'tote-notes'
 // readme-banner 1(en) + favicon 1 + appstore 2 기기 × 2 장 × 2 언어
@@ -25,9 +26,9 @@ const TOTAL = 10
 
 let fontHashes: string[]
 
-type Env = { db: Db; blobs: BlobStore; deps: { db: Db; blobs: BlobStore; fontHashes: string[] } }
+type Env = { db: Db; blobs: BlobStore; deps: { db: Db; blobs: BlobStore; fontHashes: string[]; presets: PresetRegistry } }
 
-function setup(manifest: Record<string, any> = exampleManifest()): Env {
+function setup(config: Record<string, any> = exampleConfig()): Env {
   const db = openDb(':memory:')
   const blobs = new BlobStore(mkdtempSync(join(tmpdir(), 'mintage-reconcile-')))
   projects.ensure(db, P)
@@ -39,8 +40,8 @@ function setup(manifest: Record<string, any> = exampleManifest()): Env {
     put('screen-home', locale, 'screen-portrait.png')
     put('screen-list', locale, 'screen-portrait.png')
   }
-  manifests.put(db, P, JSON.stringify(manifest))
-  return { db, blobs, deps: { db, blobs, fontHashes } }
+  configs.insert(db, P, JSON.stringify(config), null)
+  return { db, blobs, deps: { db, blobs, fontHashes, presets: builtinPresets } }
 }
 
 function jobsOf(db: Db): JobRow[] {
@@ -108,9 +109,9 @@ describe('reconcile', () => {
   it('removed profile deletes outputs', () => {
     const { db, deps } = setup()
     reconcile(deps, P)
-    const m = exampleManifest()
+    const m = exampleConfig()
     delete m.profiles.appstore
-    manifests.put(db, P, JSON.stringify(m))
+    configs.insert(db, P, JSON.stringify(m), null)
 
     expect(reconcile(deps, P)).toEqual({ outputs: 2, queued: 2, unchanged: 0, failed: 0, removed: 8 })
     expect(outputs.list(db, P).map((o) => o.id)).toEqual(['favicon/-/-/-', 'readme-banner/-/-/en'])
@@ -124,9 +125,9 @@ describe('reconcile', () => {
   it('expansion error stored as failed', () => {
     const { db, deps } = setup()
     reconcile(deps, P)
-    const m = exampleManifest()
+    const m = exampleConfig()
     delete m.profiles.appstore.shots[0].vars.title.en
-    manifests.put(db, P, JSON.stringify(m))
+    configs.insert(db, P, JSON.stringify(m), null)
 
     expect(reconcile(deps, P)).toEqual({ outputs: TOTAL, queued: TOTAL - 2, unchanged: 0, failed: 2, removed: 0 })
     const failed = outputs.list(db, P).filter((o) => o.status === 'failed')
@@ -144,18 +145,19 @@ describe('reconcile', () => {
     }
   })
 
-  it('changing only out requeues that profile', () => {
+  it('reconciles the latest config version', () => {
     const { db, deps } = setup()
     reconcile(deps, P)
     completeAll(db)
-    const m = exampleManifest()
-    m.profiles['readme-banner'].out = 'docs/images/banner-2.png'
-    manifests.put(db, P, JSON.stringify(m))
-
+    // 같은 내용의 새 판은 아무것도 다시 만들지 않는다.
+    configs.insert(db, P, JSON.stringify(exampleConfig()), null)
+    expect(reconcile(deps, P)).toEqual({ outputs: TOTAL, queued: 0, unchanged: TOTAL, failed: 0, removed: 0 })
+    // 옛 판이 아니라 최신 판을 따른다.
+    const m = exampleConfig()
+    m.profiles['readme-banner'].vars.title = 'Tote Notes 2'
+    configs.insert(db, P, JSON.stringify(m), null)
     expect(reconcile(deps, P)).toEqual({ outputs: TOTAL, queued: 1, unchanged: TOTAL - 1, failed: 0, removed: 0 })
-    const banner = outputs.get(db, P, 'readme-banner/-/-/en')!
-    expect(banner.status).toBe('pending')
-    expect(JSON.parse(banner.expandedJson).outPath).toBe('docs/images/banner-2.png')
+    expect(outputs.get(db, P, 'readme-banner/-/-/en')!.status).toBe('pending')
   })
 
   it('matching fingerprint still refreshes stored expansion and notes', () => {
@@ -169,7 +171,7 @@ describe('reconcile', () => {
     expect(jobsOf(db)).toHaveLength(before)
     for (const o of outputs.list(db, P)) {
       expect(o.status).toBe('done')
-      expect(JSON.parse(o.expandedJson).outPath).toBeTypeOf('string')
+      expect(JSON.parse(o.expandedJson).bundle).toBeTypeOf('boolean')
       expect(o.notesJson).not.toBe('["stale"]')
     }
   })
@@ -177,10 +179,9 @@ describe('reconcile', () => {
   it('unreadable project template fails its outputs with the cause', () => {
     const { db, blobs, deps } = setup()
     templates.put(db, P, 'broken', blobs.put(new TextEncoder().encode('{ not json')))
-    const m = exampleManifest()
+    const m = exampleConfig()
     m.profiles['readme-banner'].template = 'project/broken'
-    m.templates = { broken: 'broken.json' }
-    manifests.put(db, P, JSON.stringify(m))
+    configs.insert(db, P, JSON.stringify(m), null)
 
     expect(reconcile(deps, P)).toMatchObject({ outputs: TOTAL, failed: 1 })
     const banner = outputs.get(db, P, 'readme-banner/-/-/en')!
@@ -240,7 +241,7 @@ describe('reconcile', () => {
     expect(forOutput[1].fingerprint).toBe(outputs.get(db, P, id)!.fingerprint)
   })
 
-  it('project without manifest returns zeros', () => {
+  it('project without config returns zeros', () => {
     const { db, deps } = setup()
     projects.ensure(db, 'empty')
     expect(reconcile(deps, 'empty')).toEqual({ outputs: 0, queued: 0, unchanged: 0, failed: 0, removed: 0 })
@@ -257,11 +258,11 @@ describe('reconcile', () => {
     expect(jobsOf(db).filter((j) => j.status === 'queued')).toHaveLength(TOTAL)
   })
 
-  it('reconcileAll isolates a project whose manifest no longer parses', () => {
+  it('reconcileAll isolates a project whose config no longer parses', () => {
     const { db, deps } = setup()
     // 'a-broken' 이 P 보다 먼저 돌아 실패 뒤에도 계속 가는지 본다.
     projects.ensure(db, 'a-broken')
-    manifests.put(db, 'a-broken', JSON.stringify({ project: 'a-broken', profiles: { x: { preset: 'nope' } } }))
+    configs.insert(db, 'a-broken', JSON.stringify({ locales: ['en'], profiles: { x: { preset: 'nope' } } }), null)
     const results = reconcileAll(deps)
     expect(results.map((r) => r.project)).toEqual(['a-broken', P])
     const broken = results[0]

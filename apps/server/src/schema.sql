@@ -30,10 +30,15 @@ CREATE TABLE fonts (
   PRIMARY KEY (name, weight, style)
 );
 
-CREATE TABLE manifests (
-  project TEXT PRIMARY KEY REFERENCES projects(slug),
+-- 프로젝트 설정의 판. 최신 판이 현재 설정이고, 저장·되돌리기마다 새 판이 붙는다(이력은 지우지 않는다).
+-- token_id 는 저장한 토큰. 관리자 토큰은 tokens 에 없으므로 NULL 이다.
+CREATE TABLE project_configs (
+  project TEXT NOT NULL REFERENCES projects(slug),
+  version INTEGER NOT NULL,
   json TEXT NOT NULL,
-  updated_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  token_id TEXT,
+  PRIMARY KEY (project, version)
 );
 
 CREATE TABLE outputs (

@@ -1,6 +1,7 @@
 import { accessSync, constants, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { serve } from '@hono/node-server'
+import { builtinPresets } from '@mintage/core'
 import { createApp } from './app.ts'
 import { BlobStore } from './blobs.ts'
 import { ConfigError, loadConfig } from './config.ts'
@@ -33,7 +34,7 @@ export async function start(
   queue.start()
 
   // 새 core 가 지문을 바꿨으면 여기서 다시 넣는다. 한 프로젝트가 실패해도 나머지와 기동은 계속 간다.
-  for (const r of reconcileAll({ db, blobs, fontHashes: await currentFontHashes(db) })) {
+  for (const r of reconcileAll({ db, blobs, fontHashes: await currentFontHashes(db), presets: builtinPresets })) {
     if ('error' in r) console.error(`[reconcile] ${r.project} 기동 재조정 실패`, r.error)
     else if (r.result.queued > 0) console.log(`[reconcile] ${r.project}: 작업 ${r.result.queued}개를 넣었다`)
   }

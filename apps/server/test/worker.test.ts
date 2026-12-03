@@ -1,8 +1,8 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { generateOutput, sha256Hex } from '@mintage/core'
-import type { ExpandedOutput, GenerateContext, GeneratedFile, OutputFile } from '@mintage/core'
+import { builtinPresets, generateOutput, sha256Hex } from '@mintage/core'
+import type { ExpandedOutput, GenerateContext, GeneratedFile, OutputFile, PresetRegistry } from '@mintage/core'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { BlobStore } from '../src/blobs.ts'
 import { openDb } from '../src/db.ts'
@@ -10,7 +10,7 @@ import type { Db } from '../src/db.ts'
 import { loadFontSet, reconcile } from '../src/reconcile.ts'
 import * as jobs from '../src/repo/jobs.ts'
 import type { JobRow } from '../src/repo/jobs.ts'
-import * as manifests from '../src/repo/manifests.ts'
+import * as configs from '../src/repo/configs.ts'
 import * as outputs from '../src/repo/outputs.ts'
 import * as projects from '../src/repo/projects.ts'
 import * as sources from '../src/repo/sources.ts'
@@ -18,22 +18,22 @@ import { JobQueue } from '../src/worker.ts'
 
 const FIXTURES = new URL('../../../packages/core/test/fixtures/', import.meta.url)
 const image = (name: string): Uint8Array => new Uint8Array(readFileSync(new URL(`images/${name}`, FIXTURES)))
-const exampleManifest = (): Record<string, any> => JSON.parse(readFileSync(new URL('manifest.example.json', FIXTURES), 'utf8'))
+const exampleConfig = (): Record<string, any> => JSON.parse(readFileSync(new URL('project-config.example.json', FIXTURES), 'utf8'))
 
 const P = 'tote-notes'
 
-/** 배너 하나와 파비콘 하나만 남긴 작은 매니페스트. 그리는 시간을 줄인다. */
-function smallManifest(): Record<string, any> {
-  const m = exampleManifest()
+/** 배너 하나와 파비콘 하나만 남긴 작은 설정. 그리는 시간을 줄인다. */
+function smallConfig(): Record<string, any> {
+  const m = exampleConfig()
   delete m.profiles.appstore
   return m
 }
 
 let fontHashes: string[]
 
-type Env = { db: Db; blobs: BlobStore; blobDir: string; deps: { db: Db; blobs: BlobStore; fontHashes: string[] } }
+type Env = { db: Db; blobs: BlobStore; blobDir: string; deps: { db: Db; blobs: BlobStore; fontHashes: string[]; presets: PresetRegistry } }
 
-function setup(manifest: Record<string, any> = exampleManifest()): Env {
+function setup(config: Record<string, any> = exampleConfig()): Env {
   const db = openDb(':memory:')
   const blobDir = mkdtempSync(join(tmpdir(), 'mintage-worker-'))
   const blobs = new BlobStore(blobDir)
@@ -46,8 +46,8 @@ function setup(manifest: Record<string, any> = exampleManifest()): Env {
     put('screen-home', locale, 'screen-portrait.png')
     put('screen-list', locale, 'screen-portrait.png')
   }
-  manifests.put(db, P, JSON.stringify(manifest))
-  return { db, blobs, blobDir, deps: { db, blobs, fontHashes } }
+  configs.insert(db, P, JSON.stringify(config), null)
+  return { db, blobs, blobDir, deps: { db, blobs, fontHashes, presets: builtinPresets } }
 }
 
 function jobsOf(db: Db): JobRow[] {
@@ -87,20 +87,22 @@ describe('JobQueue', () => {
       expect(o.status).toBe('done')
       expect(o.error).toBeNull()
       expect(o.filesFingerprint).toBe(o.fingerprint)
-      const outPath: string = JSON.parse(o.expandedJson).outPath
       const files: OutputFile[] = JSON.parse(o.filesJson)
       expect(files.length).toBeGreaterThan(0)
+      // 서버는 파일 이름까지만 안다 — 산출물 안에서 유일하고 디렉터리가 없다.
+      expect(new Set(files.map((f) => f.name)).size).toBe(files.length)
+      if (!JSON.parse(o.expandedJson).bundle) expect(files).toHaveLength(1)
       for (const f of files) {
         expect(env.blobs.has(f.hash)).toBe(true)
         expect(env.blobs.get(f.hash).length).toBe(f.size)
-        expect(f.path === outPath || f.path.startsWith(outPath.endsWith('/') ? outPath : `${outPath}/`)).toBe(true)
+        expect(f.name).not.toContain('/')
       }
     }
     expect(jobsOf(env.db).every((j) => j.status === 'done')).toBe(true)
   }, 120_000)
 
   it('stale job result is discarded', async () => {
-    const env = setup(smallManifest())
+    const env = setup(smallConfig())
     reconcile(env.deps, P)
     const banner = 'readme-banner/-/-/en'
     let release!: () => void
@@ -124,9 +126,9 @@ describe('JobQueue', () => {
     const oldJob = jobsOf(env.db).find((j) => j.outputId === banner && j.status === 'running')!
     expect(oldJob).toBeDefined()
 
-    const m = smallManifest()
+    const m = smallConfig()
     m.profiles['readme-banner'].vars.title = 'Tote Notes 2'
-    manifests.put(env.db, P, JSON.stringify(m))
+    configs.insert(env.db, P, JSON.stringify(m), null)
     reconcile(env.deps, P)
     const newFingerprint = outputs.get(env.db, P, banner)!.fingerprint
     expect(newFingerprint).not.toBe(oldJob.fingerprint)
@@ -147,7 +149,7 @@ describe('JobQueue', () => {
   }, 60_000)
 
   it('restart requeues running once', async () => {
-    const env = setup(smallManifest())
+    const env = setup(smallConfig())
     reconcile(env.deps, P)
     // 이전 서버가 꺼내 들고 있던 작업.
     const claimed = jobs.claimNext(env.db)!
@@ -177,8 +179,7 @@ describe('JobQueue', () => {
 
   it('generation error marks failed', async () => {
     // 파비콘에는 배너와 다른 원본을 줘서 그 blob 만 깨뜨린다.
-    const m = smallManifest()
-    m.sources.icon = 'brand/icon.png'
+    const m = smallConfig()
     m.profiles.favicon.sources = { icon: 'icon' }
     const env = setup(m)
     const icon = env.blobs.put(image('logo.png'))
@@ -201,7 +202,7 @@ describe('JobQueue', () => {
   }, 60_000)
 
   it('a failed regeneration keeps the old files with the fingerprint that made them', async () => {
-    const env = setup(smallManifest())
+    const env = setup(smallConfig())
     reconcile(env.deps, P)
     let fail = false
     const generate: Generate = async (out, ctx) => {
@@ -216,9 +217,9 @@ describe('JobQueue', () => {
     expect(before.filesFingerprint).toBe(before.fingerprint)
 
     fail = true
-    const m = smallManifest()
+    const m = smallConfig()
     m.profiles['readme-banner'].vars.title = 'Tote Notes 2'
-    manifests.put(env.db, P, JSON.stringify(m))
+    configs.insert(env.db, P, JSON.stringify(m), null)
     reconcile(env.deps, P)
     q.kick()
     await q.drain()
@@ -231,7 +232,7 @@ describe('JobQueue', () => {
   }, 60_000)
 
   it('corrupted expanded_json fails only that job without an unhandled rejection', async () => {
-    const env = setup(smallManifest())
+    const env = setup(smallConfig())
     reconcile(env.deps, P)
     const favicon = 'favicon/-/-/-'
     outputs.upsert(env.db, { ...outputs.get(env.db, P, favicon)!, expandedJson: '{ not json' })
@@ -257,7 +258,7 @@ describe('JobQueue', () => {
   }, 60_000)
 
   it('a failure while recording the result is logged and the queue keeps going', async () => {
-    const env = setup(smallManifest())
+    const env = setup(smallConfig())
     reconcile(env.deps, P)
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     const rejections: unknown[] = []
@@ -270,7 +271,7 @@ describe('JobQueue', () => {
       if (calls++ === 0)
         env.db.exec(`CREATE TEMP TRIGGER block_outputs BEFORE UPDATE ON outputs BEGIN SELECT RAISE(ABORT, 'disk on fire'); END`)
       else env.db.exec('DROP TRIGGER IF EXISTS block_outputs')
-      return [{ name: out.outPath, bytes: new TextEncoder().encode(out.fingerprint), contentType: 'image/png' }]
+      return [{ name: 'out.png', bytes: new TextEncoder().encode(out.fingerprint), contentType: 'image/png' }]
     }
     try {
       const q = startQueue(env, 1, generate)
@@ -305,7 +306,7 @@ describe('JobQueue', () => {
       maxInFlight = Math.max(maxInFlight, inFlight)
       try {
         await new Promise((r) => setTimeout(r, 20))
-        return [{ name: out.outPath, bytes: new TextEncoder().encode(out.fingerprint), contentType: 'image/png' }]
+        return [{ name: 'out.png', bytes: new TextEncoder().encode(out.fingerprint), contentType: 'image/png' }]
       } finally {
         inFlight--
       }
@@ -317,9 +318,9 @@ describe('JobQueue', () => {
   })
 
   it('kick wakes an idle queue', async () => {
-    const env = setup(smallManifest())
+    const env = setup(smallConfig())
     const generate: Generate = async (out) => [
-      { name: out.outPath, bytes: new TextEncoder().encode(out.fingerprint), contentType: 'image/png' },
+      { name: 'out.png', bytes: new TextEncoder().encode(out.fingerprint), contentType: 'image/png' },
     ]
     const q = startQueue(env, 2, generate)
     await q.drain()
@@ -330,9 +331,9 @@ describe('JobQueue', () => {
   })
 
   it('a throwing onSettled listener cannot stall the queue', async () => {
-    const env = setup(smallManifest())
+    const env = setup(smallConfig())
     const generate: Generate = async (out) => [
-      { name: out.outPath, bytes: new TextEncoder().encode(out.fingerprint), contentType: 'image/png' },
+      { name: 'out.png', bytes: new TextEncoder().encode(out.fingerprint), contentType: 'image/png' },
     ]
     reconcile(env.deps, P)
     const unhandled = vi.fn()

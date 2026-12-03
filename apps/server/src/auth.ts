@@ -7,7 +7,13 @@ import { findActiveByHash, type Scope } from './repo/tokens.ts'
 
 export type { Scope }
 
-export type AppEnv = { Variables: { deps: Required<Pick<AppDeps, 'config' | 'db'>> & Pick<AppDeps, 'blobs' | 'queue'> } }
+export type AppEnv = {
+  Variables: {
+    deps: Required<Pick<AppDeps, 'config' | 'db'>> & Pick<AppDeps, 'blobs' | 'queue'>
+    /** requireScope 를 지난 요청의 토큰 id. 관리자 토큰은 tokens 에 없어 null 이다. */
+    tokenId: string | null
+  }
+}
 
 const RANK: Record<Scope, number> = { read: 0, push: 1, admin: 2 }
 
@@ -46,10 +52,16 @@ export function requireScope(need: Scope): MiddlewareHandler<AppEnv> {
     const token = m[1]!
     const { config, db } = c.get('deps')
     let have: Scope | undefined
+    let tokenId: string | null = null
     if (safeEqual(token, config.adminToken)) have = 'admin'
-    else have = findActiveByHash(db, sha256Token(token))?.scope
+    else {
+      const row = findActiveByHash(db, sha256Token(token))
+      have = row?.scope
+      tokenId = row?.id ?? null
+    }
     if (!have) return apiError(c, 401, 'unauthorized', '토큰이 올바르지 않다')
     if (!scopeAllows(have, need)) return apiError(c, 403, 'forbidden', `${need} 범위가 필요하다`)
+    c.set('tokenId', tokenId)
     await next()
   }
 }

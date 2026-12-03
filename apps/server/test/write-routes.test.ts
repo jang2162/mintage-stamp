@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { builtinTemplates } from '@mintage/core'
-import type { ApiError, ManifestPushResponse, SourceInfo } from '@mintage/core'
+import type { ApiError, ConfigSaveResponse, SourceInfo } from '@mintage/core'
 import { describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app.ts'
 import { BlobStore } from '../src/blobs.ts'
@@ -16,7 +16,7 @@ import { JobQueue } from '../src/worker.ts'
 
 const FIXTURES = new URL('../../../packages/core/test/fixtures/', import.meta.url)
 const fixture = (path: string): Uint8Array<ArrayBuffer> => new Uint8Array(readFileSync(new URL(path, FIXTURES)))
-const exampleManifest = (): Record<string, any> => JSON.parse(readFileSync(new URL('manifest.example.json', FIXTURES), 'utf8'))
+const exampleConfig = (): Record<string, any> => JSON.parse(readFileSync(new URL('project-config.example.json', FIXTURES), 'utf8'))
 
 const ADMIN = 'a'.repeat(32)
 const P = 'tote-notes'
@@ -43,6 +43,10 @@ function call(app: App, method: string, path: string, body?: BodyInit, headers: 
 
 const putJson = (app: App, path: string, json: unknown, token = ADMIN) =>
   call(app, 'PUT', path, JSON.stringify(json), { 'content-type': 'application/json' }, token)
+
+/** 새 프로젝트의 판 1 위에 설정을 저장한다. */
+const putConfig = (app: App, json: unknown, ifMatch = '"v1"') =>
+  call(app, 'PUT', `/api/v1/projects/${P}/config`, JSON.stringify(json), { 'content-type': 'application/json', 'If-Match': ifMatch })
 
 async function withProject(): Promise<ReturnType<typeof setup>> {
   const env = setup()
@@ -96,7 +100,7 @@ describe('projects', () => {
 describe('sources', () => {
   it('re-upload same bytes creates no job', async () => {
     const { app, db, kick } = await withProject()
-    expect((await putJson(app, `/api/v1/projects/${P}/manifest`, exampleManifest())).status).toBe(200)
+    expect((await putConfig(app, exampleConfig())).status).toBe(200)
     const before = jobCount(db)
 
     const first = await call(app, 'PUT', `/api/v1/projects/${P}/sources/logo`, PNG)
@@ -166,9 +170,9 @@ describe('sources', () => {
 
   it('upload survives a reconcile failure (R22)', async () => {
     const { app, db } = await withProject()
-    expect((await putJson(app, `/api/v1/projects/${P}/manifest`, exampleManifest())).status).toBe(200)
-    // 저장된 매니페스트를 읽을 수 없게 만든다(새 core 가 옛 매니페스트를 거부하는 경우).
-    db.prepare('UPDATE manifests SET json = ? WHERE project = ?').run('{', P)
+    expect((await putConfig(app, exampleConfig())).status).toBe(200)
+    // 저장된 설정을 읽을 수 없게 만든다(새 core 가 옛 설정을 거부하는 경우).
+    db.prepare('UPDATE project_configs SET json = ? WHERE project = ?').run('{', P)
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
       const res = await call(app, 'PUT', `/api/v1/projects/${P}/sources/logo`, PNG)
@@ -188,48 +192,25 @@ describe('sources', () => {
     const { app } = setup()
     expect((await call(app, 'PUT', `/api/v1/projects/${P}/sources/logo`, PNG)).status).toBe(404)
     expect((await call(app, 'GET', `/api/v1/projects/${P}/sources`)).status).toBe(404)
-    expect((await putJson(app, `/api/v1/projects/${P}/manifest`, exampleManifest())).status).toBe(404)
+    expect((await putConfig(app, exampleConfig())).status).toBe(404)
   })
 })
 
-describe('manifest', () => {
-  it('manifest validation errors are 422 with issues', async () => {
-    const { app } = await withProject()
-    const m = exampleManifest()
-    m.profiles.favicon.preset = 'no-such-preset'
-    const res = await putJson(app, `/api/v1/projects/${P}/manifest`, m)
-    expect(res.status).toBe(422)
-    const body = (await res.json()) as ApiError
-    expect(body.error.code).toBe('invalid_manifest')
-    expect(body.error.issues?.map((i) => i.path)).toContain('profiles.favicon.preset')
-
-    const notJson = await call(app, 'PUT', `/api/v1/projects/${P}/manifest`, '{', { 'content-type': 'application/json' })
-    expect(notJson.status).toBe(422)
-  })
-
+describe('config', () => {
   it('custom size out of range is 422 (R16)', async () => {
     const { app } = await withProject()
-    const m = exampleManifest()
-    m.profiles.hero = { preset: 'custom', size: [8193, 400], out: 'c/{locale}.png' }
-    const res = await putJson(app, `/api/v1/projects/${P}/manifest`, m)
+    const m = exampleConfig()
+    m.profiles.hero = { preset: 'custom', size: [8193, 400] }
+    const res = await putConfig(app, m)
     expect(res.status).toBe(422)
     expect(((await res.json()) as ApiError).error.issues?.map((i) => i.path)).toEqual(['profiles.hero.size'])
   })
 
-  it('project in body must match the path', async () => {
-    const { app } = await withProject()
-    const res = await putJson(app, `/api/v1/projects/${P}/manifest`, { ...exampleManifest(), project: 'other' })
-    expect(res.status).toBe(422)
-    const body = (await res.json()) as ApiError
-    expect(body.error.code).toBe('invalid_manifest')
-    expect(body.error.issues?.map((i) => i.path)).toEqual(['project'])
-  })
-
-  it('manifest push reports counts', async () => {
+  it('config save reports counts', async () => {
     const { app, db, kick } = await withProject()
-    const res = await putJson(app, `/api/v1/projects/${P}/manifest`, exampleManifest())
+    const res = await putConfig(app, exampleConfig())
     expect(res.status).toBe(200)
-    const counts = (await res.json()) as ManifestPushResponse
+    const counts = (await res.json()) as ConfigSaveResponse
     expect(counts.outputs).toBeGreaterThan(0)
     expect(counts.queued + counts.unchanged + counts.failed).toBe(counts.outputs)
     expect(counts.failed).toBeGreaterThan(0)
@@ -241,14 +222,16 @@ describe('manifest', () => {
 })
 
 describe('errors are ApiError', () => {
-  it('manifest reconcile failure is 500 internal', async () => {
+  it('config reconcile failure is 500 internal and saves nothing', async () => {
     const { app, db } = await withProject()
-    // 매니페스트 저장은 되지만 재조정이 쓰는 표가 없어 던진다.
+    // 검증은 지나지만 재조정이 쓰는 표가 없어 던진다.
     db.exec('DROP TABLE outputs')
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
-      const res = await putJson(app, `/api/v1/projects/${P}/manifest`, exampleManifest())
+      const res = await putConfig(app, exampleConfig())
       expect(res.status).toBe(500)
+      // 판 삽입과 재조정은 한 트랜잭션이라 판도 남지 않는다.
+      expect((db.prepare('SELECT MAX(version) AS v FROM project_configs WHERE project = ?').get(P) as { v: number }).v).toBe(1)
       expect(res.headers.get('content-type')).toContain('application/json')
       const body = (await res.json()) as ApiError
       expect(body.error.code).toBe('internal')
@@ -281,20 +264,18 @@ describe('templates', () => {
 
   it('uploaded template is referenced as project/<name>', async () => {
     const { app, db } = await withProject()
-    const m = exampleManifest()
+    const m = exampleConfig()
     m.profiles['readme-banner'].template = 'project/hero'
-    m.templates = { hero: 'hero.json' }
     await call(app, 'PUT', `/api/v1/projects/${P}/sources/logo`, SVG)
-    await putJson(app, `/api/v1/projects/${P}/manifest`, m)
-    const bannerRow = () => outputs.list(db, P).find((o) => o.id.includes('readme-banner'))!
-    expect(bannerRow().status).toBe('failed')
-    expect(bannerRow().error).toContain('project/hero')
-
     const res = await putJson(app, `/api/v1/projects/${P}/templates/hero`, banner)
     expect(res.status).toBe(200)
     expect(await res.json()).toMatchObject({ id: 'project/hero' })
+
+    expect((await putConfig(app, m)).status).toBe(200)
+    const bannerRow = () => outputs.list(db, P).find((o) => o.id.includes('readme-banner'))!
     expect(bannerRow().error).toBe(null)
     expect(bannerRow().status).toBe('pending')
+    expect(JSON.parse(bannerRow().expandedJson).templateId).toBe('project/hero')
   })
 })
 
@@ -311,7 +292,7 @@ describe('fonts', () => {
   it('font upload needs admin, stores weight/style and requeues every project', async () => {
     const { app, db, kick } = await withProject()
     await call(app, 'PUT', `/api/v1/projects/${P}/sources/logo`, SVG)
-    await putJson(app, `/api/v1/projects/${P}/manifest`, exampleManifest())
+    await putConfig(app, exampleConfig())
     const before = jobCount(db)
     kick.mockClear()
 

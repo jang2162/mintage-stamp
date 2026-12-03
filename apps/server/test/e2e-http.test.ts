@@ -2,13 +2,13 @@ import { chmodSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { sha256Hex } from '@mintage/core'
-import type { JobsResponse, ManifestPushResponse, OutputInfo } from '@mintage/core'
+import type { ConfigSaveResponse, JobsResponse, OutputInfo } from '@mintage/core'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { start, type Running } from '../src/main.ts'
 
 const FIXTURES = new URL('../../../packages/core/test/fixtures/', import.meta.url)
 const fixture = (path: string): Uint8Array<ArrayBuffer> => new Uint8Array(readFileSync(new URL(path, FIXTURES)))
-const manifest = readFileSync(new URL('manifest.example.json', FIXTURES), 'utf8')
+const projectConfig = readFileSync(new URL('project-config.example.json', FIXTURES), 'utf8')
 
 const ADMIN = 'e'.repeat(32)
 const P = 'tote-notes'
@@ -37,10 +37,16 @@ async function uploadSources(): Promise<void> {
   }
 }
 
-async function pushManifest(): Promise<ManifestPushResponse> {
-  const res = await call('PUT', `/api/v1/projects/${P}/manifest`, manifest, push, { 'content-type': 'application/json' })
+/** 현재 판 위에 같은 설정을 저장한다(ETag 로 받은 판을 If-Match 로 돌려준다). */
+async function saveConfig(): Promise<ConfigSaveResponse> {
+  const got = await call('GET', `/api/v1/projects/${P}/config`)
+  expect(got.status).toBe(200)
+  const res = await call('PUT', `/api/v1/projects/${P}/config`, projectConfig, push, {
+    'content-type': 'application/json',
+    'If-Match': got.headers.get('etag')!,
+  })
   expect(res.status).toBe(200)
-  return (await res.json()) as ManifestPushResponse
+  return (await res.json()) as ConfigSaveResponse
 }
 
 beforeAll(async () => {
@@ -74,7 +80,7 @@ describe('HTTP end to end', () => {
 
     expect((await call('PUT', `/api/v1/projects/${P}`)).status).toBe(200)
     await uploadSources()
-    const first = await pushManifest()
+    const first = await saveConfig()
     expect(first.queued).toBeGreaterThan(0)
     expect(first.failed).toBe(0)
 
@@ -90,18 +96,18 @@ describe('HTTP end to end', () => {
       for (const file of out.files) {
         const res = await call(
           'GET',
-          `/api/v1/projects/${P}/outputs/${encodeURIComponent(out.id)}/files?path=${encodeURIComponent(file.path)}`,
+          `/api/v1/projects/${P}/outputs/${encodeURIComponent(out.id)}/files?name=${encodeURIComponent(file.name)}`,
         )
-        expect(res.status, file.path).toBe(200)
+        expect(res.status, file.name).toBe(200)
         const bytes = new Uint8Array(await res.arrayBuffer())
-        expect(bytes.length, file.path).toBe(file.size)
-        expect(sha256Hex(bytes), file.path).toBe(file.hash)
+        expect(bytes.length, file.name).toBe(file.size)
+        expect(sha256Hex(bytes), file.name).toBe(file.hash)
       }
     }
 
     await uploadSources()
-    const second = await pushManifest()
-    expect(second).toMatchObject({ outputs: first.outputs, queued: 0, failed: 0, removed: 0 })
+    const second = await saveConfig()
+    expect(second).toMatchObject({ version: first.version + 1, outputs: first.outputs, queued: 0, failed: 0, removed: 0 })
   }, 120_000)
 })
 
@@ -134,8 +140,11 @@ describe('shutdown', () => {
 
     expect((await send('PUT', `/api/v1/projects/${P}`)).status).toBe(200)
     expect((await send('PUT', `/api/v1/projects/${P}/sources/logo`, LOGO)).status).toBe(201)
-    const pushed = await send('PUT', `/api/v1/projects/${P}/manifest`, manifest, { 'content-type': 'application/json' })
-    expect(((await pushed.json()) as ManifestPushResponse).queued).toBeGreaterThan(1)
+    const pushed = await send('PUT', `/api/v1/projects/${P}/config`, projectConfig, {
+      'content-type': 'application/json',
+      'If-Match': '"v1"',
+    })
+    expect(((await pushed.json()) as ConfigSaveResponse).queued).toBeGreaterThan(1)
 
     const t = Date.now()
     const waiting = send('GET', `/api/v1/projects/${P}/jobs?wait=60`)
