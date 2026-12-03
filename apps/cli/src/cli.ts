@@ -1,14 +1,21 @@
 import { Command, CommanderError } from 'commander'
 import pkg from '../package.json' with { type: 'json' }
 import { CliError } from './errors.ts'
+import { registerInit } from './commands/init.ts'
+import { registerLogin } from './commands/login.ts'
+import { registerPresets } from './commands/presets.ts'
 import type { Io } from './io.ts'
 
 function program(io: Io): Command {
-  return new Command('mintage')
+  const root = new Command('mintage')
     .description('Client for a mintage-stamp server')
     .version(pkg.version)
     .exitOverride()
     .configureOutput({ writeOut: (s) => io.stdout(s), writeErr: (s) => io.stderr(s) })
+  registerLogin(root, io)
+  registerInit(root, io)
+  registerPresets(root, io)
+  return root
 }
 
 /** 명령 하나를 실행하고 종료 코드를 돌려준다. process.exit 는 부르지 않는다. */
