@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { BrowserRouter, Link, Route, Routes, useNavigate, useParams } from 'react-router'
+import { BrowserRouter, Link, Route, Routes, useNavigate } from 'react-router'
 
 import { ApiRequestError, setLoginRedirect } from './api.ts'
 import { Shell } from './layout/Shell.tsx'
@@ -9,10 +9,12 @@ import { Connect } from './pages/Connect.tsx'
 import { Login } from './pages/Login.tsx'
 import { Outputs } from './pages/Outputs.tsx'
 import { Overview } from './pages/Overview.tsx'
+import { Presets } from './pages/Presets.tsx'
 import { Projects } from './pages/Projects.tsx'
 import { Sources } from './pages/Sources.tsx'
 import { Templates } from './pages/Templates.tsx'
-import { t, type StringKey } from './strings.ts'
+import { Tokens } from './pages/Tokens.tsx'
+import { t } from './strings.ts'
 
 export function createQueryClient(): QueryClient {
   return new QueryClient({
@@ -33,20 +35,6 @@ function LoginRedirect() {
   return null
 }
 
-/** 아직 만들지 않은 화면의 빈 자리. */
-function Placeholder({ page }: { page: StringKey }) {
-  const { p } = useParams()
-  return (
-    <>
-      <header>
-        {p !== undefined && <div className="font-mono text-[13px] text-muted">{p}</div>}
-        <h1 className="mt-1.5 mb-0 text-[26px] font-semibold">{t(page)}</h1>
-      </header>
-      <p className="m-0 text-muted">{t('page.placeholder', { page: t(page) })}</p>
-    </>
-  )
-}
-
 function NotFound() {
   return (
     <>
@@ -62,8 +50,8 @@ export function AppRoutes() {
       <Route path="/login" element={<Login />} />
       <Route element={<Shell />}>
         <Route index element={<Projects />} />
-        <Route path="presets" element={<Placeholder page="nav.presets" />} />
-        <Route path="tokens" element={<Placeholder page="nav.tokens" />} />
+        <Route path="presets" element={<Presets />} />
+        <Route path="tokens" element={<Tokens />} />
         <Route path="p/:p">
           <Route index element={<Overview />} />
           <Route path="sources" element={<Sources />} />

@@ -5,6 +5,10 @@
 export const queryKeys = {
   projects: ['projects'] as const,
   presets: ['presets'] as const,
+  /** 값은 { data: CustomPresetResponse, etag }. 목록 아래에 둬서 presets 를 무효로 하면 함께 새로 불린다. */
+  customPreset: (name: string) => ['presets', 'custom', name] as const,
+  /** 토큰 목록. 발급 때 받은 평문은 어떤 키에도 넣지 않는다. */
+  tokens: ['tokens'] as const,
   project: (p: string) => ['projects', p] as const,
   sources: (p: string) => ['projects', p, 'sources'] as const,
   sourceVersions: (p: string, slot: string) => ['projects', p, 'sources', slot, 'versions'] as const,

@@ -47,3 +47,23 @@ export function JsonEditor({ text, onChange }: { text: string; onChange: (text: 
     </section>
   )
 }
+
+/** 읽기 전용 JSON 한 칸. 412 뒤 서버 판과 내 문서를 나란히 볼 때 쓴다. */
+export function JsonPane({ label, doc }: { label: string; doc: unknown }) {
+  const id = useId()
+  return (
+    <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-1.5">
+      <span id={id} className="text-[13px] text-soft">
+        {label}
+      </span>
+      <pre
+        aria-labelledby={id}
+        // 스크롤되는 영역이라 키보드로도 닿게 한다.
+        tabIndex={0}
+        className="m-0 max-h-[360px] overflow-auto rounded-lg border border-line bg-bg p-3 font-mono text-xs leading-relaxed"
+      >
+        {formatJson(doc)}
+      </pre>
+    </div>
+  )
+}
