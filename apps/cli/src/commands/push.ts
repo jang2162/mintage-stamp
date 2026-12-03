@@ -51,10 +51,11 @@ export function registerPush(program: Command, io: Io): void {
   program
     .command('push')
     .description('Upload sources, templates and mintage.json to the server')
+    .option('--server <url>', 'server URL (overrides mintage.json and MINTAGE_SERVER)')
     .option('--json', 'print machine-readable JSON')
-    .action(async (opts: { json?: boolean }) => {
+    .action(async (opts: { server?: string; json?: boolean }) => {
       const { root, manifest, raw } = loadProject(io.cwd)
-      const server = resolveServer({ manifest, env: io.env })
+      const server = resolveServer({ flag: opts.server, manifest, env: io.env })
       const client = new ApiClient(server, readToken(server, io.env), io.fetch)
       await client.checkApi()
       const base = `/api/v1/projects/${manifest.project}`

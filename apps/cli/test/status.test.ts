@@ -1,0 +1,94 @@
+import { copyFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { IMAGES, makeRepo, run, waitJobs } from './helpers/repo.ts'
+import { startTestServer, type TestServer } from './helpers/server.ts'
+
+let server: TestServer
+let idle: TestServer
+const dirs: string[] = []
+
+beforeAll(async () => {
+  ;[server, idle] = await Promise.all([startTestServer(), startTestServer({ worker: false })])
+})
+
+afterAll(async () => {
+  await Promise.all([server?.stop(), idle?.stop()])
+  for (const d of dirs) rmSync(d, { recursive: true, force: true })
+})
+
+type StatusJson = {
+  upToDate: boolean
+  sources: { changed: string[]; missing: string[] }
+  outputs: { pending: string[]; failed: { id: string; error: string | null; notes: string[] }[] }
+  notes: { id: string; notes: string[] }[]
+  stale: string[]
+  modified: string[]
+}
+
+describe('status', () => {
+  it('up to date after push and pull', async () => {
+    const { dir } = makeRepo(server, 'status-clean', dirs)
+    expect((await run(dir, server, ['push'])).code).toBe(0)
+    await waitJobs(server, 'status-clean')
+    expect((await run(dir, server, ['pull'])).code).toBe(0)
+    const r = await run(dir, server, ['status'])
+    expect(r.code, r.err).toBe(0)
+    expect(r.out).toContain('up to date')
+  })
+
+  it('reports changed sources, pending and stale', async () => {
+    const { dir } = makeRepo(idle, 'status-pending', dirs)
+    expect((await run(dir, idle, ['push'])).code).toBe(0)
+    copyFileSync(join(IMAGES, 'wide.png'), join(dir, 'temp/captures/en/list.png'))
+    const r = await run(dir, idle, ['status', '--json'])
+    expect(r.code).toBe(1)
+    const res = JSON.parse(r.out) as StatusJson
+    expect(res.upToDate).toBe(false)
+    expect(res.sources.changed).toEqual(['screen-list[en] temp/captures/en/list.png'])
+    expect(res.outputs.pending.length).toBeGreaterThan(0)
+    // 생성 전이라 받을 파일이 없다 — stale 이 아니다.
+    expect(res.stale).toEqual([])
+    const text = await run(dir, idle, ['status'])
+    expect(text.out).toContain('changed locally: source screen-list[en] temp/captures/en/list.png')
+    expect(text.out).toMatch(/^pending: /m)
+  })
+
+  it('status reports failed with error and fallback notes', async () => {
+    const { dir, manifest, write } = makeRepo(idle, 'status-failed', dirs)
+    const profiles = manifest.profiles as Record<string, Record<string, unknown>>
+    // 변수가 빠지면 전개 오류로 failed 가 된다.
+    profiles['readme-banner']!.vars = { 'brand.background': '#0f172a', 'brand.foreground': '#ffffff' }
+    // en 판이 없으면 ko 판으로 대체하고 notes 에 적는다.
+    const sources = manifest.sources as Record<string, Record<string, string>>
+    sources['screen-list'] = { ko: 'temp/captures/ko/list.png' }
+    write(manifest)
+    expect((await run(dir, idle, ['push'])).code).toBe(0)
+    const r = await run(dir, idle, ['status', '--json'])
+    expect(r.code).toBe(1)
+    const res = JSON.parse(r.out) as StatusJson
+    const failed = res.outputs.failed.find((f) => f.id.startsWith('readme-banner'))!
+    expect(failed.error).toContain('title')
+    const note = res.notes.find((n) => n.id.startsWith('appstore/list/') && n.id.endsWith('/en'))!
+    expect(note.notes).toEqual(['screen-list: en 없음 → ko 판 사용'])
+    const text = await run(dir, idle, ['status'])
+    expect(text.code).toBe(1)
+    expect(text.out).toMatch(new RegExp(`^failed: ${failed.id}: .*title`, 'm'))
+    expect(text.out).toContain(`note: ${note.id}: screen-list: en 없음 → ko 판 사용`)
+  })
+
+  it('reports stale after the server regenerates', async () => {
+    const { dir, manifest, write } = makeRepo(server, 'status-stale', dirs)
+    expect((await run(dir, server, ['push'])).code).toBe(0)
+    await waitJobs(server, 'status-stale')
+    expect((await run(dir, server, ['pull'])).code).toBe(0)
+    const profiles = manifest.profiles as Record<string, Record<string, unknown>>
+    profiles['readme-banner']!.vars = { ...(profiles['readme-banner']!.vars as object), title: 'Changed' }
+    write(manifest)
+    expect((await run(dir, server, ['push'])).code).toBe(0)
+    await waitJobs(server, 'status-stale')
+    const r = await run(dir, server, ['status'])
+    expect(r.code).toBe(1)
+    expect(r.out).toContain('stale: docs/images/banner.png')
+  })
+})

@@ -1,0 +1,115 @@
+import type { Command } from 'commander'
+import { sha256Hex, type OutputInfo } from '@mintage/core/light'
+import { ApiClient } from '../client.ts'
+import { readToken } from '../credentials.ts'
+import { CliError } from '../errors.ts'
+import { hashFile, removeFileOnly, resolveInside, writeFileAtomic } from '../fsafe.ts'
+import type { Io } from '../io.ts'
+import { readLock, writeLock, type LockFile } from '../lock.ts'
+import { planPull, type PullPlan } from '../plan-pull.ts'
+import { loadProject, resolveServer } from '../project.ts'
+
+/** 레포 기준 경로의 디스크 해시. 안전하지 않은 경로는 없는 파일로 보고, 쓸 때 resolveInside 가 다시 거부한다. */
+export function diskHasher(root: string): (rel: string) => string | null {
+  return (rel) => {
+    try {
+      return hashFile(resolveInside(root, rel))
+    } catch (e) {
+      if (e instanceof CliError) return null
+      throw e
+    }
+  }
+}
+
+export type PullResult = {
+  downloaded: string[]
+  removed: string[]
+  unchanged: number
+  overwriteModified: string[]
+  keepModified: string[]
+  failed: { path: string; message: string }[]
+}
+
+function message(e: unknown): string {
+  return e instanceof Error ? e.message : String(e)
+}
+
+export function registerPull(program: Command, io: Io): void {
+  program
+    .command('pull')
+    .description('Download generated files and update mintage-lock.json')
+    .option('--server <url>', 'server URL (overrides mintage.json and MINTAGE_SERVER)')
+    .option('--json', 'print machine-readable JSON')
+    .action(async (opts: { server?: string; json?: boolean }) => {
+      const { root, manifest } = loadProject(io.cwd)
+      const server = resolveServer({ flag: opts.server, manifest, env: io.env })
+      const client = new ApiClient(server, readToken(server, io.env), io.fetch)
+      await client.checkApi()
+      const outputs = await client.getJson<OutputInfo[]>(`/api/v1/projects/${manifest.project}/outputs`)
+      const lock = readLock(root)
+      const plan: PullPlan = planPull(outputs, lock, diskHasher(root))
+      const old = lock?.files ?? {}
+
+      // 받지 못한 파일은 디스크가 그대로이므로 옛 잠금 항목을 둔다.
+      const files: LockFile['files'] = {}
+      const entryFor = (path: string) => {
+        for (const o of outputs) {
+          if (o.filesFingerprint === null) continue
+          const f = o.files.find((x) => x.path === path)
+          if (f) return { outputId: o.id, hash: f.hash, filesFingerprint: o.filesFingerprint }
+        }
+        return undefined
+      }
+      for (const path of plan.keep) files[path] = entryFor(path)!
+      // 손댄 파일 중 대상인 것(잠금 = 서버)은 계속 추적한다. 대상이 아닌 것은 잠금에서 놓아준다.
+      for (const path of plan.keepModified) {
+        const e = entryFor(path)
+        if (e) files[path] = e
+      }
+      for (const { path } of plan.errors) if (old[path]) files[path] = old[path]
+
+      const result: PullResult = {
+        downloaded: [],
+        removed: [],
+        unchanged: plan.keep.length,
+        overwriteModified: [],
+        keepModified: plan.keepModified,
+        failed: [...plan.errors],
+      }
+
+      for (const d of plan.download) {
+        try {
+          const abs = resolveInside(root, d.path)
+          const bytes = await client.getBytes(`/api/v1/blobs/${d.hash}`)
+          if (sha256Hex(bytes) !== d.hash) throw new CliError(1, `hash mismatch for ${d.path}`)
+          writeFileAtomic(abs, bytes)
+          files[d.path] = { outputId: d.outputId, hash: d.hash, filesFingerprint: d.filesFingerprint }
+          result.downloaded.push(d.path)
+        } catch (e) {
+          if (old[d.path]) files[d.path] = old[d.path]
+          result.failed.push({ path: d.path, message: message(e) })
+        }
+      }
+
+      for (const path of plan.remove) {
+        try {
+          removeFileOnly(resolveInside(root, path))
+          result.removed.push(path)
+        } catch (e) {
+          files[path] = old[path]!
+          result.failed.push({ path, message: message(e) })
+        }
+      }
+
+      writeLock(root, { version: 1, server, project: manifest.project, files })
+
+      result.overwriteModified = plan.overwriteModified.filter((p) => result.downloaded.includes(p))
+      for (const p of result.overwriteModified) io.stderr(`warning: overwrote locally modified file: ${p}\n`)
+      for (const p of result.keepModified) io.stderr(`warning: kept locally modified file: ${p}\n`)
+      for (const f of result.failed) io.stderr(`error: ${f.path}: ${f.message}\n`)
+
+      if (opts.json) io.stdout(`${JSON.stringify(result, null, 2)}\n`)
+      else io.stdout(`downloaded ${result.downloaded.length}, removed ${result.removed.length}, unchanged ${result.unchanged}\n`)
+      if (result.failed.length > 0) throw new CliError(1, `${result.failed.length} file(s) failed`)
+    })
+}
