@@ -4,6 +4,7 @@ import { BrowserRouter, Link, Route, Routes, useNavigate, useParams } from 'reac
 
 import { ApiRequestError, setLoginRedirect } from './api.ts'
 import { Shell } from './layout/Shell.tsx'
+import { Config } from './pages/Config.tsx'
 import { Login } from './pages/Login.tsx'
 import { Overview } from './pages/Overview.tsx'
 import { Projects } from './pages/Projects.tsx'
@@ -63,7 +64,7 @@ export function AppRoutes() {
         <Route path="p/:p">
           <Route index element={<Overview />} />
           <Route path="sources" element={<Sources />} />
-          <Route path="config" element={<Placeholder page="nav.config" />} />
+          <Route path="config" element={<Config />} />
           <Route path="outputs" element={<Placeholder page="nav.outputs" />} />
           <Route path="templates" element={<Placeholder page="nav.templates" />} />
           <Route path="connect" element={<Placeholder page="nav.connect" />} />

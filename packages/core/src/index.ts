@@ -34,7 +34,7 @@ export { generateOutput } from './generate/index.ts'
 export type { GenerateContext, GeneratedFile } from './generate/index.ts'
 
 export { expandProfile, expandProject, outputKeyId } from './expand.ts'
-export { profileTemplateId, requiredSourceSlots } from './source-slots.ts'
+export { presetSlots, profileTemplateId, requiredSourceSlots } from './source-slots.ts'
 export type { ExpandContext, ExpandedOutput, OutputKey, SourceIndex } from './expand.ts'
 
 export { API_LEVEL } from './api.ts'

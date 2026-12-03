@@ -19,7 +19,7 @@ import { apiUrl, ApiRequestError, request } from '../api.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { Tag } from '../components/Tag.tsx'
 import { formatSize, formatTime, shortHash, typeLabel } from '../format.ts'
-import { queryKeys, seg } from '../queries.ts'
+import { queryKeys, seg, templatePath } from '../queries.ts'
 import { t } from '../strings.ts'
 
 /** 공통 판(언어 없이 올린 원본)의 locale. 서버와 같은 값이다. */
@@ -43,11 +43,6 @@ function usedTemplateIds(config: ProjectConfig, presets: PresetRegistry): string
     if (id !== null) ids.add(id)
   }
   return [...ids].sort()
-}
-
-function templatePath(p: string, id: string): string {
-  const [kind, name = ''] = id.split(/\/(.*)/s)
-  return kind === 'builtin' ? `/templates/builtin/${seg(name)}` : `/projects/${seg(p)}/templates/${seg(name)}`
 }
 
 /** 설정이 필요로 하는 자리(전개와 같은 core 규칙) ∪ 올라온 자리, 이름순. */

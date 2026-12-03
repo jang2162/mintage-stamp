@@ -45,12 +45,15 @@ describe('@mintage/core/light', () => {
         'parsePresetDef',
         'parseProjectConfig',
         'parseRepoConfig',
+        'presetSlots',
         'profileAxes',
         'profileTemplateId',
         'requiredSourceSlots',
         'resolveOutputPath',
         'sha256Hex',
         'suggestOutputPath',
+        'templateSlots',
+        'templateVars',
       ].sort(),
     )
   })

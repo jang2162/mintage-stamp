@@ -10,9 +10,19 @@ export const queryKeys = {
   sourceVersions: (p: string, slot: string) => ['projects', p, 'sources', slot, 'versions'] as const,
   /** 템플릿 문서. 내장(builtin/…)은 프로젝트와 무관하지만 키를 하나로 두려고 프로젝트 아래에 둔다. */
   templateDoc: (p: string, id: string) => ['projects', p, 'templates', id] as const,
-  /** 값은 ConfigResponse(본문만, ETag 없음)다. 설정 화면이 ETag 와 함께 쓰려면 다른 키를 쓴다. */
+  /** 값은 ConfigResponse(본문만, ETag 없음)다. 설정 화면이 ETag 와 함께 쓰려면 configWithEtag 를 쓴다. */
   config: (p: string) => ['projects', p, 'config'] as const,
+  /** 값은 { data: ConfigResponse, etag }. 같은 GET 이지만 값의 모양이 config 와 달라 키를 나눈다 — 저장·되돌리기 뒤 둘 다 무효로 한다. */
+  configWithEtag: (p: string) => ['projects', p, 'configWithEtag'] as const,
+  configVersions: (p: string) => ['projects', p, 'configVersions'] as const,
+  templates: (p: string) => ['projects', p, 'templates'] as const,
 }
 
 /** URL 경로 한 칸에 넣을 값. 프로젝트·자리 이름 규칙상 그대로여도 되지만 어긋난 값이 경로를 넘지 않게 한다. */
 export const seg = encodeURIComponent
+
+/** 템플릿 id(builtin/… 또는 project/…)의 문서를 읽는 API 경로. */
+export function templatePath(p: string, id: string): string {
+  const [kind, name = ''] = id.split(/\/(.*)/s)
+  return kind === 'builtin' ? `/templates/builtin/${seg(name)}` : `/projects/${seg(p)}/templates/${seg(name)}`
+}

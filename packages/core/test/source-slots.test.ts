@@ -82,5 +82,9 @@ describe('requiredSourceSlots', () => {
   it('is exported from index and light', () => {
     expect(core.requiredSourceSlots).toBe(requiredSourceSlots)
     expect(light.requiredSourceSlots).toBe(requiredSourceSlots)
+    // 웹 설정 화면이 프로필마다 원본 자리·변수 칸을 그리는 데 쓴다.
+    expect(light.presetSlots).toBe(core.presetSlots)
+    expect(light.templateSlots).toBe(core.templateSlots)
+    expect(light.templateVars).toBe(core.templateVars)
   })
 })
