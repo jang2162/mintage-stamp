@@ -52,7 +52,7 @@ export type ConfigResponse = { version: number; config: ProjectConfig }
 /** PUT /projects/:p/config 와 되돌리기의 성공 응답. 재조정 결과를 함께 싣는다. */
 export type ConfigSaveResponse = { version: number } & ManifestPushResponse
 
-/** 판 목록의 한 줄. tokenName 은 저장한 토큰의 이름(지워진 토큰이면 null). */
+/** 판 목록의 한 줄. tokenName 은 저장한 토큰의 이름(관리자 토큰으로 저장했으면 null). */
 export type ConfigVersionInfo = { version: number; createdAt: string; tokenName: string | null }
 
 export type ApiError = { error: { code: string; message: string; issues?: { path: string; message: string }[] } }

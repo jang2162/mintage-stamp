@@ -106,6 +106,17 @@ describe('init', () => {
     expect(await configVersion(server, 'linked')).toBe(version)
   })
 
+  it('init connects to an existing project with a read token', async () => {
+    await seedProject(server, 'readonly-link')
+    const issued = await api(server, 'POST', '/tokens', { name: 'reader', scope: 'read' })
+    expect(issued.status).toBe(201)
+    const token = ((await issued.json()) as { token: string }).token
+    const { dir, home } = tmp('readonly-link')
+    const io = testIo(dir, { XDG_CONFIG_HOME: home, MINTAGE_TOKEN: token })
+    expect(await runCli(['init', '--server', server.url, '--project', 'readonly-link'], io), io.err.join('')).toBe(0)
+    expect(readJson(dir).project).toBe('readonly-link')
+  })
+
   it('init lists profiles without outputs', async () => {
     await seedProject(server, 'half')
     await uploadSource(server, 'half', 'logo', 'logo.svg')
@@ -245,6 +256,16 @@ describe('preset', () => {
     const preset = file.preset as Record<string, unknown>
     for (const k of ['id', 'kind', 'version', 'target', 'builtin', 'usedBy']) expect(preset).not.toHaveProperty(k)
     expect(preset.title).toBeTypeOf('string')
+  })
+
+  it('preset get of a built-in bundle preset exits 2', async () => {
+    const { dir, home } = tmp()
+    for (const id of ['favicon', 'logo']) {
+      const io = adminIo(dir, home)
+      expect(await runCli(['preset', 'get', id, '--server', server.url], io)).toBe(2)
+      expect(io.err.join('')).toContain('built-in bundle presets cannot be cloned')
+      expect(io.out.join('')).toBe('')
+    }
   })
 
   it('preset put stale version exits 2', async () => {
