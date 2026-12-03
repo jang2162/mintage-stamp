@@ -56,7 +56,11 @@ test('connect flags invalid path', async () => {
 
   await user.clear(input)
   await user.type(input, 'public/favicon.ico')
-  const error = await screen.findByText(/must end with \//)
+  // 한국어 안내가 앞에 오고 core 의 메시지는 자세한 내용으로 그 아래에 둔다.
+  const lead = await screen.findByText('이 경로는 쓸 수 없어요')
+  const detail = screen.getByText(/must end with \//)
+  const error = lead.closest('[id]')!
+  expect(error.contains(detail)).toBe(true)
   expect(input.getAttribute('aria-invalid')).toBe('true')
   expect(input.getAttribute('aria-describedby')).toBe(error.id)
   expect((screen.getByRole('button', { name: '복사' }) as HTMLButtonElement).disabled).toBe(true)
@@ -64,6 +68,7 @@ test('connect flags invalid path', async () => {
   await user.clear(input)
   await user.type(input, 'public/')
   await waitFor(() => expect(screen.queryByText(/must end with \//)).toBeNull())
+  expect(screen.queryByText('이 경로는 쓸 수 없어요')).toBeNull()
   expect(input.getAttribute('aria-invalid')).toBe('false')
 })
 

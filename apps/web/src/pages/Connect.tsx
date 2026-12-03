@@ -253,9 +253,11 @@ function ProfileRow({
             aria-describedby={error !== null ? errorId : undefined}
           />
           {error !== null && (
-            <span id={errorId} className="text-[13px] break-all text-danger">
-              {error}
-            </span>
+            // 규칙은 core 가 정하므로 그 메시지를 자세한 내용으로 그대로 두고, 앞에 한국어 안내를 붙인다.
+            <div id={errorId} className="flex flex-col gap-0.5 text-danger">
+              <span className="text-[13px]">{t('connect.pathInvalid')}</span>
+              <span className="font-mono text-xs break-all opacity-80">{error}</span>
+            </div>
           )}
         </div>
       ) : (

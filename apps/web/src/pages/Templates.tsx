@@ -122,12 +122,16 @@ function TemplateCard({
         // 쓰는 산출물이 없으면 캔버스 비율만 그린다.
         <div className="flex aspect-[4/3] items-center justify-center rounded-lg border border-line bg-bg p-3">
           <div
+            role="img"
+            aria-label={t('templates.placeholder', { size: sizeText(template.size) })}
             className="flex max-h-full max-w-full items-center justify-center rounded border border-dashed border-line-strong text-xs text-muted"
             style={
               w > 0 && h > 0 ? { aspectRatio: `${w} / ${h}`, width: w >= h ? '100%' : 'auto', height: w >= h ? 'auto' : '100%' } : undefined
             }
           >
-            <span className="p-1">{sizeText(template.size)}</span>
+            <span aria-hidden="true" className="p-1">
+              {sizeText(template.size)}
+            </span>
           </div>
         </div>
       )}

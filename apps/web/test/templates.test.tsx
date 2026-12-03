@@ -28,13 +28,15 @@ test('template preview falls back to placeholder', async () => {
   renderTemplates()
 
   const banner = (await screen.findByText('builtin/banner-basic')).closest('article')!
-  const img = within(banner).getByRole('img')
+  // 쓰는 산출물의 이미지가 있으면 그것을 쓰고 자리표시는 없다.
+  expect(within(banner).queryByRole('img', { name: '1280×320 자리표시' })).toBeNull()
+  const img = within(banner).getByRole('img', { name: 'builtin/banner-basic' })
   expect(img.getAttribute('src')).toBe('/api/v1/projects/demo/outputs/readme-banner%2F-%2F-%2Fen/files?name=readme-banner.png')
   expect(within(banner).getByText('쓰는 프로필: readme-banner')).toBeTruthy()
 
   const frame = screen.getByText('project/frame-dark').closest('article')!
-  expect(within(frame).queryByRole('img')).toBeNull()
-  expect(within(frame).getAllByText('1290×2796').length).toBeGreaterThan(0)
+  expect(within(frame).queryByRole('img', { name: 'project/frame-dark' })).toBeNull()
+  expect(within(frame).getByRole('img', { name: '1290×2796 자리표시' })).toBeTruthy()
 
   const og = screen.getByText('builtin/og-basic').closest('article')!
   expect(within(og).getByText('쓰는 프로필 없음')).toBeTruthy()
