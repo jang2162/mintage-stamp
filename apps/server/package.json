@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./testing": "./src/testing.ts"
+  },
   "dependencies": {
     "@hono/node-server": "2.1.11",
     "@mintage/core": "workspace:*",
