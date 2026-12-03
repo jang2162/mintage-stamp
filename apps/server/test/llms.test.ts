@@ -76,6 +76,18 @@ describe('llms.txt', () => {
     expect(t).toMatch(/종료 중/)
   })
 
+  it('llms usage matches the cli commands', () => {
+    const t = llmsText(URL_A)
+    const usage = t.slice(t.indexOf('## 주요 사용법'), t.indexOf('## API'))
+    const commands = [...usage.matchAll(/^- `mintage (\w+)/gm)].map((m) => m[1]).sort()
+    expect(commands).toEqual(['capture', 'init', 'login', 'presets', 'pull', 'push', 'status', 'sync'])
+    expect(usage).toContain('--server')
+    // sync 는 capture → push → 기다림 → pull 이다.
+    expect(usage).toMatch(/`mintage sync`[^\n]*capture[^\n]*push[^\n]*pull/)
+    // project/<name> 을 가리키는 매니페스트는 templates 에 선언해야 한다.
+    expect(t).toMatch(/project\/<name>[^\n]*templates/)
+  })
+
   it('llms lists exactly the registered api routes', async () => {
     const app = appFor(URL_A)
     const registered = new Set(

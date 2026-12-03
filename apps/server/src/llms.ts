@@ -18,11 +18,18 @@ export function llmsText(publicUrl: string): string {
 
 ## 주요 사용법
 
-- \`mintage init\`: 프로젝트를 만들고 매니페스트 초안을 둔다.
-- \`mintage sync\`: 원본·매니페스트·템플릿을 올리고 산출물이 만들어지길 기다린다.
-- \`mintage pull\`: 만들어진 산출물을 프로젝트 안의 정해진 경로로 받는다.
-- \`mintage status\`: 산출물별 상태(대기·완료·실패)를 본다.
-- \`mintage presets\`: 쓸 수 있는 규격 프리셋 표를 본다.
+명령은 \`mintage.json\` 이 있는 디렉터리(또는 그 아래)에서 실행한다. \`mintage.json\` 은 현재 디렉터리에서 위로 git 루트까지 찾는다. 서버 주소는 \`--server\` > \`mintage.json\` 의 \`server\` > 환경 변수 \`MINTAGE_SERVER\` 순이고, 토큰은 \`MINTAGE_TOKEN\` > \`mintage login\` 이 저장한 자격 파일 순이다. 대부분의 명령은 \`--json\` 으로 기계용 JSON 을 stdout 에 낸다. 종료 코드는 0 성공, 1 실행 실패(실패한 산출물·네트워크·서버 오류), 2 사용법·설정·검증 오류다.
+
+- \`mintage login\`: 서버 주소(\`--server\`)와 토큰을 받아 저장소 밖 자격 파일에 저장한다. \`--token-stdin\` 이면 토큰을 stdin 에서 읽는다.
+- \`mintage init\`: \`mintage.json\` 초안을 두고 서버에 프로젝트를 만든다(\`--project <slug>\`, 생략하면 디렉터리 이름).
+- \`mintage capture\`: \`mintage.json\` 의 \`capture\` 명령(원본 화면 캡처 등)을 실행한다.
+- \`mintage push\`: 원본·템플릿·\`mintage.json\` 을 올린다. 산출물은 서버가 비동기로 만든다.
+- \`mintage pull\`: 만들어진 산출물을 \`out\` 경로로 받고 \`mintage-lock.json\` 을 갱신한다. 받은 뒤 손으로 고친 파일은 서버 쪽이 그대로면 두고, 서버에 새 판이 있으면 덮는다. 둘 다 경고를 남긴다.
+- \`mintage sync\`: capture → push → 생성 완료 대기 → pull 을 한 번에 한다(\`--no-capture\`, \`--timeout <초>\`).
+- \`mintage status\`: 로컬 원본·받은 파일을 서버와 견준다(바뀐 원본, 대기·실패 산출물, 받을 것). 최신이면 0, 아니면 1.
+- \`mintage presets\`: 쓸 수 있는 규격 프리셋 표를 본다(서버 없이 된다).
+
+CLI 는 커밋하지 않는다. 받은 파일과 \`mintage-lock.json\` 은 사람이(또는 에이전트가) 커밋한다.
 
 ## API
 
@@ -37,7 +44,7 @@ export function llmsText(publicUrl: string): string {
 - \`PUT /api/v1/projects/:p/sources/:slot\`: push. 원본 올리기. 쿼리 \`?locale=ko\` 로 언어별 판, 생략하면 공통 판. 새 판이면 201 과 \`created: true\`, 최신 판과 같은 바이트면 판을 늘리지 않고 200 과 \`created: false\`. 나머지 필드는 원본 목록 항목과 같다.
 - \`GET /api/v1/projects/:p/manifest\`: read. 저장된 매니페스트를 올린 그대로(JSON) 돌려준다. 아직 없으면 404 \`not_found\`.
 - \`PUT /api/v1/projects/:p/manifest\`: push. 매니페스트(JSON) 올리기. 200 과 \`{ outputs, queued, unchanged, failed, removed }\`(산출물 수, 새로 만들 것, 그대로인 것, 전개에 실패한 것, 지워진 것).
-- \`PUT /api/v1/projects/:p/templates/:name\`: push. 템플릿(JSON) 올리기. \`{ id, name, hash, created }\`, 같은 내용이면 \`created: false\`. 매니페스트에서는 \`project/<name>\` 으로 가리킨다.
+- \`PUT /api/v1/projects/:p/templates/:name\`: push. 템플릿(JSON) 올리기. \`{ id, name, hash, created }\`, 같은 내용이면 \`created: false\`. 매니페스트에서는 \`project/<name>\` 으로 가리키고, 그 이름을 매니페스트의 \`templates\`(이름 → 템플릿 파일 경로)에 선언해야 한다(없으면 422).
 - \`GET /api/v1/projects/:p/outputs\`: read. 산출물 목록. 항목은 \`{ id, key, status, fingerprint, files, filesFingerprint, notes, error, updatedAt }\`, \`files\` 의 항목은 \`{ path, hash, contentType, size }\`.
 - \`GET /api/v1/projects/:p/outputs/:id/files\`: read. 산출물 파일 하나. 쿼리 \`?path=<파일 경로>\` 가 필요하다. \`:id\` 는 \`profile/shot/device/locale\` 꼴이라 \`/\` 가 들어 있으니 \`encodeURIComponent\` 로 인코딩해 넣는다(그대로 넣으면 404).
 - \`GET /api/v1/blobs/:hash\`: read. 해시로 바이트를 받는다.

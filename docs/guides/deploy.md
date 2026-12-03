@@ -99,3 +99,13 @@ Docker 는 `SIGTERM` 뒤 기본 10초를 기다리고 `SIGKILL` 로 죽인다. 3
 ## 백업
 
 `DATA_HOST_DIR` 하나가 전부다(`mintage.sqlite` 와 `blobs/`). 일관된 사본이 필요하면 컨테이너를 멈춘 뒤 디렉터리째 복사한다.
+
+## 0.1.0 이전에 만든 개발용 데이터
+
+0.1.0 전의 개발 빌드로 만든 데이터 디렉터리는 지우고 새로 시작한다. 배포 전이라 마이그레이션을 두지 않았다. 그 무렵의 `mintage.sqlite` 도 스키마 판(`PRAGMA user_version`)이 1 이지만 `outputs.files_fingerprint` 열이 없어, 서버가 뜬 뒤 산출물을 읽고 쓸 때 실패한다.
+
+```bash
+docker compose down
+sudo rm -rf "$DATA_HOST_DIR"/mintage.sqlite* "$DATA_HOST_DIR"/blobs
+docker compose up -d
+```

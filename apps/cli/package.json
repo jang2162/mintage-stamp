@@ -1,11 +1,29 @@
 {
   "name": "mintage-stamp",
   "version": "0.1.0",
+  "description": "CLI for a self-hosted mintage-stamp server: upload brand sources and pull generated assets",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jang2162/mintage-stamp.git",
+    "directory": "apps/cli"
+  },
+  "bin": {
+    "mintage": "dist/mintage.mjs"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
   "type": "module",
+  "scripts": {
+    "build": "tsdown"
+  },
   "devDependencies": {
     "@mintage/core": "workspace:*",
     "@mintage/server": "workspace:*",
-    "commander": "15.1.0"
+    "commander": "15.1.0",
+    "tsdown": "0.23.7"
   },
   "engines": {
     "node": ">=24"
