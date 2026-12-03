@@ -11,20 +11,24 @@ function setup() {
   const db = openDb(':memory:')
   const app = createApp({ config, db })
   // 보호 경로는 이후 태스크에서 붙는다. 지금은 테스트 전용 라우트를 쓴다.
-  app.get('/t/read', requireScope('read'), (c) => c.json({ ok: true }))
-  app.put('/t/source', requireScope('push'), (c) => c.json({ ok: true }))
-  app.put('/t/font', requireScope('admin'), (c) => c.json({ ok: true }))
+  app.get('/t/read', requireScope('read', 'global-read'), (c) => c.json({ ok: true }))
+  app.put('/t/source', requireScope('push', 'global-read'), (c) => c.json({ ok: true }))
+  app.put('/t/font', requireScope('admin', 'global-write'), (c) => c.json({ ok: true }))
+  app.get('/t/p/:p', requireScope('read', 'project'), (c) => c.json({ project: c.get('tokenProject') }))
+  app.put('/t/p/:p', requireScope('push', 'project'), (c) => c.json({ ok: true }))
+  app.put('/t/global', requireScope('push', 'global-write'), (c) => c.json({ ok: true }))
   return { app, db }
 }
 
 const call = (app: ReturnType<typeof setup>['app'], method: string, path: string, token?: string) =>
   app.request(path, { method, headers: token === undefined ? {} : { Authorization: `Bearer ${token}` } })
 
-async function issue(app: ReturnType<typeof setup>['app'], scope: 'read' | 'push') {
+async function issue(app: ReturnType<typeof setup>['app'], scope: 'read' | 'push', project?: string) {
+  if (project) await app.request(`/api/v1/projects/${project}`, { method: 'PUT', headers: { Authorization: `Bearer ${ADMIN}` } })
   const res = await app.request('/api/v1/tokens', {
     method: 'POST',
     headers: { Authorization: `Bearer ${ADMIN}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ name: 't', scope }),
+    body: JSON.stringify({ name: 't', scope, project }),
   })
   expect(res.status).toBe(201)
   return (await res.json()) as { id: string; name: string; scope: string; token: string }
@@ -60,6 +64,39 @@ describe('scope matrix', () => {
         expect(res.status, `${label} ${method} ${path}`).toBe(expected[i])
       }
     }
+  })
+
+  it('status per token project × target', async () => {
+    const { app } = setup()
+    const readA = (await issue(app, 'read', 'aa')).token
+    const pushA = (await issue(app, 'push', 'aa')).token
+    const pushAll = (await issue(app, 'push')).token
+    const routes: [string, string][] = [
+      ['GET', '/t/p/aa'],
+      ['GET', '/t/p/bb'],
+      ['PUT', '/t/p/aa'],
+      ['PUT', '/t/p/bb'],
+      ['GET', '/t/read'],
+      ['PUT', '/t/global'],
+      ['PUT', '/t/font'],
+    ]
+    const table: [string, string, number[]][] = [
+      ['read aa', readA, [200, 403, 403, 403, 200, 403, 403]],
+      ['push aa', pushA, [200, 403, 200, 403, 200, 403, 403]],
+      ['push all', pushAll, [200, 200, 200, 200, 200, 200, 403]],
+      ['admin', ADMIN, [200, 200, 200, 200, 200, 200, 200]],
+    ]
+    for (const [label, token, expected] of table) {
+      for (const [i, [method, path]] of routes.entries()) {
+        const res = await call(app, method, path, token)
+        expect(res.status, `${label} ${method} ${path}`).toBe(expected[i])
+      }
+    }
+    // 프로젝트가 맞지 않으면 범위보다 먼저 forbidden_project 로 거부한다.
+    expect(await (await call(app, 'PUT', '/t/p/bb', readA)).json()).toMatchObject({ error: { code: 'forbidden_project' } })
+    expect(await (await call(app, 'PUT', '/t/p/aa', readA)).json()).toMatchObject({ error: { code: 'forbidden' } })
+    expect(await (await call(app, 'GET', '/t/p/aa', readA)).json()).toEqual({ project: 'aa' })
+    expect(await (await call(app, 'GET', '/t/p/aa', ADMIN)).json()).toEqual({ project: null })
   })
 
   it('error bodies use ApiError codes', async () => {

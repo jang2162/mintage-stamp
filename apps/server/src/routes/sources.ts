@@ -22,11 +22,11 @@ const info = (r: SourceRow): SourceInfo => ({
 export function sourceRoutes(): Hono<AppEnv> {
   const app = new Hono<AppEnv>()
 
-  app.get('/api/v1/projects/:p/sources', requireScope('read'), existingProject, (c) =>
+  app.get('/api/v1/projects/:p/sources', requireScope('read', 'project'), existingProject, (c) =>
     c.json(sources.latest(c.get('deps').db, c.req.param('p')).map(info)),
   )
 
-  app.put('/api/v1/projects/:p/sources/:slot', requireScope('push'), existingProject, uploadLimit, async (c) => {
+  app.put('/api/v1/projects/:p/sources/:slot', requireScope('push', 'project'), existingProject, uploadLimit, async (c) => {
     const project = c.req.param('p')
     const slot = c.req.param('slot')
     if (!SLOT_PATTERN.test(slot)) return apiError(c, 400, 'invalid_request', `자리 이름이 올바르지 않다: ${slot}`)

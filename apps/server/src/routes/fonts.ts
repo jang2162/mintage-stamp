@@ -10,7 +10,7 @@ const FONT_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,127}$/
 export function fontRoutes(): Hono<AppEnv> {
   const app = new Hono<AppEnv>()
   // weight·style 을 생략하면 폰트 파일(OS/2)의 값을 쓴다.
-  app.put('/api/v1/fonts/:name', requireScope('admin'), uploadLimit, async (c) => {
+  app.put('/api/v1/fonts/:name', requireScope('admin', 'global-write'), uploadLimit, async (c) => {
     const name = c.req.param('name')
     if (!FONT_NAME.test(name)) return apiError(c, 400, 'invalid_request', `글꼴 이름이 올바르지 않다: ${name}`)
     const rawWeight = c.req.query('weight')

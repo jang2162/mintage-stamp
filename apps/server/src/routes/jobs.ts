@@ -8,7 +8,7 @@ const MAX_WAIT_SECONDS = 60
 
 export function jobRoutes(): Hono<AppEnv> {
   const app = new Hono<AppEnv>()
-  app.get('/api/v1/projects/:p/jobs', requireScope('read'), existingProject, async (c) => {
+  app.get('/api/v1/projects/:p/jobs', requireScope('read', 'project'), existingProject, async (c) => {
     const { db, queue } = writeDeps(c)
     const project = c.req.param('p')
     const raw = c.req.query('wait') ?? '0'

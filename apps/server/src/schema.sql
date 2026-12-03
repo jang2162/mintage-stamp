@@ -70,13 +70,16 @@ CREATE TABLE jobs (
 );
 CREATE INDEX jobs_status_id ON jobs (status, id);
 
+-- project 가 NULL 이면 모든 프로젝트 토큰이다. last_used_at 은 인증을 통과할 때 분 단위로 갱신한다.
 CREATE TABLE tokens (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   scope TEXT NOT NULL CHECK (scope IN ('read', 'push', 'admin')),
+  project TEXT REFERENCES projects(slug),
   hash TEXT NOT NULL UNIQUE,
   created_at TEXT NOT NULL,
-  revoked_at TEXT
+  revoked_at TEXT,
+  last_used_at TEXT
 );
 
 -- 사용자 프리셋(custom/<name>). 모든 프로젝트가 함께 쓰는 전역 자원이고, 판 번호만 두며 이력은 남기지 않는다.

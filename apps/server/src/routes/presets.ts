@@ -35,7 +35,7 @@ type SaveResult =
 export function presetRoutes(): Hono<AppEnv> {
   const app = new Hono<AppEnv>()
 
-  app.get('/api/v1/presets', requireScope('read'), (c) => {
+  app.get('/api/v1/presets', requireScope('read', 'global-read'), (c) => {
     const { db } = c.get('deps')
     const list = presets.presetRegistry(db).list()
     if (c.req.query('format') === 'table' || prefersText(c.req.header('accept'))) {
@@ -46,7 +46,7 @@ export function presetRoutes(): Hono<AppEnv> {
   })
 
   // 내장 id 에는 / 가 들어 있을 수 있어(github/social-preview) 인코딩해 보낸다. custom/<name> 도 이 길로 읽힌다.
-  app.get('/api/v1/presets/:id', requireScope('read'), (c) => {
+  app.get('/api/v1/presets/:id', requireScope('read', 'global-read'), (c) => {
     const { db } = c.get('deps')
     const id = c.req.param('id')
     const p = presets.presetRegistry(db).get(id)
@@ -55,12 +55,12 @@ export function presetRoutes(): Hono<AppEnv> {
   })
 
   // 쓰기는 custom/<name> 으로만 한다. 내장 프리셋은 읽기 전용이다.
-  app.on(['PUT', 'DELETE'], '/api/v1/presets/:id', requireScope('admin'), (c) => {
+  app.on(['PUT', 'DELETE'], '/api/v1/presets/:id', requireScope('admin', 'global-write'), (c) => {
     c.header('Allow', 'GET')
     return apiError(c, 405, 'method_not_allowed', `내장 프리셋은 고칠 수 없다. 복제해 ${CUSTOM_PRESET_PREFIX}<name> 으로 만든다`)
   })
 
-  app.get('/api/v1/presets/custom/:name', requireScope('read'), (c) => {
+  app.get('/api/v1/presets/custom/:name', requireScope('read', 'global-read'), (c) => {
     const name = c.req.param('name')
     if (!SLOT_PATTERN.test(name)) return badName(c, name)
     const stored = presets.get(c.get('deps').db, name)
@@ -73,7 +73,7 @@ export function presetRoutes(): Hono<AppEnv> {
    * 판 확인 → 검증 → (쓰는 프로젝트의 현재 설정을 새 레지스트리로 다시 검증) → 저장 → 쓰는 프로젝트만 재조정을 한 트랜잭션으로 한다.
    * 어느 단계든 실패하면 아무것도 바뀌지 않는다.
    */
-  app.put('/api/v1/presets/custom/:name', requireScope('admin'), uploadLimit, async (c) => {
+  app.put('/api/v1/presets/custom/:name', requireScope('admin', 'global-write'), uploadLimit, async (c) => {
     const name = c.req.param('name')
     if (!SLOT_PATTERN.test(name)) return badName(c, name)
     const ifMatch = c.req.header('If-Match')
@@ -141,7 +141,7 @@ export function presetRoutes(): Hono<AppEnv> {
     )
   })
 
-  app.delete('/api/v1/presets/custom/:name', requireScope('admin'), (c) => {
+  app.delete('/api/v1/presets/custom/:name', requireScope('admin', 'global-write'), (c) => {
     const name = c.req.param('name')
     if (!SLOT_PATTERN.test(name)) return badName(c, name)
     const ifMatch = c.req.header('If-Match')

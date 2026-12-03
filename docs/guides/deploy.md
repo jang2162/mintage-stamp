@@ -76,9 +76,11 @@ curl -sI "$MINTAGE_PUBLIC_URL/llms.txt" | grep -i content-type   # text/plain; c
 curl -s -X POST "$MINTAGE_PUBLIC_URL/api/v1/tokens" \
   -H "Authorization: Bearer $MINTAGE_ADMIN_TOKEN" \
   -H 'content-type: application/json' \
-  -d '{"name":"ci","scope":"push"}'
-# {"id":"…","name":"ci","scope":"push","token":"ms_…"}
+  -d '{"name":"ci","scope":"push","project":"tote-notes"}'
+# {"id":"…","name":"ci","scope":"push","project":"tote-notes","token":"ms_…"}
 ```
+
+`project` 를 주면 그 프로젝트 전용 토큰이 된다(다른 프로젝트는 403). 빼면 모든 프로젝트 토큰이고, 프로젝트 만들기(`mintage init` 이 없는 프로젝트를 만들 때)는 모든 프로젝트 `push` 토큰만 된다. 프로젝트 토큰은 그 프로젝트가 서버에 이미 있어야 발급된다(없으면 404). 발급한 토큰 목록은 `GET /api/v1/tokens` 로 본다.
 
 `token` 은 이 응답에서 한 번만 보인다. 서버에는 해시만 남는다. 토큰을 거둘 때는 `DELETE /api/v1/tokens/<id>` 를 관리 토큰으로 부른다.
 

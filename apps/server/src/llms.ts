@@ -13,8 +13,9 @@ export function llmsText(publicUrl: string): string {
 - 서비스 주소: ${publicUrl}
 - CLI 설치: \`pnpm add -D mintage-stamp\`
 - 로그인: \`mintage login\` 에 주소(${publicUrl})와 토큰을 넣는다.
-- 토큰은 관리자가 \`POST ${publicUrl}/api/v1/tokens\` 로 발급한다(범위 \`read\` 또는 \`push\`, 본문 \`{"name": "...", "scope": "push"}\`). 응답의 \`token\` 은 그때 한 번만 보인다.
+- 토큰은 관리자가 \`POST ${publicUrl}/api/v1/tokens\` 로 발급한다(범위 \`read\` 또는 \`push\`, 본문 \`{"name": "...", "scope": "push", "project": "<프로젝트>"}\`, \`project\` 를 빼면 모든 프로젝트 토큰). 응답의 \`token\` 은 그때 한 번만 보인다.
 - 토큰 범위: \`read\`(조회), \`push\`(read + 원본·프로젝트 설정·템플릿 쓰기), \`admin\`(push + 글꼴·토큰·사용자 프리셋 관리, 관리자 토큰 하나).
+- 토큰 프로젝트: 프로젝트 토큰은 그 프로젝트의 \`/api/v1/projects/:p/…\` 와 전역 읽기(프리셋 조회)만 된다. 다른 프로젝트, 전역 쓰기(프리셋·글꼴·토큰), 프로젝트 만들기, 전역 \`GET /api/v1/blobs/:hash\` 는 403 \`forbidden_project\` 이고, 이것들은 모든 프로젝트 토큰(과 관리자 토큰)만 된다.
 
 ## 주요 사용법
 
@@ -23,7 +24,7 @@ export function llmsText(publicUrl: string): string {
 명령은 \`mintage.json\` 이 있는 디렉터리(또는 그 아래)에서 실행한다. \`mintage.json\` 은 현재 디렉터리에서 위로 git 루트까지 찾는다. 서버 주소는 \`--server\` > \`mintage.json\` 의 \`server\` > 환경 변수 \`MINTAGE_SERVER\` > 마지막으로 \`mintage login\` 한 서버 순이고, 토큰은 \`MINTAGE_TOKEN\` > \`mintage login\` 이 저장한 자격 파일 순이다. 대부분의 명령은 \`--json\` 으로 기계용 JSON 을 stdout 에 낸다. 종료 코드는 0 성공, 1 실행 실패(실패한 산출물·네트워크·서버 오류), 2 사용법·설정·검증 오류이거나 서버의 API 판이 다를 때다.
 
 - \`mintage login\`: 서버 주소(\`--server\`)와 토큰을 받아 저장소 밖 자격 파일에 저장하고, 그 서버를 기본 서버로 둔다. \`--token-stdin\` 이면 토큰을 stdin 에서 읽는다.
-- \`mintage init\`: 레포를 서버 프로젝트에 연결한다(\`--project <id>\`, 생략하면 디렉터리 이름. 없으면 만든다). 서버의 산출물 목록으로 \`outputs\` 에 제안 경로를 채운 \`mintage.json\` 을 쓴다. 아직 산출물이 없는 프로필(원본이 없어 전개되지 않음)은 넣지 않고 \`no outputs yet: <이름들>\` 로 알린다. \`mintage.json\` 이 이미 있으면 2 로 거부한다.
+- \`mintage init\`: 레포를 서버 프로젝트에 연결한다(\`--project <id>\`, 생략하면 디렉터리 이름. 없으면 만든다 — 만들기는 모든 프로젝트 \`push\` 토큰이 필요하다). 서버의 산출물 목록으로 \`outputs\` 에 제안 경로를 채운 \`mintage.json\` 을 쓴다. 아직 산출물이 없는 프로필(원본이 없어 전개되지 않음)은 넣지 않고 \`no outputs yet: <이름들>\` 로 알린다. \`mintage.json\` 이 이미 있으면 2 로 거부한다.
 - \`mintage config\`: 서버 설정을 판 번호와 함께 다룬다. \`config get [--out <파일>]\` 은 \`{ "version": N, "config": {…} }\` 를 stdout 이나 레포 안 파일로 낸다. \`config set <파일>\` 은 그 파일의 \`version\` 을 \`If-Match\` 로 붙여 저장한다 — 저장 전에 서버 현재 판과 견준 \`+ profile\`/\`- profile\`/\`~ profile\`/\`~ <필드>\` 줄을 내고, 성공하면 \`saved version N\` 과 재조정 요약을 낸다. \`version\` 이 없는 파일은 2, 그사이 판이 바뀌었으면(412) 아무것도 저장하지 않고 2 — 다시 \`config get --out\` 으로 받아 고친 뒤 저장한다.
 - \`mintage template\`: \`template put <이름> <파일>\` 로 레포의 템플릿 JSON 을 \`project/<이름>\` 으로 올린다. 설정이 \`project/<이름>\` 을 가리키려면 먼저 올려야 한다. 서버가 거부하면(422) 이슈 줄과 2.
 - \`mintage capture\`: \`mintage.json\` 의 \`capture\` 명령(원본 화면 캡처 등)을 실행한다.
@@ -41,10 +42,11 @@ CLI 는 커밋하지 않는다. 받은 파일과 \`mintage-lock.json\` 은 사�
 기준 주소는 ${publicUrl} 이다. 인증은 \`Authorization: Bearer <토큰>\` 이고, 인증 없이 열린 것은 \`GET /api/v1/health\`, \`GET /llms.txt\`, \`GET /\` 뿐이다. 원본·글꼴 올리기는 요청 본문이 파일 바이트 그대로이고, 설정·템플릿·사용자 프리셋·토큰 발급·되돌리기는 JSON 본문(\`content-type: application/json\`)이다.
 
 - \`GET /api/v1/health\`: 인증 없음. \`{ ok, version, api, core, renderer }\`.
-- \`POST /api/v1/tokens\`: admin. 토큰 발급(범위 read|push). 201 과 \`{ id, name, scope, token }\`.
-- \`DELETE /api/v1/tokens/:id\`: admin. 토큰 폐기. 204.
-- \`PUT /api/v1/fonts/:name\`: admin. 글꼴 올리기(ttf/otf/woff, woff2 는 안 된다). 쿼리 \`?weight=400&style=normal\` 은 생략하면 파일의 값을 쓴다.
-- \`PUT /api/v1/projects/:p\`: push. 프로젝트 만들기(이미 있으면 그대로). 새로 만들면 설정 판 1 \`{ "locales": ["en"], "defaultLocale": "en", "profiles": {} }\` 을 함께 만든다. \`{ slug }\`.
+- \`GET /api/v1/tokens\`: admin, 모든 프로젝트. 폐기하지 않은 토큰 목록 \`[{ id, name, scope, project, createdAt, lastUsedAt }]\`(해시·평문은 없다). \`project\` 가 null 이면 모든 프로젝트 토큰, \`lastUsedAt\` 은 인증을 통과한 마지막 시각(분 단위로 갱신, 쓴 적이 없으면 null).
+- \`POST /api/v1/tokens\`: admin, 모든 프로젝트. 토큰 발급(범위 read|push, 선택 \`project\`). 없는 프로젝트면 404. 201 과 \`{ id, name, scope, project, token }\`.
+- \`DELETE /api/v1/tokens/:id\`: admin, 모든 프로젝트. 토큰 폐기. 204.
+- \`PUT /api/v1/fonts/:name\`: admin, 모든 프로젝트. 글꼴 올리기(ttf/otf/woff, woff2 는 안 된다). 쿼리 \`?weight=400&style=normal\` 은 생략하면 파일의 값을 쓴다.
+- \`PUT /api/v1/projects/:p\`: push, 모든 프로젝트(프로젝트 토큰은 자기 프로젝트라도 403 \`forbidden_project\`). 프로젝트 만들기(이미 있으면 그대로). 새로 만들면 설정 판 1 \`{ "locales": ["en"], "defaultLocale": "en", "profiles": {} }\` 을 함께 만든다. \`{ slug }\`.
 - \`GET /api/v1/projects/:p/sources\`: read. 원본 목록. 항목은 \`{ slot, locale, hash, version, contentType, updatedAt }\`(공통 판의 locale 은 \`*\`).
 - \`PUT /api/v1/projects/:p/sources/:slot\`: push. 원본 올리기. 쿼리 \`?locale=ko\` 로 언어별 판, 생략하면 공통 판. 새 판이면 201 과 \`created: true\`, 최신 판과 같은 바이트면 판을 늘리지 않고 200 과 \`created: false\`. 나머지 필드는 원본 목록 항목과 같다.
 - \`GET /api/v1/projects/:p/config\`: read. 현재 설정 \`{ version, config }\` 과 헤더 \`ETag: "v<판>"\`.
@@ -55,15 +57,16 @@ CLI 는 커밋하지 않는다. 받은 파일과 \`mintage-lock.json\` 은 사�
 - \`PUT /api/v1/projects/:p/templates/:name\`: push. 템플릿(JSON) 올리기. \`{ id, name, hash, created }\`, 같은 내용이면 \`created: false\`. 설정에서는 \`project/<name>\` 으로 가리키고, 설정이 참조하기 전에 먼저 올려야 한다(올라온 적 없는 이름을 가리키면 설정 저장이 422).
 - \`GET /api/v1/projects/:p/outputs\`: read. 산출물 목록. 항목은 \`{ id, key, status, bundle, localeDir, format, fingerprint, files, filesFingerprint, notes, error, updatedAt }\`, \`files\` 의 항목은 \`{ name, hash, contentType, size }\`. 서버는 파일 이름(\`name\`, 그 산출물 안에서 유일)까지만 알고 레포 경로는 CLI 가 \`mintage.json\` 의 \`outputs\` 로 푼다. \`bundle\` 은 파일이 여럿인 묶음 프리셋인지, \`localeDir\` 은 \`{locale}\` 에 넣을 값(프리셋 \`localeMap\` 적용, 언어 축이 없으면 null), \`format\` 은 템플릿 출력의 형식(묶음이면 null)이다.
 - \`GET /api/v1/projects/:p/outputs/:id/files\`: read. 산출물 파일 하나. 쿼리 \`?name=<파일 이름>\` 이 필요하다. \`:id\` 는 \`profile/shot/device/locale\` 꼴이라 \`/\` 가 들어 있으니 \`encodeURIComponent\` 로 인코딩해 넣는다(그대로 넣으면 404).
-- \`GET /api/v1/blobs/:hash\`: read. 해시로 바이트를 받는다.
+- \`GET /api/v1/projects/:p/blobs/:hash\`: read. 해시로 바이트를 받는다. 그 프로젝트의 원본(모든 판)·산출물 파일·템플릿의 해시일 때만 내고, 아니면 blob 이 있어도 404 다. \`content-type\` 은 그 원본·파일의 형식(템플릿은 \`application/json\`). \`mintage pull\` 이 이것을 쓴다.
+- \`GET /api/v1/blobs/:hash\`: read, 모든 프로젝트. 해시로 바이트를 받는다(\`application/octet-stream\`). 프로젝트 토큰은 위 프로젝트 경로를 쓴다.
 - \`GET /api/v1/projects/:p/jobs\`: read. \`{ pending, failed, done }\`(\`failed\` 의 항목은 \`{ outputId, error }\`, \`done\` 은 \`pending === 0\`). 쿼리 \`?wait=<초>\`(0–60)를 주면 끝날 때까지 그 시간만큼 기다린다. 서버가 종료 중이면 기한 전에 \`done: false\` 로 돌아오니 다시 묻는다.
 - \`GET /api/v1/presets\`: read. 내장 + 사용자 프리셋 목록. 항목은 프리셋 전체에 \`builtin\`(코드에 든 읽기 전용 프리셋인지)과 \`usedBy: [{ project, profile }]\`(현재 설정 판에서 이 프리셋을 쓰는 프로필)을 더한 것이다. \`?format=table\` 이거나 \`Accept: text/plain\` 이면 text/plain 규격표.
 - \`GET /api/v1/presets/:id\`: read. 프리셋 하나(목록 항목과 같은 모양). \`github/social-preview\` 처럼 \`/\` 가 든 id 는 \`encodeURIComponent\` 로 인코딩해 넣는다. 없으면 404.
 - \`PUT /api/v1/presets/:id\`: 내장 프리셋은 읽기 전용이라 405 \`method_not_allowed\`(\`Allow: GET\`). 고쳐 쓰려면 내용을 복제해 사용자 프리셋으로 만든다.
 - \`DELETE /api/v1/presets/:id\`: 내장 프리셋은 지울 수 없어 405 \`method_not_allowed\`.
 - \`GET /api/v1/presets/custom/:name\`: read. 사용자 프리셋 \`custom/<name>\` 의 \`{ version, preset }\` 과 헤더 \`ETag: "v<판>"\`. \`preset\` 은 그대로 \`PUT\` 본문으로 다시 보낼 수 있다.
-- \`PUT /api/v1/presets/custom/:name\`: admin. 본문은 프리셋 정의(JSON): \`{ title, localized, outputs: [{ name, width, height, format, alpha }], devices?: { <이름>: { title, width, height, frame?: { radius, bezel, color } } }, defaultTemplate?, constraints?: { minCount?, maxCount? }, localeMap?: { <언어>: "<폴더 이름>" }, sources?: [{ url, checkedAt }] }\`. 모르는 키(\`id\`·\`kind\`·\`version\`·\`target\` 포함)는 422 \`invalid_preset\`. 템플릿 종류만 만들 수 있다(\`kind\` 는 서버가 \`template\` 으로 정한다). 만들기는 헤더 \`If-None-Match: *\`(이미 있으면 412), 고치기는 \`If-Match: "v<판>"\`(판이 다르면 412), 둘 다 없으면 428. 고치면 저장 전에 이 프리셋을 쓰는 프로젝트의 현재 설정을 새 프리셋으로 다시 검증한다 — 하나라도 실패하면 422 \`preset_breaks_config\` 이고 본문 \`projects: [{ project, issues }]\` 에 프로젝트별 이유를 싣는다. 성공하면 쓰는 프로젝트만 재조정하고 201(만듦)·200(고침)과 \`{ version, projects: [{ project, queued }] }\`, 헤더 \`ETag\` 는 새 판. 실패하면 아무것도 바뀌지 않는다. 제목·출처·\`localeMap\` 만 바꾸면 산출물을 다시 만들지 않는다. \`defaultTemplate\` 은 저장 때 검사하지 않고 전개 때 해석한다 — 모르는 템플릿이면 그 산출물이 실패한다.
-- \`DELETE /api/v1/presets/custom/:name\`: admin. 헤더 \`If-Match: "v<판>"\` 가 필요하다(없으면 428, 다르면 412). 어느 프로젝트의 현재 설정이든 이 프리셋을 쓰면 409 \`preset_in_use\` 이고 본문 \`usedBy: [{ project, profile }]\` 에 쓰는 자리를 싣는다. 지우면 204.
+- \`PUT /api/v1/presets/custom/:name\`: admin, 모든 프로젝트. 본문은 프리셋 정의(JSON): \`{ title, localized, outputs: [{ name, width, height, format, alpha }], devices?: { <이름>: { title, width, height, frame?: { radius, bezel, color } } }, defaultTemplate?, constraints?: { minCount?, maxCount? }, localeMap?: { <언어>: "<폴더 이름>" }, sources?: [{ url, checkedAt }] }\`. 모르는 키(\`id\`·\`kind\`·\`version\`·\`target\` 포함)는 422 \`invalid_preset\`. 템플릿 종류만 만들 수 있다(\`kind\` 는 서버가 \`template\` 으로 정한다). 만들기는 헤더 \`If-None-Match: *\`(이미 있으면 412), 고치기는 \`If-Match: "v<판>"\`(판이 다르면 412), 둘 다 없으면 428. 고치면 저장 전에 이 프리셋을 쓰는 프로젝트의 현재 설정을 새 프리셋으로 다시 검증한다 — 하나라도 실패하면 422 \`preset_breaks_config\` 이고 본문 \`projects: [{ project, issues }]\` 에 프로젝트별 이유를 싣는다. 성공하면 쓰는 프로젝트만 재조정하고 201(만듦)·200(고침)과 \`{ version, projects: [{ project, queued }] }\`, 헤더 \`ETag\` 는 새 판. 실패하면 아무것도 바뀌지 않는다. 제목·출처·\`localeMap\` 만 바꾸면 산출물을 다시 만들지 않는다. \`defaultTemplate\` 은 저장 때 검사하지 않고 전개 때 해석한다 — 모르는 템플릿이면 그 산출물이 실패한다.
+- \`DELETE /api/v1/presets/custom/:name\`: admin, 모든 프로젝트. 헤더 \`If-Match: "v<판>"\` 가 필요하다(없으면 428, 다르면 412). 어느 프로젝트의 현재 설정이든 이 프리셋을 쓰면 409 \`preset_in_use\` 이고 본문 \`usedBy: [{ project, profile }]\` 에 쓰는 자리를 싣는다. 지우면 204.
 
 규칙:
 
@@ -71,6 +74,7 @@ CLI 는 커밋하지 않는다. 받은 파일과 \`mintage-lock.json\` 은 사�
 - 사용자 프리셋은 모든 프로젝트가 함께 쓰는 전역 자원이다. 설정에서는 \`"preset": "custom/<name>"\` 으로 가리킨다. 판 번호만 있고 이력은 없다.
 - 설정 문서는 \`{ locales, defaultLocale?, profiles: { <이름>: { preset, template?, locales?, devices?, sources?, vars?, shots?, background?, size?, format? } } }\` 이다. 모르는 키(레포 몫인 프로필의 \`out\`, 최상위의 \`server\`·\`project\`·\`sources\`·\`templates\` 등)는 422 다. 프로필 이름과 원본 자리 이름은 자리 규칙을 따른다.
 - \`mintage.json\` 의 경로(\`sources\`·\`outputs\`)는 레포 기준 상대 경로다. 절대 경로·\`..\`·\`\\\`·드라이브 문자는 CLI 가 거부한다.
+- blob 응답(\`…/blobs/:hash\`)은 해시 주소라 바뀌지 않는다: \`Cache-Control: private, max-age=31536000, immutable\`.
 - 업로드 한도는 20 MiB. 원본은 PNG·JPEG·WebP·SVG 만(내용의 매직 바이트로 판정한다).
 - 직접 지정하는 크기(\`custom\` 프로필의 \`size\`, 사용자 프리셋의 출력·기기 크기)는 한 변 1–8192.
 - 지문이 같으면 다시 만들지 않는다. 산출물은 비동기로 만들어지니 \`jobs?wait=\` 로 기다린다.
@@ -81,6 +85,7 @@ CLI 는 커밋하지 않는다. 받은 파일과 \`mintage-lock.json\` 은 사�
 - 400 \`invalid_request\`: 요청 값이 틀렸다.
 - 401 \`unauthorized\`: 토큰이 없거나 틀렸다.
 - 403 \`forbidden\`: 토큰 범위가 모자란다.
+- 403 \`forbidden_project\`: 프로젝트 토큰으로 다른 프로젝트나 모든 프로젝트 토큰만 되는 경로를 불렀다.
 - 404 \`not_found\`: 프로젝트·설정 판·산출물·토큰·프리셋·경로가 없다.
 - 405 \`method_not_allowed\`: 내장 프리셋에 쓰려 했다.
 - 409 \`preset_in_use\`: 지우려는 사용자 프리셋을 어떤 프로젝트 설정이 쓴다. \`usedBy\` 에 자리가 있다.

@@ -7,7 +7,7 @@ import { bodyJson, existingProject, uploadLimit, writeAndReconcile, writeDeps } 
 export function templateRoutes(): Hono<AppEnv> {
   const app = new Hono<AppEnv>()
   // 프로젝트 설정은 이 템플릿을 project/<name> 으로 가리킨다.
-  app.put('/api/v1/projects/:p/templates/:name', requireScope('push'), existingProject, uploadLimit, async (c) => {
+  app.put('/api/v1/projects/:p/templates/:name', requireScope('push', 'project'), existingProject, uploadLimit, async (c) => {
     const project = c.req.param('p')
     const name = c.req.param('name')
     if (!SLOT_PATTERN.test(name)) return apiError(c, 400, 'invalid_request', `템플릿 이름이 올바르지 않다: ${name}`)

@@ -109,7 +109,7 @@ export async function pull(io: Io, opts: PullOptions): Promise<PullResult> {
     try {
       const deleted = old[d.path] !== undefined && disk(d.path) === null
       const abs = resolveInside(root, d.path)
-      const bytes = await client.getBytes(`/api/v1/blobs/${d.hash}`)
+      const bytes = await client.getBytes(`/api/v1/projects/${repo.project}/blobs/${d.hash}`)
       if (sha256Hex(bytes) !== d.hash) throw new CliError(1, `hash mismatch for ${d.path}`)
       writeFileAtomic(abs, bytes)
       files[d.path] = { outputId: d.outputId, hash: d.hash, filesFingerprint: d.filesFingerprint }

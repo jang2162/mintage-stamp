@@ -12,7 +12,7 @@ const DEFAULT_CONFIG: ProjectConfig = { locales: ['en'], defaultLocale: 'en', pr
 export function projectRoutes(): Hono<AppEnv> {
   const app = new Hono<AppEnv>()
   // 이미 있으면 그대로 둔다. 새로 만들 때는 설정 판 1 을 같은 트랜잭션에서 만든다.
-  app.put('/api/v1/projects/:p', requireScope('push'), (c) => {
+  app.put('/api/v1/projects/:p', requireScope('push', 'global-write'), (c) => {
     const slug = c.req.param('p')
     if (!PROJECT_PATTERN.test(slug)) return apiError(c, 400, 'invalid_request', `프로젝트 slug 가 올바르지 않다: ${slug}`)
     const { db } = c.get('deps')

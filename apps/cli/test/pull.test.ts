@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { outputKeyId, sha256Hex, type OutputInfo, type OutputKey, type RepoConfig } from '@mintage/core/light'
 import { readLock, type LockFile } from '../src/lock.ts'
 import { planPull } from '../src/plan-pull.ts'
-import { editConfig, listFiles, makeRepo, projectConfig, run, seedProject, waitJobs } from './helpers/repo.ts'
+import { api, editConfig, listFiles, makeRepo, projectConfig, run, seedProject, waitJobs } from './helpers/repo.ts'
 import { startTestServer, type TestServer } from './helpers/server.ts'
 
 type Extra = Partial<Omit<OutputInfo, 'key'>> & { key?: Partial<OutputKey> }
@@ -291,6 +291,16 @@ describe('pull', { timeout: 30_000 }, () => {
     for (const f of favicon.files) expect(lockFile.files[`public/${f.name}`]?.hash).toBe(f.hash)
   })
 
+  it('pull with project-scoped token works', async () => {
+    const { dir } = await pushed('pull-scoped')
+    const issued = await api(server, 'POST', '/tokens', { name: 'scoped', scope: 'read', project: 'pull-scoped' })
+    expect(issued.status).toBe(201)
+    const { token } = (await issued.json()) as { token: string }
+    const r = await run(dir, server, ['pull'], undefined, { MINTAGE_TOKEN: token })
+    expect(r.code, r.err).toBe(0)
+    expectLockMatches(dir, await outputs('pull-scoped'), ['readme-banner', 'appstore', 'favicon'])
+  })
+
   it('second pull is a no-op', async () => {
     const { dir } = await pushed('pull-noop')
     expect((await run(dir, server, ['pull'])).code).toBe(0)
@@ -515,7 +525,7 @@ describe('pull', { timeout: 30_000 }, () => {
     const broken = outs.find((o) => o.key.profile === 'readme-banner')!.files[0]!
     const failing: typeof fetch = async (input, init) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-      if (url.endsWith(`/api/v1/blobs/${broken.hash}`)) {
+      if (url.endsWith(`/blobs/${broken.hash}`)) {
         return new Response(JSON.stringify({ error: { code: 'internal', message: 'boom' } }), { status: 500 })
       }
       return fetch(input, init)

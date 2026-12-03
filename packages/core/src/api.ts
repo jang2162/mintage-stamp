@@ -68,3 +68,13 @@ export type CustomPresetResponse = { version: number; preset: PresetDef }
 
 /** PUT /presets/custom/:name. projects 는 이 프리셋을 써서 재조정한 프로젝트와 새로 넣은(또는 대기 중인) 작업 수. */
 export type PresetSaveResponse = { version: number; projects: { project: string; queued: number }[] }
+
+/** GET /tokens 의 항목. 해시·평문은 싣지 않는다. project 가 null 이면 모든 프로젝트 토큰이다. */
+export type TokenInfo = {
+  id: string
+  name: string
+  scope: 'read' | 'push' | 'admin'
+  project: string | null
+  createdAt: string
+  lastUsedAt: string | null
+}

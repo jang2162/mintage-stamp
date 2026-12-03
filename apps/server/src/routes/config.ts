@@ -69,7 +69,7 @@ const preconditionRequired = (c: Context<AppEnv>) =>
 export function configRoutes(): Hono<AppEnv> {
   const app = new Hono<AppEnv>()
 
-  app.get('/api/v1/projects/:p/config', requireScope('read'), existingProject, (c) => {
+  app.get('/api/v1/projects/:p/config', requireScope('read', 'project'), existingProject, (c) => {
     const project = c.req.param('p')
     const stored = configs.current(c.get('deps').db, project)
     // 프로젝트를 만들 때 판 1 을 함께 만드므로 여기 오지 않는다.
@@ -77,7 +77,7 @@ export function configRoutes(): Hono<AppEnv> {
     return configResponse(c, stored)
   })
 
-  app.put('/api/v1/projects/:p/config', requireScope('push'), existingProject, uploadLimit, async (c) => {
+  app.put('/api/v1/projects/:p/config', requireScope('push', 'project'), existingProject, uploadLimit, async (c) => {
     const ifMatch = c.req.header('If-Match')
     if (ifMatch === undefined) return preconditionRequired(c)
     const json = await bodyJson(c)
@@ -87,11 +87,11 @@ export function configRoutes(): Hono<AppEnv> {
     return respond(c, await save(c, c.req.param('p'), ifMatch, json))
   })
 
-  app.get('/api/v1/projects/:p/config/versions', requireScope('read'), existingProject, (c) =>
+  app.get('/api/v1/projects/:p/config/versions', requireScope('read', 'project'), existingProject, (c) =>
     c.json(configs.list(c.get('deps').db, c.req.param('p'))),
   )
 
-  app.get('/api/v1/projects/:p/config/versions/:v', requireScope('read'), existingProject, (c) => {
+  app.get('/api/v1/projects/:p/config/versions/:v', requireScope('read', 'project'), existingProject, (c) => {
     const project = c.req.param('p')
     const v = c.req.param('v')
     if (!/^[1-9][0-9]{0,8}$/.test(v)) return apiError(c, 400, 'invalid_request', `판 번호가 올바르지 않다: ${v}`)
@@ -101,7 +101,7 @@ export function configRoutes(): Hono<AppEnv> {
   })
 
   // 옛 판의 내용으로 새 판을 만든다. 판 확인·검증·재조정은 PUT 과 같다.
-  app.post('/api/v1/projects/:p/config/revert', requireScope('push'), existingProject, async (c) => {
+  app.post('/api/v1/projects/:p/config/revert', requireScope('push', 'project'), existingProject, async (c) => {
     const project = c.req.param('p')
     const parsed = RevertBody.safeParse(await bodyJson(c))
     if (!parsed.success) return apiError(c, 400, 'invalid_request', '본문은 { version: 판 번호, ifMatch: "v<판>" } 이다')
