@@ -108,6 +108,23 @@ describe('config set', () => {
     expect(await configVersion(server, 'set-stale')).toBe(version + 1)
   })
 
+  it('config set stale version prints no diff', async () => {
+    const { dir } = await repoWithConfig('set-stale-nodiff')
+    expect((await run(dir, server, ['config', 'get', '--out', 'a.json'])).code).toBe(0)
+    expect((await run(dir, server, ['config', 'get', '--out', 'b.json'])).code).toBe(0)
+    const a = readFile(dir, 'a.json')
+    a.config.locales = ['ko', 'en', 'ja']
+    writeFile(dir, 'a.json', a)
+    expect((await run(dir, server, ['config', 'set', 'a.json'])).code).toBe(0)
+
+    // b 는 낡은 판이라 서버와 다른 것이 많다 — 그 차이는 b 를 쓴 사람의 변경이 아니다.
+    const r = await run(dir, server, ['config', 'set', 'b.json'])
+    expect(r.code).toBe(2)
+    expect(r.out).toBe('')
+    expect(r.err).toContain('version conflict')
+    expect(r.err).toContain('hint: run mintage config get --out <file>, edit, then set again')
+  })
+
   it('config set invalid config exits 2 with issues', async () => {
     const { dir, version } = await repoWithConfig('set-invalid')
     expect((await run(dir, server, ['config', 'get', '--out', 'c.json'])).code).toBe(0)

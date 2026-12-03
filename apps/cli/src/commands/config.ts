@@ -8,6 +8,9 @@ import { connectProject, repoFile } from '../project.ts'
 
 const SET_HINT = 'run mintage config get --out <file>, edit, then set again'
 
+const conflict = (file: string, version: number, now: string) =>
+  new CliError(2, `version conflict: ${file} is v${version} but the server is at ${now}; nothing was saved`, SET_HINT)
+
 export function registerConfig(program: Command, io: Io): void {
   const config = program.command('config').description("Read or save the project's config on the server")
 
@@ -44,6 +47,8 @@ export function registerConfig(program: Command, io: Io): void {
       const version = doc.version as number
 
       const current = await client.getJson<ConfigResponse>(`${base}/config`)
+      // 판이 다르면 diff 는 남의 변경을 되돌리는 것을 내 변경처럼 보여 준다. 찍지 않고 같은 충돌로 끝낸다(PUT 의 If-Match 는 경합 창을 막는다).
+      if (current.version !== version) throw conflict(file, version, `v${current.version}`)
       const lines = diffLines(diffConfig(current.config, doc.config))
       io.stdout(lines.length ? `${lines.join('\n')}\n` : 'config unchanged\n')
 
@@ -51,7 +56,7 @@ export function registerConfig(program: Command, io: Io): void {
       const res = await client.call('PUT', path, { json: doc.config, headers: { 'If-Match': `"v${version}"` } })
       if (res.status === 412) {
         const now = isRecord(res.body) && Number.isInteger(res.body.version) ? `v${res.body.version as number}` : 'a newer version'
-        throw new CliError(2, `version conflict: ${file} is v${version} but the server is at ${now}; nothing was saved`, SET_HINT)
+        throw conflict(file, version, now)
       }
       if (res.status !== 200) throw client.failure('PUT', path, res)
       const saved = res.body as ConfigSaveResponse
