@@ -120,7 +120,10 @@ describe('parseManifest', () => {
     expect(spaced.map((i) => i.path)).toEqual(['sources.my logo'])
     const tmpl = issuesOf(variant((m) => (m.profiles['readme-banner'].template = 'project/bad name')))
     expect(tmpl.map((i) => i.path)).toEqual(['profiles.readme-banner.template'])
-    const ok = variant((m) => (m.profiles['readme-banner'].template = 'project/hero.v2'))
+    const ok = variant((m) => {
+      m.profiles['readme-banner'].template = 'project/hero.v2'
+      m.templates = { 'hero.v2': 'brand/hero.json' }
+    })
     expect(parseManifest(ok, registry).profiles['readme-banner'].template).toBe('project/hero.v2')
     expect(SLOT_PATTERN.test('screen-home')).toBe(true)
   })
@@ -204,5 +207,50 @@ describe('parseManifest', () => {
     const m = parseManifest({ server: 's', project: 'p', sources: {}, profiles: {} }, registry)
     expect(m.locales).toEqual(['en'])
     expect(m.defaultLocale).toBe('en')
+  })
+
+  it('allows $schema', () => {
+    const m = parseManifest(
+      variant((x) => (x.$schema = 'https://example.com/mintage.schema.json')),
+      registry,
+    )
+    expect(m.project).toBe(example.project)
+  })
+
+  it('templates paths validated', () => {
+    for (const bad of ['/abs/a.json', '../a.json', 'a/../../b.json', 'a\\b.json', 'C:/a.json']) {
+      const issues = issuesOf(variant((x) => (x.templates = { card: bad })))
+      expect(issues.map((i) => i.path)).toContain('templates.card')
+    }
+    const m = parseManifest(
+      variant((x) => (x.templates = { card: 'brand/card.json' })),
+      registry,
+    )
+    expect(m.templates).toEqual({ card: 'brand/card.json' })
+  })
+
+  it('templates names validated', () => {
+    const issues = issuesOf(variant((x) => (x.templates = { '-bad': 'a.json' })))
+    expect(issues.map((i) => i.path)).toContain('templates.-bad')
+  })
+
+  it('project template must be declared', () => {
+    const name = Object.keys(example.profiles)[0]!
+    const edit = (templates?: Record<string, string>) =>
+      variant((x) => {
+        x.profiles[name].template = 'project/card'
+        if (templates) x.templates = templates
+      })
+    expect(issuesOf(edit()).map((i) => i.path)).toContain(`profiles.${name}.template`)
+    expect(issuesOf(edit({ other: 'o.json' })).map((i) => i.path)).toContain(`profiles.${name}.template`)
+    const paths = (() => {
+      try {
+        parseManifest(edit({ card: 'card.json' }), registry)
+        return []
+      } catch (e) {
+        return (e as ManifestError).issues.map((i) => i.path)
+      }
+    })()
+    expect(paths).not.toContain(`profiles.${name}.template`)
   })
 })

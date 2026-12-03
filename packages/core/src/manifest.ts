@@ -28,6 +28,8 @@ export type Manifest = {
   server: string
   project: string
   capture?: string
+  /** 프로젝트 템플릿 이름 → mintage.json 기준 상대 경로. 서버는 저장만 한다. */
+  templates?: Record<string, string>
   locales: string[]
   defaultLocale: string
   sources: Record<string, Localized<string>>
@@ -86,9 +88,11 @@ const profileSchema = z.strictObject({
 })
 
 const manifestSchema = z.strictObject({
+  $schema: z.string().optional(),
   server: z.string(),
   project: z.string().regex(PROJECT_PATTERN, '소문자·숫자·하이픈, 63자 이하'),
   capture: z.string().optional(),
+  templates: z.record(z.string(), z.string()).optional(),
   locales: z.array(locale).min(1).default(['en']),
   defaultLocale: locale.optional(),
   sources: z.record(z.string(), localizedString),
@@ -121,12 +125,20 @@ function crossCheck(m: Manifest, presets: PresetRegistry): ManifestIssue[] {
     if (!SLOT_PATTERN.test(key)) add(`sources.${key}`, `원본 이름이 올바르지 않습니다(${SLOT_RULE}): ${key}`)
   }
 
+  for (const [name, path] of Object.entries(m.templates ?? {})) {
+    if (!SLOT_PATTERN.test(name)) add(`templates.${name}`, `템플릿 이름이 올바르지 않습니다(${SLOT_RULE}): ${name}`)
+    const problem = repoPathProblem(path)
+    if (problem) add(`templates.${name}`, `템플릿 경로는 mintage.json 기준 상대 경로여야 합니다(${problem}): ${path}`)
+  }
+
   for (const [name, p] of Object.entries(m.profiles)) {
     const base = `profiles.${name}`
     const outProblem = repoPathProblem(p.out)
     if (outProblem) add(`${base}.out`, `out 은 레포 안의 상대 경로여야 합니다(${outProblem}): ${p.out}`)
     if (p.template?.startsWith('project/') && !SLOT_PATTERN.test(p.template.slice('project/'.length))) {
       add(`${base}.template`, `프로젝트 템플릿 이름이 올바르지 않습니다(${SLOT_RULE}): ${p.template}`)
+    } else if (p.template?.startsWith('project/') && !Object.hasOwn(m.templates ?? {}, p.template.slice('project/'.length))) {
+      add(`${base}.template`, `templates 에 선언되지 않은 프로젝트 템플릿입니다: ${p.template}`)
     }
     const preset = presets.get(p.preset)
     if (!preset) {
@@ -209,7 +221,8 @@ export function parseManifest(json: unknown, presets: PresetRegistry): Manifest 
     )
   }
   const d = parsed.data
-  const m: Manifest = { ...d, defaultLocale: d.defaultLocale ?? d.locales[0] }
+  const { $schema: _schema, ...rest } = d
+  const m: Manifest = { ...rest, defaultLocale: d.defaultLocale ?? d.locales[0] }
   const issues = crossCheck(m, presets)
   if (issues.length > 0) throw new ManifestError(issues)
   return m

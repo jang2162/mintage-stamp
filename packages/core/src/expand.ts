@@ -3,13 +3,16 @@ import { isLocalizedMap } from './locale.ts'
 import type { Localized } from './locale.ts'
 import type { Manifest, ShotDecl } from './manifest.ts'
 import type { DeviceSpec, OutputSpec, Preset, PresetRegistry } from './presets/types.ts'
+import { outputKeyId } from './output-key.ts'
+import type { OutputKey } from './output-key.ts'
 import { templateSlots, templateVars } from './template/schema.ts'
 import type { TemplateDoc } from './template/schema.ts'
 
 /** 원본 자리 → ('*' 또는 언어) → 원본 해시. 서버가 저장된 원본으로 만든다. */
-export type SourceIndex = Record<string, Record<string, string>>
+export { outputKeyId }
+export type { OutputKey }
 
-export type OutputKey = { profile: string; shot: string | null; device: string | null; locale: string | null }
+export type SourceIndex = Record<string, Record<string, string>>
 
 export type ExpandedOutput = {
   key: OutputKey
@@ -31,10 +34,6 @@ export type ExpandedOutput = {
 }
 
 export type ExpandContext = { presets: PresetRegistry; templates: Record<string, TemplateDoc>; fontHashes: string[] }
-
-export function outputKeyId(key: OutputKey): string {
-  return [key.profile, key.shot ?? '-', key.device ?? '-', key.locale ?? '-'].join('/')
-}
 
 type Combo = { locale: string | null; device: string | null; shot: ShotDecl | null }
 

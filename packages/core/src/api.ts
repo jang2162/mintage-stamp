@@ -1,4 +1,4 @@
-import type { OutputKey } from './expand.ts'
+import type { OutputKey } from './output-key.ts'
 
 /** 서버 HTTP API 의 수준. 호환되지 않게 바뀔 때만 올린다. */
 export const API_LEVEL = 1

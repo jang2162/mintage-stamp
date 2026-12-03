@@ -283,6 +283,7 @@ describe('templates', () => {
     const { app, db } = await withProject()
     const m = exampleManifest()
     m.profiles['readme-banner'].template = 'project/hero'
+    m.templates = { hero: 'hero.json' }
     await call(app, 'PUT', `/api/v1/projects/${P}/sources/logo`, SVG)
     await putJson(app, `/api/v1/projects/${P}/manifest`, m)
     const bannerRow = () => outputs.list(db, P).find((o) => o.id.includes('readme-banner'))!

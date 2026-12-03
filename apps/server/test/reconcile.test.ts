@@ -179,6 +179,7 @@ describe('reconcile', () => {
     templates.put(db, P, 'broken', blobs.put(new TextEncoder().encode('{ not json')))
     const m = exampleManifest()
     m.profiles['readme-banner'].template = 'project/broken'
+    m.templates = { broken: 'broken.json' }
     manifests.put(db, P, JSON.stringify(m))
 
     expect(reconcile(deps, P)).toMatchObject({ outputs: TOTAL, failed: 1 })
