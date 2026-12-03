@@ -27,6 +27,8 @@ mintage-stamp 서버를 Docker 로 올리는 방법이다. 이미지는 저장�
 
 `MINTAGE_DATA_DIR` 는 compose 가 `/data` 로 고정해 넘긴다. `.env` 에 넣지 않는다.
 
+TLS 를 끝내는 리버스 프록시 뒤에서는 `MINTAGE_PUBLIC_URL` 을 브라우저가 여는 `https://` 주소와 글자 그대로(스킴·호스트·포트) 맞춘다. 서버가 받는 요청 주소는 프록시가 넘긴 `http://…` 라서, 웹 화면의 쓰기 요청은 `Origin` 이 `MINTAGE_PUBLIC_URL` 과 같을 때만 통과한다. 다르면 로그인은 되는데 모든 쓰기가 403 `csrf` 로 거부된다.
+
 ## `.env` 준비
 
 `.env.example` 을 복사해 값을 채우고, 이 문서의 셸 명령이 쓰는 값(`$DATA_HOST_DIR`·`$MINTAGE_PUBLIC_URL`·`$MINTAGE_ADMIN_TOKEN`)을 지금 셸에 불러온다. compose 는 `.env` 를 스스로 읽지만 셸은 읽지 않는다.
