@@ -107,6 +107,8 @@ function crossCheck(c: ProjectConfig, presets: PresetRegistry, templateNames: Re
 
   for (const [name, p] of Object.entries(c.profiles)) {
     const base = `profiles.${name}`
+    // 레포 outputs 키와 같은 규칙이어야 레포가 받을 수 있다. / 가 들어가면 outputKeyId 도 깨진다.
+    if (!SLOT_PATTERN.test(name)) add(base, `프로필 이름이 올바르지 않습니다(${SLOT_RULE}): ${name}`)
     if (p.template?.startsWith('project/')) {
       const tname = p.template.slice('project/'.length)
       if (!SLOT_PATTERN.test(tname)) add(`${base}.template`, `프로젝트 템플릿 이름이 올바르지 않습니다(${SLOT_RULE}): ${p.template}`)

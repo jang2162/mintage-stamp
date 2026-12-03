@@ -29,6 +29,20 @@ describe('parseProjectConfig', () => {
     expect(Object.keys(c.profiles)).toEqual(['readme-banner', 'favicon', 'appstore'])
   })
 
+  it('project config rejects invalid profile name', () => {
+    for (const bad of ['bad name', 'a/b', '-x', '']) {
+      const issues = issuesOf(variant((m) => (m.profiles[bad] = { preset: 'favicon' })))
+      expect(issues.map((i) => i.path)).toEqual([`profiles.${bad}`])
+    }
+    expect(() =>
+      parseProjectConfig(
+        variant((m) => (m.profiles['hero.v2_x'] = { preset: 'favicon' })),
+        registry,
+        opts,
+      ),
+    ).not.toThrow()
+  })
+
   it('project config rejects out key', () => {
     const issues = issuesOf(variant((m) => (m.profiles['readme-banner'].out = 'docs/images/banner.png')))
     expect(issues).toEqual([{ path: 'profiles.readme-banner', message: '알 수 없는 키입니다: out' }])
