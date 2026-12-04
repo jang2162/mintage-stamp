@@ -1,6 +1,7 @@
 // 레이어 → CSS 스타일. 렌더러(Satori)와 웹 편집기 캔버스가 이 함수 하나를 같이 써야 둘의 그림이 갈라지지 않는다.
 // @mintage/core/light 로 나가므로 fontkit·sharp·satori 를 가져오지 않는다.
-import type { DeviceFrameLayer, Fill, Layer, TextLayer } from './schema.ts'
+import { isCssColor } from './color.ts'
+import type { DeviceFrameLayer, Fill, Layer, TemplateDoc, TextLayer } from './schema.ts'
 
 export type StyleContext = {
   /** 문서 좌표 → 출력 픽셀 배율. 모서리·글자 크기는 둘 중 작은 쪽을 쓴다. */
@@ -25,10 +26,47 @@ function subst(value: string, vars: Record<string, string>): string {
   return value.replace(PLACEHOLDER, (_, name: string) => vars[name] ?? '')
 }
 
+/** 치환한 색. 색 문법(isCssColor)에 맞지 않으면 undefined — CSS 에 넣지 않는다(렌더러가 url() 등을 가져가지 않게). */
+function color(value: string, vars: Record<string, string>): string | undefined {
+  const out = subst(value, vars)
+  return isCssColor(out) ? out : undefined
+}
+
 function fillStyle(fill: Fill, vars: Record<string, string>): Style {
-  if (typeof fill === 'string') return { backgroundColor: subst(fill, vars) }
-  const stops = fill.stops.map((s) => `${subst(s.color, vars)} ${s.offset * 100}%`)
+  if (typeof fill === 'string') {
+    const c = color(fill, vars)
+    return c === undefined ? {} : { backgroundColor: c }
+  }
+  const stops: string[] = []
+  for (const s of fill.stops) {
+    const c = color(s.color, vars)
+    if (c === undefined) return {}
+    stops.push(`${c} ${s.offset * 100}%`)
+  }
   return { backgroundImage: `linear-gradient(${fill.angle}deg, ${stops.join(', ')})` }
+}
+
+/**
+ * 치환한 뒤 색 문법에 맞지 않아 layerStyle 이 버리는 색. vars 는 그런 색 값에 든 {{var}} 이름(정렬),
+ * literal 은 변수 없이 적힌 값이 틀린 경우(스키마를 거치지 않은 문서)다.
+ */
+export function invalidColors(doc: TemplateDoc, vars: Record<string, string>): { vars: string[]; literal: boolean } {
+  const names = new Set<string>()
+  let literal = false
+  const check = (value: string | undefined) => {
+    if (value === undefined || color(value, vars) !== undefined) return
+    const used = [...value.matchAll(PLACEHOLDER)].map((m) => m[1]!)
+    if (used.length === 0) literal = true
+    for (const n of used) names.add(n)
+  }
+  for (const l of doc.layers) {
+    if (l.type === 'rect') {
+      if (typeof l.fill === 'string') check(l.fill)
+      else for (const stop of l.fill.stops) check(stop.color)
+    }
+    if (l.type === 'text') check(l.color)
+  }
+  return { vars: [...names].sort(), literal }
 }
 
 function commonStyle(layer: Layer): Style {
@@ -75,6 +113,7 @@ export function layerStyle(layer: Layer, ctx: StyleContext): Style {
       }
     case 'text': {
       const left = layer.x * sx
+      const textColor = color(layer.color ?? '#000000', ctx.vars)
       return {
         position: 'absolute',
         display: 'block',
@@ -84,7 +123,7 @@ export function layerStyle(layer: Layer, ctx: StyleContext): Style {
         fontFamily: ctx.fontFamilies(layer).join(', '),
         fontSize: layer.size * s,
         fontWeight: layer.weight ?? 400,
-        color: subst(layer.color ?? '#000000', ctx.vars),
+        ...(textColor === undefined ? {} : { color: textColor }),
         textAlign: layer.align ?? 'left',
         lineHeight: layer.lineHeight ?? 1.2,
         ...(layer.maxLines === undefined ? {} : { lineClamp: layer.maxLines }),
@@ -104,7 +143,13 @@ export function layerStyle(layer: Layer, ctx: StyleContext): Style {
         width,
         height,
         boxSizing: 'border-box',
-        ...(frame ? { padding: frame.bezel * f, backgroundColor: frame.color, borderRadius: frame.radius * f } : {}),
+        ...(frame
+          ? {
+              padding: frame.bezel * f,
+              ...(isCssColor(frame.color) ? { backgroundColor: frame.color } : {}),
+              borderRadius: frame.radius * f,
+            }
+          : {}),
         ...commonStyle(layer),
       }
     }

@@ -177,6 +177,25 @@ describe('JobQueue', () => {
     expect(outputs.list(env.db, P).every((o) => o.status === 'done')).toBe(true)
   }, 60_000)
 
+  it('a config var that is not a color fails the job without fetching', async () => {
+    const fetchSpy = vi.fn(async () => new Response(new Uint8Array()))
+    vi.stubGlobal('fetch', fetchSpy)
+    try {
+      const m = smallConfig()
+      m.profiles['readme-banner'].vars['brand.background'] = 'red 0%), url(http://example.com/x'
+      const env = setup(m)
+      reconcile(env.deps, P)
+      const q = startQueue(env, 1)
+      await q.drain()
+      const banner = outputs.get(env.db, P, 'readme-banner/-/-/en')!
+      expect(banner.status).toBe('failed')
+      expect(banner.error).toContain('brand.background')
+      expect(fetchSpy).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('generation error marks failed', async () => {
     // 파비콘에는 배너와 다른 원본을 줘서 그 blob 만 깨뜨린다.
     const m = smallConfig()

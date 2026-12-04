@@ -4,6 +4,7 @@ import { ConfigError, parseProjectConfig } from '../src/project-config.ts'
 import { mergeRegistry, parsePresetDef, toPreset } from '../src/presets/custom.ts'
 import { builtinPresets } from '../src/presets/data.ts'
 import { builtinTemplates } from '../src/template/builtin.ts'
+import { BAD_COLORS } from './colors.ts'
 
 const DEF = {
   title: 'Store banner',
@@ -55,6 +56,11 @@ describe('parsePresetDef', () => {
     expect(issuesOf({ ...DEF, devices: { 'bad/key': { title: 'x', width: 10, height: 10 } } })[0]?.path).toBe('devices.bad/key')
     const def = parsePresetDef({ ...DEF, devices: { phone: { title: 'Phone', width: 100, height: 200 } } })
     expect(def.devices?.phone?.frame).toEqual({ radius: 0, bezel: 0, color: '#000000' })
+  })
+
+  it.each(BAD_COLORS)('device frame color %j is rejected', (color) => {
+    const devices = { phone: { title: 'Phone', width: 100, height: 200, frame: { radius: 0, bezel: 0, color } } }
+    expect(issuesOf({ ...DEF, devices }).map((i) => i.path)).toEqual(['devices.phone.frame.color'])
   })
 
   it('constraints, localeMap and sources are checked', () => {

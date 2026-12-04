@@ -3,6 +3,7 @@ import { resolveFontNames } from '../src/font-names.ts'
 import type { Layer } from '../src/template/schema.ts'
 import { layerStyle } from '../src/template/style.ts'
 import type { StyleContext } from '../src/template/style.ts'
+import { BAD_COLORS, GOOD_COLORS } from './colors.ts'
 
 const ctx = (over: Partial<StyleContext> = {}): StyleContext => ({
   scale: { x: 2, y: 2 },
@@ -66,8 +67,8 @@ describe('layerStyle', () => {
     expect(layerStyle(text, c).color).toBe('#010203')
   })
 
-  it('missing var becomes an empty string', () => {
-    expect(layerStyle({ type: 'rect', fill: '{{bg}}' }, ctx()).backgroundColor).toBe('')
+  it('missing color var leaves the color unset', () => {
+    expect(layerStyle({ type: 'rect', fill: '{{bg}}' }, ctx())).not.toHaveProperty('backgroundColor')
   })
 
   it('text uses resolved families and scales size by the smaller axis', () => {
@@ -121,5 +122,37 @@ describe('resolveFontNames', () => {
 
   it('throws FontError when no font for locale', () => {
     expect(() => resolveFontNames({ ko: 'K' }, 'en')).toThrow(FontError)
+  })
+})
+
+describe('layerStyle colors after {{var}} substitution', () => {
+  const stops = (color: string) => ({
+    type: 'linear' as const,
+    angle: 90,
+    stops: [
+      { offset: 0, color },
+      { offset: 1, color: '#000' },
+    ],
+  })
+  const text = (color: string): Layer => ({ type: 'text', var: 't', x: 0, y: 0, font: 'Pretendard', size: 10, color })
+
+  it.each(BAD_COLORS)('drops substituted %j', (c) => {
+    const vars = { c }
+    expect(layerStyle({ type: 'rect', fill: '{{c}}' }, ctx({ vars }))).not.toHaveProperty('backgroundColor')
+    expect(layerStyle({ type: 'rect', fill: stops('{{c}}') }, ctx({ vars }))).not.toHaveProperty('backgroundImage')
+    expect(layerStyle(text('{{c}}'), ctx({ vars }))).not.toHaveProperty('color')
+  })
+
+  it.each(GOOD_COLORS)('keeps substituted %j', (c) => {
+    const vars = { c }
+    expect(layerStyle({ type: 'rect', fill: '{{c}}' }, ctx({ vars })).backgroundColor).toBe(c)
+    expect(layerStyle({ type: 'rect', fill: stops('{{c}}') }, ctx({ vars })).backgroundImage).toBe(
+      `linear-gradient(90deg, ${c} 0%, #000 100%)`,
+    )
+    expect(layerStyle(text('{{c}}'), ctx({ vars })).color).toBe(c)
+  })
+
+  it('drops a literal that bypassed the schema', () => {
+    expect(layerStyle({ type: 'rect', fill: stops('red 0%), url(http://example.com/x') }, ctx())).not.toHaveProperty('backgroundImage')
   })
 })

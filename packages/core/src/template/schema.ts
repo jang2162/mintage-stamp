@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { COLOR_RULE, isCssColor } from './color.ts'
+
 export type FontRef = string | string[] | Record<string, string | string[]>
 
 /** 모든 레이어에 붙는 필드. rotate 는 도·시계 방향·레이어 중심 기준. locked 는 편집기만 보고 렌더러는 무시한다. */
@@ -65,10 +67,14 @@ const common = {
   locked: z.boolean().optional(),
 }
 
+const HAS_VAR = /\{\{\s*[^{}\s]+\s*\}\}/
+/** 색 값. {{var}} 가 든 값은 치환한 뒤 layerStyle 이 같은 문법으로 거른다. */
+const colorString = z.string().refine((v) => HAS_VAR.test(v) || isCssColor(v), COLOR_RULE)
+
 const linearGradient = z.strictObject({
   type: z.literal('linear'),
   angle: num,
-  stops: z.array(z.strictObject({ offset: num.min(0).max(1), color: z.string() })).min(2),
+  stops: z.array(z.strictObject({ offset: num.min(0).max(1), color: colorString })).min(2),
 })
 
 const SHA256 = /^[0-9a-f]{64}$/
@@ -80,7 +86,7 @@ const rect = z.strictObject({
   y: num.optional(),
   w: num.optional(),
   h: num.optional(),
-  fill: z.union([z.string(), linearGradient]),
+  fill: z.union([colorString, linearGradient]),
   radius: num.optional(),
 })
 
@@ -121,7 +127,7 @@ const text = z.strictObject({
       z.literal(900),
     ])
     .optional(),
-  color: z.string().optional(),
+  color: colorString.optional(),
   align: z.enum(['left', 'center', 'right']).optional(),
   lineHeight: num.positive().optional(),
   maxLines: z.number().int().positive().optional(),

@@ -1,5 +1,6 @@
 import { TemplateError, parseTemplate, templateAssets, templateSlots, templateVars } from '../src/template/schema.ts'
 import { builtinTemplates } from '../src/template/builtin.ts'
+import { BAD_COLORS, GOOD_COLORS } from './colors.ts'
 
 function issuesOf(json: unknown) {
   try {
@@ -110,5 +111,49 @@ describe('template schema', () => {
 
   it('existing builtin templates still parse', () => {
     for (const doc of Object.values(builtinTemplates)) expect(parseTemplate(doc)).toEqual(doc)
+  })
+})
+
+describe('template colors', () => {
+  const rect = (fill: unknown) => ({ layers: [{ type: 'rect', fill }] })
+  const grad = (color: string) =>
+    rect({
+      type: 'linear',
+      angle: 0,
+      stops: [
+        { offset: 0, color },
+        { offset: 1, color: '#000' },
+      ],
+    })
+  const text = (color: string) => ({ layers: [{ type: 'text', var: 't', x: 0, y: 0, font: 'Pretendard', size: 10, color }] })
+
+  it.each(BAD_COLORS)('literal %j is rejected in fill, stop and text color', (c) => {
+    for (const [doc, path] of [
+      [rect(c), 'layers.0.fill'],
+      [grad(c), 'layers.0.fill.stops.0.color'],
+      [text(c), 'layers.0.color'],
+    ] as const) {
+      const error = (() => {
+        try {
+          parseTemplate(doc)
+        } catch (e) {
+          return e
+        }
+      })()
+      expect(error, path).toBeInstanceOf(TemplateError)
+      expect((error as TemplateError).issues.map((i) => i.path)).toContain(path)
+    }
+  })
+
+  it.each(GOOD_COLORS)('literal %j is accepted', (c) => {
+    expect(() => parseTemplate(rect(c))).not.toThrow()
+    expect(() => parseTemplate(grad(c))).not.toThrow()
+    expect(() => parseTemplate(text(c))).not.toThrow()
+  })
+
+  it('values with {{var}} are checked after substitution, not here', () => {
+    expect(() => parseTemplate(rect('{{brand.background}}'))).not.toThrow()
+    expect(() => parseTemplate(grad('#{{hex}}'))).not.toThrow()
+    expect(() => parseTemplate(text('{{fg}}'))).not.toThrow()
   })
 })

@@ -204,6 +204,25 @@ describe('preview render', () => {
     expect(error.message).toContain('Pretendard')
   }, 30_000)
 
+  it('color var that is not a color is reported and never fetched', async () => {
+    const fetchSpy = vi.fn(async () => new Response(new Uint8Array()))
+    vi.stubGlobal('fetch', fetchSpy)
+    try {
+      const env = await withProject()
+      const draft = { size: [100, 100], layers: [{ type: 'rect', fill: '{{bg}}' }] }
+      const res = await render(env, { template: draft, profile: 'banner', vars: { bg: 'url(http://example.com/x)' } })
+      expect(res.status, await res.clone().text()).toBe(200)
+      expect(res.headers.get('x-mintage-missing')).toBe('var:bg')
+      // 리터럴은 스키마가 거절한다.
+      const literal = await render(env, { template: { size: [100, 100], layers: [{ type: 'rect', fill: 'var(--x)' }] }, profile: 'banner' })
+      expect(literal.status).toBe(422)
+      expect((await errorOf(literal)).issues?.[0]?.path).toBe('template.layers.0.fill')
+      expect(fetchSpy).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  }, 30_000)
+
   it('invalid template is 422 with issues', async () => {
     const env = await withProject()
     const res = await render(env, {

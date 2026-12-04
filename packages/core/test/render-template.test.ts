@@ -8,6 +8,7 @@ import { RenderError, renderTemplate } from '../src/render/template.ts'
 import type { RenderInput } from '../src/render/template.ts'
 import { builtinTemplates } from '../src/template/builtin.ts'
 import { layerStyle } from '../src/template/style.ts'
+import { BAD_COLORS } from './colors.ts'
 import type { LinearGradient, TemplateDoc } from '../src/template/schema.ts'
 
 const fixture = (p: string) => new Uint8Array(readFileSync(new URL(`./fixtures/${p}`, import.meta.url)))
@@ -300,5 +301,56 @@ describe('renderTemplate', () => {
 
   it('complete input reports nothing missing', async () => {
     expect((await renderTemplate(banner())).missing).toEqual({ slots: [], vars: [] })
+  })
+
+  describe('colors never make the renderer fetch', () => {
+    const fetchSpy = vi.fn(async () => new Response(new Uint8Array(), { status: 200 }))
+    beforeEach(() => vi.stubGlobal('fetch', fetchSpy))
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      fetchSpy.mockClear()
+    })
+    const gradient = (color: string): TemplateDoc['layers'] => [
+      {
+        type: 'rect',
+        fill: {
+          type: 'linear',
+          angle: 0,
+          stops: [
+            { offset: 0, color },
+            { offset: 1, color: '#000000' },
+          ],
+        },
+      },
+    ]
+    const URL_STOP = 'red 0%), url(http://example.com/x'
+
+    it.each(BAD_COLORS.filter((c) => c !== ''))('substituted %j fails the job with RenderError naming the var', async (c) => {
+      const error = await square(gradient('{{c}}'), { vars: { c } }).catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(RenderError)
+      expect((error as RenderError).missing.vars).toEqual(['c'])
+      expect(fetchSpy).not.toHaveBeenCalled()
+    })
+
+    it('preview reports a substituted bad color as an invalid var and still renders', async () => {
+      const { missing } = await square([...gradient('{{c}}'), { type: 'rect', x: 0, y: 0, w: 10, h: 10, fill: '{{d}}' }], {
+        vars: { c: URL_STOP, d: 'url(http://example.com/y)' },
+        preview: true,
+      })
+      expect(missing).toEqual({ slots: [], vars: ['c', 'd'] })
+      expect(fetchSpy).not.toHaveBeenCalled()
+    })
+
+    it('a literal bad color that bypassed the schema fails even in preview', async () => {
+      await expect(square(gradient(URL_STOP))).rejects.toBeInstanceOf(RenderError)
+      await expect(square(gradient(URL_STOP), { preview: true })).rejects.toBeInstanceOf(RenderError)
+      expect(fetchSpy).not.toHaveBeenCalled()
+    })
+
+    it('legit colors via {{var}} render', async () => {
+      const { png } = await square([{ type: 'rect', fill: '{{c}}' }], { vars: { c: 'rgb(255, 0, 0)' } })
+      expect(await pixel(png, 200, 200)).toEqual([255, 0, 0])
+      expect(fetchSpy).not.toHaveBeenCalled()
+    })
   })
 })

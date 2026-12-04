@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { LOCALE_PATTERN } from './locale.ts'
 import type { Localized } from './locale.ts'
 import type { PresetRegistry } from './presets/types.ts'
+import { COLOR_RULE, isCssColor } from './template/color.ts'
 
 export type ShotDecl = {
   id: string
@@ -78,7 +79,7 @@ const profileSchema = z.strictObject({
   sources: slots.optional(),
   vars: vars.optional(),
   shots: z.array(shotSchema).min(1).optional(),
-  background: z.string().optional(),
+  background: z.string().refine(isCssColor, COLOR_RULE).optional(),
   // 범위(1–8192)는 crossCheck 가 본다 — 오류 경로를 한 변이 아니라 size 로 모은다.
   size: z.tuple([z.number().int(), z.number().int()]).optional(),
   format: z.enum(['png', 'jpeg']).optional(),

@@ -197,6 +197,27 @@ describe('template versions', () => {
     expect(await again.json()).toMatchObject({ version: 1 })
   })
 
+  it('template with a non-color literal is 422', async () => {
+    const env = await withProject()
+    const stops = [
+      { offset: 0, color: 'red 0%), url(http://example.com/x' },
+      { offset: 1, color: '#000000' },
+    ]
+    const res = await create(env, { size: [100, 100], layers: [{ type: 'rect', fill: { type: 'linear', angle: 0, stops } }] })
+    expect(res.status).toBe(422)
+    expect((await errorOf(res)).issues?.map((i) => i.path)).toContain('layers.0.fill.stops.0.color')
+    expect((await env.send('GET', HERO)).status).toBe(404)
+  })
+
+  it('config with a non-color background is 422', async () => {
+    const env = await withProject()
+    const config = exampleConfig()
+    config.profiles.favicon.background = 'url(http://example.com/x)'
+    const res = await env.send('PUT', `/api/v1/projects/${P}/config`, config, { 'If-Match': '"v1"' })
+    expect(res.status).toBe(422)
+    expect((await errorOf(res)).issues?.map((i) => i.path)).toContain('profiles.favicon.background')
+  })
+
   it('template referencing unknown asset is 422', async () => {
     const env = await withProject()
     const doc = { size: [100, 100], layers: [{ type: 'image', asset: 'a'.repeat(64), x: 0, y: 0, w: 10, h: 10 }] }

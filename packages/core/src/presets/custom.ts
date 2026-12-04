@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { LOCALE_PATTERN } from '../locale.ts'
 import { ConfigError, MAX_CUSTOM_SIDE, SLOT_PATTERN, SLOT_RULE, zodIssues } from '../project-config.ts'
+import { COLOR_RULE, isCssColor } from '../template/color.ts'
 import type { Preset, PresetRegistry } from './types.ts'
 
 /** 사용자 프리셋에서 사람이 정하는 부분. id·kind·version·target 은 서버가 정한다. */
@@ -26,7 +27,7 @@ const deviceSchema = z.strictObject({
   height: side,
   // 기기 틀이 없는 이미지도 기기로 크기를 나열할 수 있다. 렌더러는 frame 값이 있어야 하므로 틀 없음으로 채운다.
   frame: z
-    .strictObject({ radius: z.number().min(0), bezel: z.number().min(0), color: z.string().min(1) })
+    .strictObject({ radius: z.number().min(0), bezel: z.number().min(0), color: z.string().refine(isCssColor, COLOR_RULE) })
     .default({ radius: 0, bezel: 0, color: '#000000' }),
 })
 

@@ -1,6 +1,7 @@
 import example from './fixtures/project-config.example.json' with { type: 'json' }
 import { ConfigError, parseProjectConfig } from '../src/project-config.ts'
 import { builtinPresets } from '../src/presets/data.ts'
+import { BAD_COLORS } from './colors.ts'
 
 const registry = builtinPresets
 const opts = { templateNames: [] as string[] }
@@ -209,5 +210,22 @@ describe('parseProjectConfig', () => {
   it('accepts the new-project document', () => {
     const doc = { locales: ['en'], defaultLocale: 'en', profiles: {} }
     expect(parseProjectConfig(doc, registry, opts)).toEqual(doc)
+  })
+})
+
+describe('profile background', () => {
+  it.each(BAD_COLORS)('rejects %j', (c) => {
+    const issues = issuesOf(variant((m) => (m.profiles.favicon.background = c)))
+    expect(issues.map((i) => i.path)).toEqual(['profiles.favicon.background'])
+  })
+
+  it('accepts a hex color', () => {
+    expect(() =>
+      parseProjectConfig(
+        variant((m) => (m.profiles.favicon.background = '#0f172a')),
+        registry,
+        opts,
+      ),
+    ).not.toThrow()
   })
 })
