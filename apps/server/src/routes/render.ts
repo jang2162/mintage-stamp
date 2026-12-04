@@ -22,9 +22,12 @@ const RenderBody = z.object({
   vars: z.record(z.string(), z.string()).optional(),
 })
 
-/** `slot:<a>,var:<b>` — 빠진 원본 자리와 문구. 없으면 undefined(헤더를 싣지 않는다). */
+/**
+ * `slot:<a>,var:<b>` — 빠진 원본 자리와 문구. 없으면 undefined(헤더를 싣지 않는다).
+ * 이름은 퍼센트 인코딩한다: 템플릿의 자리·변수 이름은 아무 문자열이나 되므로 한글·줄바꿈이 그대로 들어가면 헤더 값이 될 수 없어 500 이 나고, `,`·`:` 는 모양을 깬다.
+ */
 function missingHeader(missing: MissingInputs): string | undefined {
-  const parts = [...missing.slots.map((s) => `slot:${s}`), ...missing.vars.map((v) => `var:${v}`)]
+  const parts = [...missing.slots.map((s) => `slot:${encodeURIComponent(s)}`), ...missing.vars.map((v) => `var:${encodeURIComponent(v)}`)]
   return parts.length > 0 ? parts.join(',') : undefined
 }
 

@@ -180,6 +180,20 @@ describe('preview render', () => {
     expect(await pixel(png, 100, 100)).toEqual([0x47, 0x55, 0x69])
   }, 30_000)
 
+  it('missing names with non-ascii or newline are percent-encoded in header', async () => {
+    const env = await withProject()
+    const text = (v: string) => ({ type: 'text', var: v, x: 0, y: 0, w: 400, font: 'Pretendard', size: 40, color: '#000000' })
+    for (const name of ['제목', 'a\nb,c']) {
+      const draft = { size: [1200, 300], layers: [{ type: 'rect', fill: '#ffffff' }, text(name)] }
+      const res = await render(env, { template: draft, profile: 'banner' })
+      expect(res.status, await res.clone().text()).toBe(200)
+      const header = res.headers.get('x-mintage-missing')!
+      expect(header).toBe(`var:${encodeURIComponent(name)}`)
+      const [kind, encoded] = header.split(':')
+      expect([kind, decodeURIComponent(encoded!)]).toEqual(['var', name])
+    }
+  }, 30_000)
+
   it('missing glyph is 422', async () => {
     const env = await withProject()
     const res = await render(env, { template: env.template, profile: 'banner', vars: { title: '\u{13000}' } })
