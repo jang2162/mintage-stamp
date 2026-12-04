@@ -272,6 +272,24 @@ test('missing panel jumps to combo', async () => {
   await waitFor(() => expect(document.activeElement).toBe(within(props()).getByLabelText('문구')))
 })
 
+test('missing var no layer uses links to config page', async () => {
+  // subtitle 은 선언만 있고 레이어가 쓰지 않는다 — 편집기에 그 칸이 없으니 설정 화면으로 보낸다.
+  api({
+    config: configOf({ vars: { title: { ko: '공유', en: 'Shared' }, subtitle: { ko: '부제' } } }),
+    extra: {
+      'GET /projects/demo/sources': [
+        { slot: 'screen', locale: '*', hash: 'a'.repeat(64), version: 1, contentType: 'image/png', updatedAt: '' },
+      ],
+    },
+  })
+  renderEditor('/p/demo/templates/frame/edit?profile=appstore&shot=home&locale=ko')
+  const panel = await screen.findByRole('region', { name: '비어 있는 조합' })
+  const links = await within(panel).findAllByRole('link', { name: /설정에서 채우기/ })
+  expect(links.length).toBeGreaterThan(0)
+  expect(links[0]!.getAttribute('href')).toBe('/p/demo/config')
+  expect(links[0]!.textContent).toContain('subtitle')
+})
+
 test('save confirm lists users and missing count', async () => {
   const a = api({ config: configOf({ shots: [{ id: 'home' }, { id: 'list', vars: { title: { ko: '목록' } } }] }) })
   const user = userEvent.setup()

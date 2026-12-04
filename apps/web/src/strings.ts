@@ -429,6 +429,7 @@ const ko = {
   'editor.missingHint': '이 조합들은 채우기 전까지 산출물이 「변수 없음」·「원본 없음」 으로 실패해요. 눌러서 채워요.',
   'editor.missingVars': '문구 {names}',
   'editor.missingSlots': '원본 {names}',
+  'editor.missingConfig': '{names} 는 설정에서 채우기',
   'editor.confirmTitle': '템플릿을 저장할까요?',
   'editor.confirmUsers': '이 템플릿을 쓰는 곳: {users}. 모두 함께 바뀌어요.',
   'editor.confirmUnused': '이 템플릿을 쓰는 곳은 아직 없어요.',

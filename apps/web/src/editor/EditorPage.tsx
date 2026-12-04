@@ -1,6 +1,7 @@
 import {
   missingInputs,
   SLOT_PATTERN,
+  templateVars,
   type AssetInfo,
   type ConfigResponse,
   type MissingCombo,
@@ -448,7 +449,7 @@ function Editor(props: {
         </div>
       </div>
 
-      {used && missing && <MissingPanel items={missing} onPick={jumpTo} />}
+      {used && missing && <MissingPanel project={project} items={missing} layerVars={templateVars(state.template)} onPick={jumpTo} />}
 
       {confirming && (
         <Dialog title={t('editor.confirmTitle')} onClose={() => setConfirming(false)}>
