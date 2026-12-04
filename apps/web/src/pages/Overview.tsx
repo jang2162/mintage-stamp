@@ -1,9 +1,10 @@
 import type { ProjectDetail } from '@mintage/core/light'
-import { useQuery } from '@tanstack/react-query'
-import { useId } from 'react'
-import { Link, useParams } from 'react-router'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useId, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
 
-import { request } from '../api.ts'
+import { ApiRequestError, request } from '../api.ts'
+import { Dialog } from '../components/Dialog.tsx'
 import { JobTag } from '../components/status.tsx'
 import { formatTime } from '../format.ts'
 import { queryKeys, seg } from '../queries.ts'
@@ -28,6 +29,8 @@ export function Overview() {
   const summaryId = useId()
   const jobsId = useId()
   const shortcutsId = useId()
+  const dangerId = useId()
+  const [deleting, setDeleting] = useState(false)
   const d = detail.data
 
   return (
@@ -110,9 +113,68 @@ export function Overview() {
               ))}
             </nav>
           </div>
+
+          <section aria-labelledby={dangerId} className="card box-border flex flex-wrap items-center justify-between gap-3 p-5">
+            <div className="flex min-w-0 flex-col gap-1">
+              <h2 id={dangerId} className="m-0 text-base">
+                {t('overview.danger')}
+              </h2>
+              <p className="m-0 text-[13px] text-muted">{t('overview.deleteTokens')}</p>
+            </div>
+            <button type="button" className="btn btn-danger" onClick={() => setDeleting(true)}>
+              {t('overview.delete')}
+            </button>
+          </section>
         </>
       )}
+      {deleting && <DeleteProjectDialog project={p} onClose={() => setDeleting(false)} />}
     </>
+  )
+}
+
+/** 이름을 그대로 입력해야 지우기가 켜진다. 서버도 본문 confirm 이 이름과 같아야 지운다. */
+function DeleteProjectDialog({ project, onClose }: { project: string; onClose: () => void }) {
+  const [typed, setTyped] = useState('')
+  const client = useQueryClient()
+  const navigate = useNavigate()
+  const remove = useMutation({
+    mutationFn: () => request('DELETE', `/projects/${seg(project)}`, { body: { confirm: project } }),
+    onSuccess: () => {
+      navigate('/')
+      // 지운 프로젝트의 상세·하위 질의는 버리고, 목록만 새로 부르게 한다.
+      client.removeQueries({ queryKey: queryKeys.project(project) })
+      void client.invalidateQueries({ queryKey: queryKeys.projects, exact: true })
+    },
+  })
+  return (
+    <Dialog title={t('overview.delete')} onClose={onClose}>
+      <p className="m-0 leading-relaxed text-soft">{t('overview.deleteBody', { name: project })}</p>
+      <p className="m-0 leading-relaxed text-soft">{t('overview.deleteTokens')}</p>
+      <label className="flex flex-col gap-1.5 text-[13px] text-soft">
+        {t('overview.deleteType')}
+        <input
+          value={typed}
+          onChange={(e) => setTyped(e.target.value)}
+          autoComplete="off"
+          spellCheck={false}
+          placeholder={project}
+          className="field font-mono"
+        />
+      </label>
+      {remove.isError && (
+        <p role="alert" className="m-0 rounded-lg bg-danger-bg px-3 py-2 text-danger">
+          {remove.error instanceof ApiRequestError ? remove.error.message : t('error.network')}
+        </p>
+      )}
+      <div className="flex justify-end gap-2.5">
+        <button type="button" className="btn" onClick={onClose}>
+          {t('common.cancel')}
+        </button>
+        <button type="button" className="btn btn-danger" disabled={typed !== project || remove.isPending} onClick={() => remove.mutate()}>
+          {remove.isPending ? t('overview.deleting') : t('overview.deleteConfirm')}
+        </button>
+      </div>
+    </Dialog>
   )
 }
 

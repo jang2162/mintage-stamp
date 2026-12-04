@@ -74,6 +74,13 @@ const ko = {
   'overview.noJobs': '아직 작업이 없어요.',
   'overview.allOutputs': '산출물 전체 보기',
   'overview.shortcuts': '바로가기',
+  'overview.danger': '프로젝트 관리',
+  'overview.delete': '프로젝트 지우기',
+  'overview.deleteBody': '「{name}」 프로젝트의 원본·설정·템플릿·산출물 기록을 모두 지워요. 되돌릴 수 없어요.',
+  'overview.deleteTokens': '이 프로젝트 전용 토큰도 함께 폐기돼요.',
+  'overview.deleteType': '프로젝트 이름을 그대로 입력',
+  'overview.deleteConfirm': '지우기',
+  'overview.deleting': '지우는 중…',
 
   'sources.intro': '자리마다 공통 판과 언어별 판을 둬요. 언어 판이 없으면 공통 → 기본 언어({locale}) 순으로 대신 써요.',
   'sources.newSlot': '새 자리에 올리기',
