@@ -9,6 +9,7 @@ import {
   type LinearGradient,
   type RectLayer,
   type TextLayer,
+  type TemplateDoc,
 } from '@mintage/core/light'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react'
@@ -17,7 +18,7 @@ import { ApiRequestError, request } from '../api.ts'
 import { queryKeys, seg } from '../queries.ts'
 import { t } from '../strings.ts'
 import { comboVars } from './combo.ts'
-import { layerLabel, updateLayer, withField } from './layers.ts'
+import { freeSlotName, layerLabel, updateLayer, withField } from './layers.ts'
 import type { Editor } from './state.ts'
 import { usePendingEdit } from './pending.ts'
 
@@ -334,12 +335,13 @@ function RectProps({ layer, change, set }: { layer: RectLayer; change: Change; s
 
 function ImageProps(props: {
   project: string
+  editor: { state: { template: TemplateDoc } }
   layer: ImageLayer
   change: Change
   set: SetField
   uploadAsset: (file: File) => Promise<string | null>
 }) {
-  const { project, layer, change, set, uploadAsset } = props
+  const { project, layer, change, set, uploadAsset, editor } = props
   const assets = useQuery({
     queryKey: queryKeys.assets(project),
     queryFn: () => request<AssetInfo[]>('GET', `/projects/${seg(project)}/assets`),
@@ -349,7 +351,7 @@ function ImageProps(props: {
   const toSlot = () =>
     change((l) => {
       const { asset: _, ...rest } = l as ImageLayer
-      return { ...rest, slot: 'image' } as Layer
+      return { ...rest, slot: freeSlotName(editor.state.template) } as Layer
     })
   const toAsset = (hash: string) =>
     change((l) => {

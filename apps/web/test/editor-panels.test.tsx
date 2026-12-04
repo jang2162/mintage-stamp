@@ -376,6 +376,30 @@ test('missing color var links to config page', async () => {
   expect(links[0]!.textContent).toContain('bg')
 })
 
+test('asset image switched to a slot gets a slot name the template does not use yet', async () => {
+  // 이미 image 자리가 있다 — 고정 이름이면 이 그림이 조용히 그 캡처에 묶인다.
+  const doc: TemplateDoc = {
+    ...FRAME,
+    layers: [
+      ...FRAME.layers,
+      { type: 'image', slot: 'image', x: 0, y: 0, w: 100, h: 100, name: '캡처' },
+      { type: 'image', asset: 'b'.repeat(64), x: 0, y: 200, w: 100, h: 100, name: '로고' },
+    ],
+  }
+  const a = api({ extra: { 'GET /projects/demo/templates/frame': () => withEtag(doc, 3) } })
+  const user = userEvent.setup()
+  renderEditor('/p/demo/templates/frame/edit?profile=appstore&shot=home')
+  await pickLayer(user, /로고/)
+  await user.selectOptions(within(props()).getByLabelText('그림'), 'slot')
+  expect((within(props()).getByLabelText('자리') as HTMLInputElement).value).toBe('image2')
+
+  await saveTemplate(user)
+  await waitFor(() => expect(a.find('PUT', '/projects/demo/templates/frame')).toHaveLength(1))
+  const saved = body(a.find('PUT', '/projects/demo/templates/frame')[0]!) as TemplateDoc
+  expect(saved.layers.at(-1)).toMatchObject({ type: 'image', slot: 'image2' })
+  expect(saved.layers.at(-1)).not.toHaveProperty('asset')
+})
+
 test('save confirm lists users and missing count', async () => {
   const a = api({ config: configOf({ shots: [{ id: 'home' }, { id: 'list', vars: { title: { ko: '목록' } } }] }) })
   const user = userEvent.setup()

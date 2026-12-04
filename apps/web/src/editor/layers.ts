@@ -87,6 +87,11 @@ function unique(base: string, taken: Set<string>): string {
   for (let n = 2; ; n++) if (!taken.has(`${base}${n}`)) return `${base}${n}`
 }
 
+/** 템플릿이 아직 쓰지 않는 원본 자리 이름(image, image2, …). 이미 있는 자리 이름을 쓰면 그 캡처에 조용히 묶인다. */
+export function freeSlotName(template: TemplateDoc, base = 'image'): string {
+  return unique(base, new Set(templateSlots(template)))
+}
+
 export type NewLayer = 'text' | 'rect' | 'device-frame' | 'image-slot'
 
 /** 새 레이어의 기본값. 문서 크기에 비례해 가운데 근처에 놓고, 변수·자리 이름은 템플릿에 없는 것으로 짓는다. */
@@ -118,7 +123,7 @@ export function newLayer(kind: NewLayer, template: TemplateDoc, doc: Size, font:
       const side = r(Math.min(doc.w, doc.h) * 0.3)
       return {
         type: 'image',
-        slot: unique('image', new Set(templateSlots(template))),
+        slot: freeSlotName(template),
         x: r((doc.w - side) / 2),
         y: r((doc.h - side) / 2),
         w: side,
