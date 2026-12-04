@@ -148,7 +148,7 @@ function TextProps(props: {
     onFocused()
   }, [focus, onFocused])
 
-  function commitText(next: string) {
+  function commitText(next: string, session: string) {
     if (!combo.profile || next === (value ?? '')) return
     editor.apply(
       (s) => ({
@@ -162,6 +162,7 @@ function TextProps(props: {
         }),
       }),
       t('editor.textLabel'),
+      session,
     )
   }
 
@@ -175,7 +176,7 @@ function TextProps(props: {
         label={t('editor.prop.text')}
         value={value ?? ''}
         disabled={!combo.profile}
-        onCommit={commitText}
+        onChange={commitText}
       />
       <div className="-mt-2 flex flex-col gap-1 text-xs text-muted">
         {value === undefined && <span className="text-wait">{t('editor.prop.textMissing')}</span>}
@@ -545,21 +546,20 @@ function TextField(props: { label: string; value: string; mono?: boolean; onComm
   )
 }
 
+/**
+ * 입력하는 대로 반영한다 — 칸을 떠나야 반영되면 입력 직후 누른 저장이 저장할 것 없이 끝나고 미리보기도 멈춰 있다.
+ * 한 번 포커스한 동안의 입력은 같은 session 으로 보내 되돌리기 한 단계가 된다.
+ */
 function TextArea(props: {
   label: string
   value: string
   disabled?: boolean
   inputRef: Ref<HTMLTextAreaElement>
-  onCommit: (v: string) => void
+  onChange: (v: string, session: string) => void
 }) {
-  const { label, value, disabled, inputRef, onCommit } = props
+  const { label, value, disabled, inputRef, onChange } = props
   const id = useId()
-  const [draft, setDraft] = useState<string | null>(null)
-  function commit() {
-    if (draft === null) return
-    setDraft(null)
-    onCommit(draft)
-  }
+  const sessions = useRef(0)
   return (
     <Labeled label={label} id={id}>
       <textarea
@@ -568,12 +568,11 @@ function TextArea(props: {
         rows={3}
         disabled={disabled}
         className="field resize-y px-2 py-1.5"
-        value={draft ?? value}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') setDraft(null)
+        value={value}
+        onFocus={() => {
+          sessions.current += 1
         }}
+        onChange={(e) => onChange(e.target.value, `${id}:${sessions.current}`)}
       />
     </Labeled>
   )

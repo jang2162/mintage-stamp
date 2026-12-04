@@ -73,6 +73,22 @@ test('undo redo keeps 100 steps', () => {
   expect(result.current.canRedo).toBe(false)
 })
 
+test('changes with the same merge key make one undo step', () => {
+  const { result } = setup()
+  act(() => result.current.apply((s) => moveTo(1)(s), 'move'))
+  for (const x of [10, 11, 12]) act(() => result.current.apply((s) => moveTo(x)(s), 'typing', 'session-a'))
+  expect(result.current.undoLabel).toBe('typing')
+  act(() => result.current.undo())
+  expect((result.current.state.template.layers[0] as { x?: number }).x).toBe(1)
+  expect(result.current.undoLabel).toBe('move')
+
+  // 되돌린 뒤의 같은 키는 새 단계다. 다른 키도 새 단계다.
+  act(() => result.current.apply((s) => moveTo(20)(s), 'typing', 'session-a'))
+  act(() => result.current.apply((s) => moveTo(30)(s), 'typing', 'session-b'))
+  act(() => result.current.undo())
+  expect((result.current.state.template.layers[0] as { x?: number }).x).toBe(20)
+})
+
 test('text change marks config dirty only', () => {
   const { result } = setup()
   act(() =>

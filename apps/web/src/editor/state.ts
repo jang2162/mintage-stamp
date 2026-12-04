@@ -54,6 +54,8 @@ type Store = {
   combo: Combo
   /** 412 를 받은 문서와 그때 서버가 알린 판. */
   conflicts: Partial<Record<Kind, number | null>>
+  /** 마지막 기록 단계를 만든 변경의 합치기 키. 같은 키로 이어지는 변경은 그 단계에 합쳐진다. */
+  merge: string | null
 }
 
 function createStore(init: EditorInit): Store {
@@ -66,6 +68,7 @@ function createStore(init: EditorInit): Store {
     configVersion: init.configVersion,
     combo: init.combo,
     conflicts: {},
+    merge: null,
   }
 }
 
@@ -82,17 +85,21 @@ function stateOf(store: Store): EditorState {
 
 function push(store: Store, doc: Snapshot, label: string): Store {
   const past = [...store.past, { doc: store.present, label }]
-  return { ...store, past: past.slice(-HISTORY_LIMIT), present: doc, future: [] }
+  return { ...store, past: past.slice(-HISTORY_LIMIT), present: doc, future: [], merge: null }
 }
 
-function applyChange(store: Store, change: (s: EditorState) => EditorState, label: string): Store {
+function applyChange(store: Store, change: (s: EditorState) => EditorState, label: string, merge?: string): Store {
   const next = change(stateOf(store))
   const doc: Snapshot = { template: next.template, config: next.config, selection: next.selection }
   // 선택만 바뀌었으면 되돌리기 단계로 남기지 않는다.
   if (doc.template === store.present.template && doc.config === store.present.config) {
     return { ...store, present: doc, combo: next.combo }
   }
-  return { ...push(store, doc, label), combo: next.combo }
+  // 글자 입력처럼 잇따르는 변경은 한 단계로 합친다 — 글자마다 단계가 생기면 되돌리기가 글자 하나씩 돌아간다.
+  if (merge !== undefined && store.merge === merge && store.past.length > 0) {
+    return { ...store, present: doc, future: [], combo: next.combo }
+  }
+  return { ...push(store, doc, label), combo: next.combo, merge: merge ?? null }
 }
 
 function undoStore(store: Store): Store {
@@ -103,6 +110,7 @@ function undoStore(store: Store): Store {
     past: store.past.slice(0, -1),
     present: last.doc,
     future: [{ doc: store.present, label: last.label }, ...store.future],
+    merge: null,
   }
 }
 
@@ -114,6 +122,7 @@ function redoStore(store: Store): Store {
     past: [...store.past, { doc: store.present, label: next.label }].slice(-HISTORY_LIMIT),
     present: next.doc,
     future: rest,
+    merge: null,
   }
 }
 
@@ -148,7 +157,8 @@ async function put(path: string, doc: unknown, precondition: Record<string, stri
 
 export type Editor = {
   state: EditorState
-  apply: (change: (s: EditorState) => EditorState, label: string) => void
+  /** merge 를 주면 바로 앞 단계가 같은 merge 로 만들어졌을 때 새 단계 대신 그 단계에 합친다. */
+  apply: (change: (s: EditorState) => EditorState, label: string, merge?: string) => void
   undo: () => void
   redo: () => void
   canUndo: boolean
@@ -183,7 +193,7 @@ export function useEditor({ project, name, init }: { project: string; name: stri
   }, [])
 
   const apply = useCallback(
-    (change: (s: EditorState) => EditorState, label: string) => update((s) => applyChange(s, change, label)),
+    (change: (s: EditorState) => EditorState, label: string, merge?: string) => update((s) => applyChange(s, change, label, merge)),
     [update],
   )
   const undo = useCallback(() => update(undoStore), [update])

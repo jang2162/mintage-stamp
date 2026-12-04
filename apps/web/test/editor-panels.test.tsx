@@ -117,6 +117,31 @@ test('text edit writes only current shot and locale', async () => {
   expect(a.find('PUT', '/projects/demo/templates/frame')).toHaveLength(0)
 })
 
+test('typed text applies without leaving the field', async () => {
+  // 입력하고 바로 저장을 눌러도 한 번에 저장되고, 입력 한 번은 되돌리기 한 단계다.
+  const a = api()
+  const user = userEvent.setup()
+  renderEditor('/p/demo/templates/frame/edit?profile=appstore&shot=home&locale=en')
+  await pickLayer(user, /title/)
+  const text = within(props()).getByLabelText('문구') as HTMLTextAreaElement
+  await user.clear(text)
+  await user.type(text, 'Hi')
+  expect(document.activeElement).toBe(text)
+  expect(within(screen.getByRole('region', { name: '캔버스' })).getByText('Hi')).toBeTruthy()
+
+  await user.click(screen.getByRole('button', { name: '↶ 되돌리기' }))
+  expect((within(props()).getByLabelText('문구') as HTMLTextAreaElement).value).toBe('Shared')
+  await user.click(screen.getByRole('button', { name: '↷ 다시 하기' }))
+  expect((within(props()).getByLabelText('문구') as HTMLTextAreaElement).value).toBe('Hi')
+
+  await user.click(within(props()).getByLabelText('문구'))
+  await user.type(within(props()).getByLabelText('문구'), '!')
+  await user.click(screen.getByRole('button', { name: '저장' }))
+  await waitFor(() => expect(a.find('PUT', '/projects/demo/config')).toHaveLength(1))
+  const profile = (body(a.find('PUT', '/projects/demo/config')[0]!) as ProjectConfig).profiles.appstore!
+  expect(profile.shots![0]).toEqual({ id: 'home', vars: { title: { ko: '공유', en: 'Hi!' } } })
+})
+
 test('text field says when this locale has no text', async () => {
   api({ config: configOf({ vars: { title: { ko: '공유' } } }) })
   const user = userEvent.setup()
