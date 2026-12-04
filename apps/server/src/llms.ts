@@ -72,7 +72,7 @@ CLI 는 커밋하지 않는다. 받은 파일과 \`mintage-lock.json\` 은 사�
 - \`GET /api/v1/projects/:p/blobs/:hash\`: read. 해시로 바이트를 받는다. 그 프로젝트의 원본(모든 판)·산출물 파일·템플릿의 해시일 때만 내고, 아니면 blob 이 있어도 404 다. \`content-type\` 은 그 원본·파일의 형식(템플릿은 \`application/json\`). \`mintage pull\` 이 이것을 쓴다.
 - \`GET /api/v1/blobs/:hash\`: read, 모든 프로젝트. 해시로 바이트를 받는다(\`application/octet-stream\`). 프로젝트 토큰은 위 프로젝트 경로를 쓴다.
 - \`GET /api/v1/projects/:p/jobs\`: read. \`{ pending, failed, done }\`(\`failed\` 의 항목은 \`{ outputId, error }\`, \`done\` 은 \`pending === 0\`). 쿼리 \`?wait=<초>\`(0–60)를 주면 끝날 때까지 그 시간만큼 기다린다. 서버가 종료 중이면 기한 전에 \`done: false\` 로 돌아오니 다시 묻는다.
-- \`GET /api/v1/presets\`: read. 내장 + 사용자 프리셋 목록. 항목은 프리셋 전체에 \`builtin\`(코드에 든 읽기 전용 프리셋인지)과 \`usedBy: [{ project, profile }]\`(현재 설정 판에서 이 프리셋을 쓰는 프로필)을 더한 것이다. \`?format=table\` 이거나 \`Accept: text/plain\` 이면 text/plain 규격표.
+- \`GET /api/v1/presets\`: read. 내장 + 사용자 프리셋 목록. 항목은 프리셋 전체에 \`builtin\`(코드에 든 읽기 전용 프리셋인지)과 \`usedBy: [{ project, profile }]\`(현재 설정 판에서 이 프리셋을 쓰는 프로필. 프로젝트 토큰에는 그 프로젝트 것만)을 더한 것이다. \`?format=table\` 이거나 \`Accept: text/plain\` 이면 text/plain 규격표.
 - \`GET /api/v1/presets/:id\`: read. 프리셋 하나(목록 항목과 같은 모양). \`github/social-preview\` 처럼 \`/\` 가 든 id 는 \`encodeURIComponent\` 로 인코딩해 넣는다. 없으면 404.
 - \`PUT /api/v1/presets/:id\`: 내장 프리셋은 읽기 전용이라 405 \`method_not_allowed\`(\`Allow: GET\`). 고쳐 쓰려면 내용을 복제해 사용자 프리셋으로 만든다.
 - \`DELETE /api/v1/presets/:id\`: 내장 프리셋은 지울 수 없어 405 \`method_not_allowed\`.
@@ -87,6 +87,7 @@ CLI 는 커밋하지 않는다. 받은 파일과 \`mintage-lock.json\` 은 사�
 - 설정 문서는 \`{ locales, defaultLocale?, profiles: { <이름>: { preset, template?, locales?, devices?, sources?, vars?, shots?, background?, size?, format? } } }\` 이다. 모르는 키(레포 몫인 프로필의 \`out\`, 최상위의 \`server\`·\`project\`·\`sources\`·\`templates\` 등)는 422 다. 프로필 이름과 원본 자리 이름은 자리 규칙을 따른다.
 - \`mintage.json\` 의 경로(\`sources\`·\`outputs\`)는 레포 기준 상대 경로다. 절대 경로·\`..\`·\`\\\`·드라이브 문자는 CLI 가 거부한다.
 - blob 응답(\`…/blobs/:hash\`)은 해시 주소라 바뀌지 않는다: \`Cache-Control: private, max-age=31536000, immutable\`.
+- blob·산출물 파일 응답(\`…/blobs/:hash\`, \`…/outputs/:id/files\`)은 \`Content-Security-Policy: default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox\` 와 \`X-Content-Type-Options: nosniff\` 를 갖는다. SVG·HTML 은 \`Content-Disposition: attachment\` 로 내려받기다. 모든 응답에 \`nosniff\` 가 붙는다.
 - 업로드 한도는 20 MiB. 원본은 PNG·JPEG·WebP·SVG 만(내용의 매직 바이트로 판정한다).
 - 직접 지정하는 크기(\`custom\` 프로필의 \`size\`, 사용자 프리셋의 출력·기기 크기)는 한 변 1–8192.
 - 지문이 같으면 다시 만들지 않는다. 산출물은 비동기로 만들어지니 \`jobs?wait=\` 로 기다린다.
