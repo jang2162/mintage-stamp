@@ -13,6 +13,7 @@ import { useParams } from 'react-router'
 
 import { ApiRequestError, request, requestWithEtag } from '../api.ts'
 import { Dialog } from '../components/Dialog.tsx'
+import { LeaveGuard } from '../components/LeaveGuard.tsx'
 import { Tag } from '../components/Tag.tsx'
 import { applyProfileEdit, changeLines, isObject, profilesOf, removeProfile, renameProfile, setLocales } from '../config/edit.ts'
 import { formatJson, JsonEditor, JsonPane, parseJson } from '../config/JsonEditor.tsx'
@@ -205,6 +206,8 @@ export function Config() {
           </button>
         </div>
       </header>
+
+      <LeaveGuard dirty={dirty} body={t('config.leaveBody')} />
 
       {notice && (
         <p role="status" className="m-0 rounded-lg bg-ok-bg px-3 py-2 text-link">

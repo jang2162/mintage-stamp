@@ -8,11 +8,12 @@ import {
   type TemplateDoc,
 } from '@mintage/core/light'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useId, useMemo, useState, type FormEvent } from 'react'
-import { Link, useBlocker, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { useId, useMemo, useState, type FormEvent } from 'react'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 
 import { ApiRequestError, request, requestWithEtag } from '../api.ts'
 import { Dialog } from '../components/Dialog.tsx'
+import { LeaveGuard } from '../components/LeaveGuard.tsx'
 import { Tag } from '../components/Tag.tsx'
 import { JsonPane } from '../config/JsonEditor.tsx'
 import { editorPath, queryKeys, seg, templatePath, usageText } from '../queries.ts'
@@ -175,20 +176,6 @@ function Editor(props: {
   const dirty = state.dirty.template || state.dirty.config
   const { users, used } = comboUsers(state.config, registry, id)
   const { combo } = state
-
-  // 앱 안 이동: 경로가 바뀔 때만 묻는다(조합을 바꾸는 검색어 변경은 이 편집기 안이다).
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname)
-  // 탭 닫기·새로고침: 브라우저가 자기 문구로 묻는다.
-  useEffect(() => {
-    if (!dirty) return
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      e.preventDefault()
-      e.returnValue = ''
-    }
-    window.addEventListener('beforeunload', onBeforeUnload)
-    return () => window.removeEventListener('beforeunload', onBeforeUnload)
-  }, [dirty])
-
   function changeCombo(next: Partial<Combo>) {
     const fitted = fitCombo(state.config, registry, users, { ...combo, ...next })
     editor.setCombo(fitted)
@@ -375,19 +362,7 @@ function Editor(props: {
         />
       )}
 
-      {blocker.state === 'blocked' && (
-        <Dialog title={t('editor.leaveTitle')} onClose={() => blocker.reset()}>
-          <p className="m-0 text-[13px] text-muted">{t('editor.leaveBody')}</p>
-          <div className="flex justify-end gap-2.5">
-            <button type="button" className="btn" onClick={() => blocker.reset()}>
-              {t('editor.stay')}
-            </button>
-            <button type="button" className="btn btn-danger" onClick={() => blocker.proceed()}>
-              {t('editor.leave')}
-            </button>
-          </div>
-        </Dialog>
-      )}
+      <LeaveGuard dirty={dirty} body={t('editor.leaveBody')} />
     </div>
   )
 }

@@ -322,10 +322,12 @@ const ko = {
   'editor.duplicateName': '새 템플릿 이름',
   'editor.duplicateYes': '복제해서 편집',
   'editor.duplicateNo': '읽기 전용으로 보기',
-  'editor.leaveTitle': '저장하지 않은 변경이 있어요',
   'editor.leaveBody': '떠나면 저장하지 않은 템플릿·문구 변경이 사라져요.',
-  'editor.stay': '머무르기',
-  'editor.leave': '떠나기',
+
+  'leave.title': '저장하지 않은 변경이 있어요',
+  'leave.stay': '머무르기',
+  'leave.go': '떠나기',
+  'config.leaveBody': '떠나면 저장하지 않은 설정 변경이 사라져요.',
 
   'connect.intro': '레포의 mintage.json 이 이 프로젝트를 가리키게 해요. 레포에는 서버 주소, 프로젝트 ID, 받을 경로만 들어가요.',
   'connect.noToken': '토큰은 레포에 넣지 않아요.',

@@ -380,3 +380,29 @@ test('profile form links to the template editor per profile and per shot', async
   form = await openProfile(user, 'og')
   expect(within(form).getByRole('link', { name: '템플릿 편집' }).getAttribute('href')).toBe('/p/demo/templates/card/edit?profile=og')
 })
+
+test('leaving with an unsaved config draft asks, a clean one does not', async () => {
+  api({ 'GET /projects/demo/templates/card': textTemplate('logo') })
+  const user = userEvent.setup()
+  const { router } = renderRoute('/p/demo/config', '/p/:p/config', <Config />, { '/p/:p/templates/builtin/:name/edit': '편집기' })
+  let form = await openProfile(user, 'og')
+
+  // 깨끗하면 묻지 않고 간다.
+  await user.click(within(form).getByRole('link', { name: '템플릿 편집' }))
+  expect(await screen.findByText('편집기')).toBeTruthy()
+  expect(screen.queryByRole('dialog')).toBeNull()
+
+  await router.navigate('/p/demo/config')
+  form = await openProfile(user, 'og')
+  await user.type(within(form).getByLabelText('배경색'), '0')
+  await user.click(within(form).getByRole('link', { name: '템플릿 편집' }))
+  const dialog = await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' })
+  await user.click(within(dialog).getByRole('button', { name: '머무르기' }))
+  expect(router.state.location.pathname).toBe('/p/demo/config')
+  expect((screen.getByLabelText('배경색') as HTMLInputElement).value).toBe('#0F172A0')
+
+  // 탭 닫기도 묻는다.
+  const unload = new Event('beforeunload', { cancelable: true })
+  window.dispatchEvent(unload)
+  expect(unload.defaultPrevented).toBe(true)
+})

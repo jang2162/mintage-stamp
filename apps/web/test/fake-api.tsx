@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { createMemoryRouter, RouterProvider } from 'react-router'
 
 import { setLoginRedirect } from '../src/api.ts'
 
@@ -31,19 +31,22 @@ export function fakeApi(routes: Record<string, unknown>) {
   return { calls, find: (method: string, path: string) => calls.filter((c) => c.method === method && c.path === path) }
 }
 
-/** path 에서 시작해 pattern 라우트에 page 를 그린다. extra 는 화면이 옮겨 갈 곳이다. */
+/**
+ * path 에서 시작해 pattern 라우트에 page 를 그린다. extra 는 화면이 옮겨 갈 곳이다.
+ * 앱과 같은 data router 라 useBlocker 를 쓰는 화면도 그린다.
+ */
 export function renderRoute(path: string, pattern: string, page: ReactNode, extra: Record<string, string> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[path]}>
-        <Routes>
-          <Route path={pattern} element={page} />
-          {Object.entries(extra).map(([p, text]) => (
-            <Route key={p} path={p} element={<p>{text}</p>} />
-          ))}
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
+  const router = createMemoryRouter(
+    [{ path: pattern, element: page }, ...Object.entries(extra).map(([p, text]) => ({ path: p, element: <p>{text}</p> }))],
+    { initialEntries: [path] },
   )
+  return {
+    router,
+    ...render(
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    ),
+  }
 }
