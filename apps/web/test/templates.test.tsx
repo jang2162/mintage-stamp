@@ -137,7 +137,8 @@ test('templates list shows shot-level usage', async () => {
   const edit = within(frame).getByRole('link', { name: 'project/frame-dark 편집' })
   expect(edit.getAttribute('href')).toBe('/p/demo/templates/frame-dark/edit?profile=appstore&shot=home')
   const banner = screen.getByText('builtin/banner-basic').closest('article')!
-  expect(within(banner).getByRole('link', { name: 'builtin/banner-basic 편집' }).getAttribute('href')).toBe(
+  // 내장 템플릿은 「복제해서 편집」 — 편집기가 먼저 복제를 묻는다.
+  expect(within(banner).getByRole('link', { name: 'builtin/banner-basic 복제해서 편집' }).getAttribute('href')).toBe(
     '/p/demo/templates/builtin/banner-basic/edit?profile=readme-banner',
   )
   // 내장 템플릿은 지울 수 없다.
@@ -251,7 +252,9 @@ test('new template creates an empty doc of the preset size and opens the editor'
   })
   const user = userEvent.setup()
   renderWithEditor()
-  const form = await screen.findByRole('form', { name: '새 템플릿' })
+  await screen.findByText('project/frame-dark')
+  await user.click(screen.getByRole('button', { name: '새 템플릿' }))
+  const form = screen.getByRole('dialog', { name: '새 템플릿' })
   await user.type(within(form).getByLabelText('템플릿 이름'), 'hero')
   const size = within(form).getByLabelText('크기') as HTMLSelectElement
   const option = within(size)

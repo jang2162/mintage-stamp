@@ -226,3 +226,33 @@ test('declining to duplicate opens the builtin read-only', async () => {
   expect(within(screen.getByRole('region', { name: '레이어' })).queryByRole('button', { name: '고른 레이어 삭제' })).toBeNull()
   expect(a.calls.filter((c) => c.method !== 'GET')).toHaveLength(0)
 })
+
+test('a failed template save holds the config change and says so', async () => {
+  const a = api({
+    'PUT /projects/demo/templates/frame-list': (call: Call) =>
+      header(call, 'If-None-Match') === '*'
+        ? json({ version: 1, outputs: 0, queued: 0, unchanged: 0, failed: 0, removed: 0 }, 201)
+        : json({ error: { code: 'version_conflict', message: '템플릿 판이 다르다' }, version: 2 }, 412),
+    'GET /projects/demo/templates/frame-list': () => withEtag(BUILTIN, 1),
+    'PUT /projects/demo/config': { version: 8, outputs: 0, queued: 0, unchanged: 0, failed: 0, removed: 0 },
+  })
+  const user = userEvent.setup()
+  const router = renderEditor('/p/demo/templates/builtin/appstore-frame/edit?profile=appstore&shot=list')
+  const dialog = await screen.findByRole('dialog', { name: '복제해서 편집할까요?' })
+  const nameInput = within(dialog).getByLabelText('새 템플릿 이름')
+  await user.clear(nameInput)
+  await user.type(nameInput, 'frame-list')
+  await user.click(within(dialog).getByRole('button', { name: '복제해서 편집' }))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/p/demo/templates/frame-list/edit'), { timeout: 3000 })
+
+  // 템플릿도 고친 뒤 저장 — 템플릿이 412 라 장의 template 을 바꾼 설정은 보내지 않는다.
+  const layers = await screen.findByRole('region', { name: '레이어' }, { timeout: 3000 })
+  await user.click(within(layers).getByRole('button', { name: /screen/ }))
+  await user.click(within(layers).getByRole('button', { name: '고른 레이어 삭제' }))
+  await user.click(screen.getByRole('button', { name: '저장' }))
+
+  expect(await screen.findByRole('alert', { name: '템플릿 판 충돌' })).toBeTruthy()
+  expect(a.find('PUT', '/projects/demo/config')).toHaveLength(0)
+  expect(screen.getByRole('status').textContent).toContain('설정: 보류')
+  expect(screen.getByText('저장 안 된 변경')).toBeTruthy()
+})

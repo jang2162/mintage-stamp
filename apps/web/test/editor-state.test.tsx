@@ -247,3 +247,29 @@ test('setCombo changes the combo without an undo step', () => {
   expect(result.current.state.combo).toEqual({ profile: 'appstore', shot: 'list', locale: 'en', device: 'iphone-6.9' })
   expect(result.current.canUndo).toBe(false)
 })
+
+test('template failure skips the config save and keeps both edits', async () => {
+  const a = fakeApi({
+    'PUT /projects/demo/templates/frame': () =>
+      json({ error: { code: 'version_conflict', message: '템플릿 판이 다르다' }, version: 5 }, 412),
+    'PUT /projects/demo/config': { version: 8, outputs: 0, queued: 0, unchanged: 0, failed: 0, removed: 0 },
+  })
+  const { result } = setup()
+  act(() => result.current.apply((s) => moveTo(40)(s), '이동'))
+  act(() =>
+    result.current.apply(
+      (s) => ({ ...s, config: setTextValue(s.config, { profile: 'appstore', shot: 'home', locale: 'ko', var: 'title', value: '홈' }) }),
+      '문구',
+    ),
+  )
+  let saved: Awaited<ReturnType<typeof result.current.save>> | undefined
+  await act(async () => {
+    saved = await result.current.save()
+  })
+  // 설정이 방금 바꾼(또는 복제한) 템플릿을 가리킬 수 있어 템플릿이 저장되지 않으면 설정도 보내지 않는다.
+  expect(saved).toMatchObject({ template: 'conflict', config: 'skipped' })
+  expect(a.find('PUT', '/projects/demo/config')).toHaveLength(0)
+  expect(result.current.state.dirty).toEqual({ template: true, config: true })
+  expect(result.current.state.configVersion).toBe(7)
+  expect(result.current.conflicts).toEqual({ template: 5 })
+})

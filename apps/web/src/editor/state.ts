@@ -157,7 +157,7 @@ export type Editor = {
   undoLabel: string | null
   redoLabel: string | null
   setCombo: (combo: Combo) => void
-  /** 바뀐 것만 저장한다. 템플릿 먼저, 설정 다음, 각각 If-Match. 실패한 쪽의 편집은 그대로 남는다. */
+  /** 바뀐 것만 저장한다. 템플릿 먼저, 설정 다음, 각각 If-Match. 템플릿이 실패하면 설정은 건너뛴다. 편집은 그대로 남는다. */
   save: () => Promise<SaveResult>
   saving: boolean
   /** 412 를 받은 문서와 서버가 알린 판(모르면 null). */
@@ -211,9 +211,11 @@ export function useEditor({ project, name, init }: { project: string; name: stri
               : s,
         )
       }
-      // 템플릿이 실패해도 설정은 따로 저장한다 — 둘은 서로의 판을 기다리지 않고, 결과는 문서마다 알린다.
+      // 템플릿이 저장되지 않았으면 설정도 보내지 않는다(R79) — 설정이 방금 복제하거나 고친 템플릿을 가리킬 수 있다.
+      // 설정은 'skipped' 로 알리고 편집은 남으므로 템플릿을 푼 뒤 다시 저장하면 함께 간다.
+      const templateFailed = result.template === 'conflict' || result.template === 'error'
       const now = ref.current
-      if (now.present.config !== now.saved.config) {
+      if (!templateFailed && now.present.config !== now.saved.config) {
         const doc = now.present.config
         const r = await put(`/projects/${seg(project)}/config`, doc, { 'If-Match': `"v${now.configVersion}"` })
         result.config = r.outcome

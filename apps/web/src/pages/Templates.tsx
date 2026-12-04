@@ -55,6 +55,7 @@ export function Templates() {
   })
   const [action, setAction] = useState<Action | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [creating, setCreating] = useState(false)
   // 미리보기 이미지만 고르므로 생성 중이어도 다시 부르지 않는다.
   const outputs = useOutputs(p)
   const projectId = useId()
@@ -65,15 +66,20 @@ export function Templates() {
 
   return (
     <>
-      <header className="flex flex-col gap-1.5">
-        <div className="text-[13px] text-muted">
-          <Link to="/">{t('overview.breadcrumb')}</Link> /{' '}
-          <Link to={`/p/${seg(p)}`} className="font-mono">
-            {p}
-          </Link>
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-col gap-1.5">
+          <div className="text-[13px] text-muted">
+            <Link to="/">{t('overview.breadcrumb')}</Link> /{' '}
+            <Link to={`/p/${seg(p)}`} className="font-mono">
+              {p}
+            </Link>
+          </div>
+          <h1 className="m-0 text-[26px] font-semibold">{t('nav.templates')}</h1>
+          <p className="m-0 text-muted">{t('templates.intro')}</p>
         </div>
-        <h1 className="m-0 text-[26px] font-semibold">{t('nav.templates')}</h1>
-        <p className="m-0 text-muted">{t('templates.intro')}</p>
+        <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
+          {t('templates.new')}
+        </button>
       </header>
 
       {templates.isPending && <p className="m-0 text-muted">{t('page.loading')}</p>}
@@ -110,7 +116,7 @@ export function Templates() {
         </p>
       )}
 
-      <NewTemplateForm project={p} />
+      {creating && <NewTemplateDialog project={p} onClose={() => setCreating(false)} />}
       <UploadForm project={p} templates={own} />
 
       {action?.kind === 'duplicate' && (
@@ -132,7 +138,7 @@ export function Templates() {
 function TemplateGrid(props: { project: string; templates: TemplateInfo[]; outputs: OutputInfo[]; onAction: (a: Action) => void }) {
   const { project, templates, outputs, onAction } = props
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3.5 xl:grid-cols-4">
       {templates.map((x) => (
         <TemplateCard key={x.name} project={project} template={x} preview={templatePreview(x, outputs)} onAction={onAction} />
       ))}
@@ -189,10 +195,11 @@ function TemplateCard({
       <div className="mt-auto flex flex-wrap gap-2 pt-1">
         <Link
           to={editorPath(project, id, firstCombo(template.usedBy))}
-          aria-label={t('templates.editLabel', { id })}
+          // 내장 템플릿은 편집기가 먼저 복제를 묻는다(시안의 「복제해서 편집」).
+          aria-label={t(template.builtin ? 'templates.duplicateEditLabel' : 'templates.editLabel', { id })}
           className="btn min-h-[36px] px-3"
         >
-          {t('templates.edit')}
+          {t(template.builtin ? 'templates.duplicateEdit' : 'templates.edit')}
         </Link>
         <button
           type="button"
@@ -383,10 +390,9 @@ function presetSizes(presets: PresetInfo[]): { label: string; size: [number, num
 }
 
 /** 고른 프리셋 크기의 빈 템플릿을 만들고 편집기로 연다. */
-function NewTemplateForm({ project }: { project: string }) {
+function NewTemplateDialog({ project, onClose }: { project: string; onClose: () => void }) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
-  const formId = useId()
   const nameId = useId()
   const sizeId = useId()
   const presets = useQuery({ queryKey: queryKeys.presets, queryFn: () => request<PresetInfo[]>('GET', '/presets') })
@@ -411,19 +417,16 @@ function NewTemplateForm({ project }: { project: string }) {
   }
 
   return (
-    <form aria-labelledby={formId} onSubmit={submit} noValidate className="card flex flex-col gap-3 p-5">
-      <h2 id={formId} className="m-0 text-base">
-        {t('templates.new')}
-      </h2>
-      <p className="m-0 text-[13px] text-muted">{t('templates.newHint')}</p>
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="flex min-w-0 flex-[1_1_200px] flex-col gap-1.5">
+    <Dialog title={t('templates.new')} onClose={onClose}>
+      <form onSubmit={submit} noValidate className="flex flex-col gap-4">
+        <p className="m-0 text-[13px] text-muted">{t('templates.newHint')}</p>
+        <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={nameId} className="text-[13px] text-soft">
             {t('templates.name')}
           </label>
           <input id={nameId} className="field font-mono" value={name} onChange={(e) => setName(e.target.value)} aria-invalid={invalid} />
         </div>
-        <div className="flex min-w-0 flex-[2_1_260px] flex-col gap-1.5">
+        <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={sizeId} className="text-[13px] text-soft">
             {t('templates.newSize')}
           </label>
@@ -435,17 +438,22 @@ function NewTemplateForm({ project }: { project: string }) {
             ))}
           </select>
         </div>
-        <button type="submit" className="btn btn-primary" disabled={create.isPending || sizes.length === 0}>
-          {create.isPending ? t('templates.creating') : t('templates.create')}
-        </button>
-      </div>
-      {invalid && <p className="m-0 text-[13px] text-danger">{t('templates.nameInvalid')}</p>}
-      {create.isError && (
-        <p role="alert" className="m-0 rounded-lg bg-danger-bg px-3 py-2 text-danger">
-          {createErrorText(create.error)}
-        </p>
-      )}
-    </form>
+        {invalid && <p className="m-0 text-[13px] text-danger">{t('templates.nameInvalid')}</p>}
+        {create.isError && (
+          <p role="alert" className="m-0 rounded-lg bg-danger-bg px-3 py-2 text-danger">
+            {createErrorText(create.error)}
+          </p>
+        )}
+        <div className="flex justify-end gap-2.5">
+          <button type="button" className="btn" onClick={onClose}>
+            {t('common.cancel')}
+          </button>
+          <button type="submit" className="btn btn-primary" disabled={create.isPending || sizes.length === 0}>
+            {create.isPending ? t('templates.creating') : t('templates.create')}
+          </button>
+        </div>
+      </form>
+    </Dialog>
   )
 }
 

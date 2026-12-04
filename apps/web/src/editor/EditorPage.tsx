@@ -110,12 +110,17 @@ function comboSearch(combo: Combo): URLSearchParams {
   return s
 }
 
-function resultText(r: SaveResult): string | null {
-  const outcome = (o: SaveResult['template']) => t(`editor.outcome.${o}` as StringKey)
+/** held: 설정에 바뀐 것이 있었는데 템플릿이 실패해 보내지 않았다(R79) — 「바뀐 것 없음」 이 아니라 「보류」 로 알린다. */
+function resultText(r: SaveResult, held: boolean): string | null {
+  const outcome = (o: SaveResult['template'], kind: Kind) =>
+    kind === 'config' && held && o === 'skipped' ? t('editor.outcome.held') : t(`editor.outcome.${o}` as StringKey)
   const failed = [r.template, r.config].some((o) => o === 'conflict' || o === 'error')
   const saved = [r.template, r.config].some((o) => o === 'saved')
   if (!failed) return saved ? t('editor.savedAll') : null
-  const text = t(saved ? 'editor.savePartial' : 'editor.saveFailed', { template: outcome(r.template), config: outcome(r.config) })
+  const text = t(saved ? 'editor.savePartial' : 'editor.saveFailed', {
+    template: outcome(r.template, 'template'),
+    config: outcome(r.config, 'config'),
+  })
   return r.message ? `${text} (${r.message})` : text
 }
 
@@ -130,7 +135,7 @@ function Editor(props: { project: string; id: string; name: string; builtin: boo
   // 내장 템플릿은 고칠 수 없다. 복제하면 새 경로(프로젝트 템플릿)로 옮겨 가므로 이 편집기는 끝까지 읽기 전용이다.
   const readOnly = builtin
   const [asking, setAsking] = useState(builtin)
-  const [result, setResult] = useState<SaveResult | null>(null)
+  const [result, setResult] = useState<{ r: SaveResult; held: boolean } | null>(null)
   const [compare, setCompare] = useState<{ kind: Kind; doc: TemplateDoc | ProjectConfig; version: number } | null>(null)
   const [compareError, setCompareError] = useState<string | null>(null)
 
@@ -159,8 +164,9 @@ function Editor(props: { project: string; id: string; name: string; builtin: boo
 
   async function save() {
     setCompare(null)
+    const configDirty = state.dirty.config
     const r = await editor.save()
-    setResult(r)
+    setResult({ r, held: configDirty })
     if (r.template !== 'saved' && r.config !== 'saved') return
     void queryClient.invalidateQueries({ queryKey: queryKeys.project(project) })
     // 넘겨받은 설정 초안을 저장했으면 지운다 — 새로고침이 저장한 초안을 다시 dirty 로 열지 않게.
@@ -189,47 +195,51 @@ function Editor(props: { project: string; id: string; name: string; builtin: boo
     setResult(null)
   }
 
-  const message = result && resultText(result)
+  const message = result && resultText(result.r, result.held)
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <div
         role="toolbar"
         aria-label={t('editor.toolbar')}
-        className="flex flex-wrap items-center gap-x-4 gap-y-2.5 border-b border-line pb-3"
+        className="flex flex-wrap items-center justify-between gap-3 border-b border-divider pb-3"
       >
-        <Link to={`/p/${seg(project)}/templates`} className="text-[13px]">
-          {t('editor.back')}
-        </Link>
-        <span className="font-mono text-sm break-all">{id}</span>
-        {readOnly && <Tag tone="none">{t('editor.readOnly')}</Tag>}
-        {dirty && <Tag tone="wait">{t('editor.dirty')}</Tag>}
-        <ComboPicker config={state.config} registry={registry} users={users} combo={combo} onChange={changeCombo} />
-        {!readOnly && (
-          <div className="ml-auto flex flex-wrap gap-2">
-            <button
-              type="button"
-              className="btn"
-              disabled={!editor.canUndo}
-              title={editor.undoLabel ? t('editor.undoWhat', { label: editor.undoLabel }) : undefined}
-              onClick={editor.undo}
-            >
-              ↶ <span className="sr-only">{t('editor.undo')}</span>
-            </button>
-            <button
-              type="button"
-              className="btn"
-              disabled={!editor.canRedo}
-              title={editor.redoLabel ? t('editor.redoWhat', { label: editor.redoLabel }) : undefined}
-              onClick={editor.redo}
-            >
-              ↷ <span className="sr-only">{t('editor.redo')}</span>
-            </button>
-            <button type="button" className="btn btn-primary" disabled={!dirty || editor.saving} onClick={() => void save()}>
-              {editor.saving ? t('editor.saving') : t('editor.save')}
-            </button>
-          </div>
-        )}
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <Link to={`/p/${seg(project)}/templates`} className="btn min-h-[36px] px-3 text-[13px] text-fg">
+            {t('editor.back')}
+          </Link>
+          <span className="font-mono text-[15px] break-all">{id}</span>
+          {readOnly && <Tag tone="none">{t('editor.readOnly')}</Tag>}
+          {dirty && <Tag tone="wait">{t('editor.dirty')}</Tag>}
+        </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <ComboPicker config={state.config} registry={registry} users={users} combo={combo} onChange={changeCombo} />
+          {!readOnly && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="btn"
+                disabled={!editor.canUndo}
+                title={editor.undoLabel ? t('editor.undoWhat', { label: editor.undoLabel }) : undefined}
+                onClick={editor.undo}
+              >
+                ↶ <span className="sr-only">{t('editor.undo')}</span>
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={!editor.canRedo}
+                title={editor.redoLabel ? t('editor.redoWhat', { label: editor.redoLabel }) : undefined}
+                onClick={editor.redo}
+              >
+                ↷ <span className="sr-only">{t('editor.redo')}</span>
+              </button>
+              <button type="button" className="btn btn-primary" disabled={!dirty || editor.saving} onClick={() => void save()}>
+                {editor.saving ? t('editor.saving') : t('editor.save')}
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       {used ? (
@@ -268,7 +278,7 @@ function Editor(props: { project: string; id: string; name: string; builtin: boo
         />
       )}
 
-      <div className="flex flex-wrap items-start gap-4">
+      <div className="flex min-h-[560px] flex-wrap overflow-hidden rounded-xl border border-divider">
         <LayerList
           layers={state.template.layers}
           selection={state.selection}
@@ -286,8 +296,11 @@ function Editor(props: { project: string; id: string; name: string; builtin: boo
           }
         />
         <CanvasPlaceholder template={state.template} />
-        <section aria-label={t('editor.props')} className="card box-border flex min-w-0 flex-[1_1_260px] flex-col gap-3 p-4">
-          <h2 className="m-0 text-sm">{t('editor.props')}</h2>
+        <section
+          aria-label={t('editor.props')}
+          className="box-border flex min-w-0 flex-[1_1_280px] flex-col gap-3.5 border-l border-divider bg-[#111827] p-4 md:max-w-[320px]"
+        >
+          <h2 className="m-0 text-sm font-semibold">{t('editor.props')}</h2>
           {state.selection.length === 1 && state.template.layers[state.selection[0]!] ? (
             <JsonPane label={layerLabel(state.template.layers[state.selection[0]!]!)} doc={state.template.layers[state.selection[0]!]} />
           ) : (
@@ -420,10 +433,11 @@ function Compare(props: { kind: Kind; version: number; server: unknown; mine: un
 }
 
 function layerLabel(layer: Layer): string {
-  if (layer.name) return layer.name
   const kind = t(`editor.layer.${layer.type}`)
-  if (layer.type === 'text') return `${kind} ${layer.var}`
-  if (layer.type === 'device-frame' || (layer.type === 'image' && layer.slot)) return `${kind} ${layer.slot}`
+  // 시안처럼 「종류 · 이름」. 이름이 없으면 변수·자리 이름으로 가린다.
+  if (layer.name) return `${kind} · ${layer.name}`
+  if (layer.type === 'text') return `${kind} · ${layer.var}`
+  if (layer.type === 'device-frame' || (layer.type === 'image' && layer.slot)) return `${kind} · ${layer.slot}`
   return kind
 }
 
@@ -438,8 +452,14 @@ function LayerList(props: {
   const { layers, selection, readOnly, onSelect, onDelete } = props
   const order = layers.map((layer, i) => ({ layer, i })).reverse()
   return (
-    <section aria-label={t('editor.layers')} className="card box-border flex min-w-0 flex-[1_1_200px] flex-col gap-1 p-3">
-      <h2 className="m-0 px-1.5 pb-1.5 text-sm">{t('editor.layers')}</h2>
+    <section
+      aria-label={t('editor.layers')}
+      className="box-border flex min-w-0 flex-[1_1_220px] flex-col gap-1 border-r border-divider bg-[#111827] px-2.5 py-3.5 md:max-w-[250px]"
+    >
+      <div className="flex items-center justify-between px-1.5 pb-2">
+        <h2 className="m-0 text-sm font-semibold">{t('editor.layers')}</h2>
+        <span className="text-xs text-muted">{t('editor.frontFirst')}</span>
+      </div>
       {layers.length === 0 && <p className="m-0 px-1.5 text-[13px] text-muted">{t('editor.noLayers')}</p>}
       {order.map(({ layer, i }) => (
         <button
@@ -447,7 +467,7 @@ function LayerList(props: {
           type="button"
           aria-pressed={selection.includes(i)}
           onClick={(e) => onSelect(e.shiftKey ? toggle(selection, i) : [i])}
-          className={`nav-link cursor-pointer border-0 bg-transparent text-left font-[inherit] ${selection.includes(i) ? 'bg-panel text-fg shadow-[inset_0_0_0_1px_var(--color-line)]' : ''}`}
+          className={`nav-link cursor-pointer border-0 bg-transparent text-left font-[inherit] ${selection.includes(i) ? 'bg-panel text-fg shadow-[inset_0_0_0_1px_var(--color-accent)]' : ''}`}
         >
           {layerLabel(layer)}
         </button>
@@ -467,7 +487,11 @@ const toggle = (list: number[], i: number) => (list.includes(i) ? list.filter((x
 function CanvasPlaceholder({ template }: { template: TemplateDoc }) {
   const [w, h] = template.size ?? [0, 0]
   return (
-    <section aria-label={t('editor.canvas')} className="card box-border flex min-w-0 flex-[3_1_420px] items-center justify-center p-6">
+    <section
+      aria-label={t('editor.canvas')}
+      // 시안의 점 격자 배경. 캔버스(Task 6)가 이 칸을 채운다.
+      className="box-border flex min-w-0 flex-[999_1_480px] items-center justify-center bg-bg bg-[radial-gradient(var(--color-divider)_1px,transparent_1px)] bg-size-[20px_20px] p-7"
+    >
       <div
         className="flex max-h-[60vh] max-w-full items-center justify-center rounded border border-dashed border-line-strong text-xs text-muted"
         style={
