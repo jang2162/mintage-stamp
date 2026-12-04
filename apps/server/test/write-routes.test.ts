@@ -41,8 +41,11 @@ function call(app: App, method: string, path: string, body?: BodyInit, headers: 
   return app.request(path, { method, body, headers: { Authorization: `Bearer ${token}`, ...headers } })
 }
 
-const putJson = (app: App, path: string, json: unknown, token = ADMIN) =>
-  call(app, 'PUT', path, JSON.stringify(json), { 'content-type': 'application/json' }, token)
+const putJson = (app: App, path: string, json: unknown, token = ADMIN, headers: Record<string, string> = {}) =>
+  call(app, 'PUT', path, JSON.stringify(json), { 'content-type': 'application/json', ...headers }, token)
+
+/** 새 템플릿을 만든다(If-None-Match: *). */
+const createTemplate = (app: App, path: string, json: unknown) => putJson(app, path, json, ADMIN, { 'If-None-Match': '*' })
 
 /** 새 프로젝트의 판 1 위에 설정을 저장한다. */
 const putConfig = (app: App, json: unknown, ifMatch = '"v1"') =>
@@ -178,9 +181,7 @@ describe('sources', () => {
       const res = await call(app, 'PUT', `/api/v1/projects/${P}/sources/logo`, PNG)
       expect(res.status).toBe(201)
       expect(await res.json()).toMatchObject({ slot: 'logo', version: 1, created: true })
-      const tmpl = await putJson(app, `/api/v1/projects/${P}/templates/hero`, builtinTemplates['builtin/banner-basic'])
-      expect(tmpl.status).toBe(200)
-      expect(logged).toHaveBeenCalledTimes(2)
+      expect(logged).toHaveBeenCalledTimes(1)
     } finally {
       logged.mockRestore()
     }
@@ -255,7 +256,7 @@ describe('templates', () => {
 
   it('invalid template is 422', async () => {
     const { app } = await withProject()
-    const res = await putJson(app, `/api/v1/projects/${P}/templates/hero`, { nope: true })
+    const res = await createTemplate(app, `/api/v1/projects/${P}/templates/hero`, { nope: true })
     expect(res.status).toBe(422)
     const body = (await res.json()) as ApiError
     expect(body.error.code).toBe('invalid_template')
@@ -267,9 +268,9 @@ describe('templates', () => {
     const m = exampleConfig()
     m.profiles['readme-banner'].template = 'project/hero'
     await call(app, 'PUT', `/api/v1/projects/${P}/sources/logo`, SVG)
-    const res = await putJson(app, `/api/v1/projects/${P}/templates/hero`, banner)
-    expect(res.status).toBe(200)
-    expect(await res.json()).toMatchObject({ id: 'project/hero' })
+    const res = await createTemplate(app, `/api/v1/projects/${P}/templates/hero`, banner)
+    expect(res.status).toBe(201)
+    expect(await res.json()).toMatchObject({ version: 1 })
 
     expect((await putConfig(app, m)).status).toBe(200)
     const bannerRow = () => outputs.list(db, P).find((o) => o.id.includes('readme-banner'))!

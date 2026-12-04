@@ -97,12 +97,32 @@ export type ProjectDetail = ProjectSummary & {
 /** GET /projects/:p/sources/:slot/versions 의 항목. locale 은 공통 판이면 '*', size 는 바이트 수. */
 export type SourceVersionInfo = { locale: string; version: number; hash: string; contentType: string; size: number; updatedAt: string }
 
+/** 템플릿을 쓰는 곳. 장이 없는 프로필은 shots 가 null, 장이 있으면 그 템플릿을 쓰는 장 id(설정 순서). */
+export type TemplateUser = { profile: string; shots: string[] | null }
+
 /**
  * GET /projects/:p/templates 의 항목. name 은 접두사(builtin/·project/) 없는 이름이고 builtin 으로 가른다.
  * size 는 템플릿의 캔버스 크기다. 크기를 적지 않은 템플릿(출력 크기를 따름)과 읽지 못한 프로젝트 템플릿은 [0, 0].
- * updatedAt 은 내장이면 null. usedBy 는 현재 설정 판에서 이 템플릿을 쓰는 프로필(템플릿을 적지 않은 프로필은 프리셋의 기본 템플릿).
+ * updatedAt 은 내장이면 null, version 은 현재 판(ETag "v<판>" 과 같은 값, 내장이면 0).
+ * usedBy 는 현재 설정 판에서 이 템플릿을 쓰는 프로필·장(core templateFor 규칙: 장 → 프로필 → 프리셋 기본).
  */
-export type TemplateInfo = { name: string; builtin: boolean; size: [number, number]; updatedAt: string | null; usedBy: string[] }
+export type TemplateInfo = {
+  name: string
+  builtin: boolean
+  size: [number, number]
+  updatedAt: string | null
+  version: number
+  usedBy: TemplateUser[]
+}
+
+/** PUT /projects/:p/templates/:name 와 되돌리기의 성공 응답. 재조정 결과를 함께 싣는다. */
+export type TemplateSaveResponse = { version: number } & ManifestPushResponse
+
+/** GET /projects/:p/templates/:name/versions 의 항목. 설정 판 목록과 같은 모양이다. */
+export type TemplateVersionInfo = ConfigVersionInfo
+
+/** GET·PUT /projects/:p/assets 의 항목. usedBy 는 현재 판이 이 자산을 쓰는 프로젝트 템플릿 이름(접두사 없음, 이름순). */
+export type AssetInfo = { hash: string; contentType: string; size: number; createdAt: string; usedBy: string[] }
 
 /** GET /fonts 의 항목. builtin 은 렌더러에 든 번들 글꼴(Pretendard)인지. hash 는 번들 글꼴이면 null 일 수 있다. */
 export type FontInfo = { name: string; weight: number; style: string; hash: string | null; builtin: boolean }

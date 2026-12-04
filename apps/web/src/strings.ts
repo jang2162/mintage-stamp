@@ -230,7 +230,7 @@ const ko = {
   'templates.fileMissing': '올릴 JSON 파일을 골라 주세요.',
   'templates.submit': '올리기',
   'templates.uploading': '올리는 중…',
-  'templates.uploaded': 'project/{name} 로 올렸어요.',
+  'templates.uploaded': 'project/{name} 로 올렸어요(판 {version}).',
   'templates.unchanged': '같은 내용이라 바뀐 것이 없어요(project/{name}).',
   'templates.issues': '올리지 못했어요',
 

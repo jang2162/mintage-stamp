@@ -59,7 +59,12 @@ function setup() {
     expect(res.status).toBe(201)
     return ((await res.json()) as { token: string }).token
   }
-  return { app, db, blobs, queue, send, get, json, issue }
+  const createTemplate = (name: string, doc: unknown) =>
+    send('PUT', `/api/v1/projects/${P}/templates/${name}`, {
+      body: JSON.stringify(doc),
+      headers: { 'content-type': 'application/json', 'If-None-Match': '*' },
+    })
+  return { app, db, blobs, queue, send, get, json, issue, createTemplate }
 }
 
 /** P 에 예시 설정(판 2)과 logo 원본을 넣고, OTHER 는 빈 프로젝트로 둔다. */
@@ -164,7 +169,8 @@ describe('projects', () => {
 
   it('delete project removes rows and bound tokens but keeps blobs', async () => {
     const env = await withProjects()
-    expect((await env.json('PUT', `/api/v1/projects/${P}/templates/hero`, TEMPLATE)).status).toBe(200)
+    expect((await env.createTemplate('hero', TEMPLATE)).status).toBe(201)
+    expect((await env.send('PUT', `/api/v1/projects/${P}/assets`, { body: PNG })).status).toBe(201)
     const bound = await env.issue('push', P)
     const all = await env.issue('push')
     const otherToken = await env.issue('read', OTHER)
@@ -178,7 +184,8 @@ describe('projects', () => {
 
     const res = await env.json('DELETE', `/api/v1/projects/${P}`, { confirm: P })
     expect(res.status).toBe(204)
-    for (const table of ['project_configs', 'sources', 'outputs', 'jobs', 'templates', 'tokens']) expect(count(env, table, P)).toBe(0)
+    for (const table of ['project_configs', 'sources', 'outputs', 'jobs', 'template_versions', 'assets', 'tokens'])
+      expect(count(env, table, P)).toBe(0)
     expect(env.db.prepare('SELECT 1 FROM projects WHERE slug = ?').get(P)).toBeUndefined()
     expect(env.blobs.has(logoHash)).toBe(true)
 
@@ -260,7 +267,7 @@ describe('sources', () => {
 describe('templates', () => {
   it('templates list includes builtin and usedBy', async () => {
     const env = await withProjects()
-    expect((await env.json('PUT', `/api/v1/projects/${P}/templates/hero`, TEMPLATE)).status).toBe(200)
+    expect((await env.createTemplate('hero', TEMPLATE)).status).toBe(201)
     const res = await env.get(`/api/v1/projects/${P}/templates`, await env.issue('read', P))
     expect(res.status).toBe(200)
     const list = (await res.json()) as TemplateInfo[]
@@ -276,13 +283,15 @@ describe('templates', () => {
       builtin: true,
       size: [1200, 300],
       updatedAt: null,
-      usedBy: ['readme-banner'],
+      version: 0,
+      usedBy: [{ profile: 'readme-banner', shots: null }],
     })
-    expect(byName('appstore-frame', true).usedBy).toEqual(['appstore'])
+    expect(byName('appstore-frame', true).usedBy).toEqual([{ profile: 'appstore', shots: ['home', 'list'] }])
     expect(byName('og-basic', true).usedBy).toEqual([])
     const hero = byName('hero', false)
     expect(hero.size).toEqual([1200, 630])
     expect(typeof hero.updatedAt).toBe('string')
+    expect(hero.version).toBe(1)
     expect(hero.usedBy).toEqual([])
 
     // 설정이 project/hero 를 가리키면 usedBy 에 그 프로필이 든다.
@@ -294,12 +303,12 @@ describe('templates', () => {
     })
     expect(saved.status).toBe(200)
     const after = (await (await env.get(`/api/v1/projects/${P}/templates`)).json()) as TemplateInfo[]
-    expect(after.find((t) => t.name === 'hero')!.usedBy).toEqual(['og'])
+    expect(after.find((t) => t.name === 'hero')!.usedBy).toEqual([{ profile: 'og', shots: null }])
   })
 
   it('get project template json', async () => {
     const env = await withProjects()
-    expect((await env.json('PUT', `/api/v1/projects/${P}/templates/hero`, TEMPLATE)).status).toBe(200)
+    expect((await env.createTemplate('hero', TEMPLATE)).status).toBe(201)
     const res = await env.get(`/api/v1/projects/${P}/templates/hero`, await env.issue('read', P))
     expect(res.status).toBe(200)
     expect(res.headers.get('content-type')).toMatch(/^application\/json/)

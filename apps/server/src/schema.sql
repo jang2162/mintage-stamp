@@ -16,12 +16,26 @@ CREATE TABLE sources (
   PRIMARY KEY (project, slot, locale, version)
 );
 
-CREATE TABLE templates (
+-- 프로젝트 템플릿(project/<name>)의 판. 최신 판이 현재 템플릿이고, 저장·되돌리기마다 새 판이 붙는다.
+-- 템플릿을 지우면 그 이름의 판을 모두 지운다 — 같은 이름으로 다시 만들면 판 1부터다. token_id 는 project_configs 와 같다.
+CREATE TABLE template_versions (
   project TEXT NOT NULL REFERENCES projects(slug),
   name TEXT NOT NULL,
+  version INTEGER NOT NULL,
   hash TEXT NOT NULL,
-  updated_at TEXT NOT NULL,
-  PRIMARY KEY (project, name)
+  created_at TEXT NOT NULL,
+  token_id TEXT,
+  PRIMARY KEY (project, name, version)
+);
+
+-- 프로젝트 자산: 템플릿의 이미지 레이어가 asset(sha256)으로 가리키는 그림. 지우지 않는다(템플릿 판 이력이 가리킬 수 있다).
+CREATE TABLE assets (
+  project TEXT NOT NULL REFERENCES projects(slug),
+  hash TEXT NOT NULL,
+  content_type TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (project, hash)
 );
 
 CREATE TABLE fonts (

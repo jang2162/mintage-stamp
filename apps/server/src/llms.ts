@@ -15,7 +15,7 @@ export function llmsText(publicUrl: string): string {
 - 로그인: \`mintage login\` 에 주소(${publicUrl})와 토큰을 넣는다.
 - 토큰은 관리자가 \`POST ${publicUrl}/api/v1/tokens\` 로 발급한다(범위 \`read\` 또는 \`push\`, 본문 \`{"name": "...", "scope": "push", "project": "<프로젝트>"}\`, \`project\` 를 빼면 모든 프로젝트 토큰). 응답의 \`token\` 은 그때 한 번만 보인다.
 - 토큰 범위: \`read\`(조회), \`push\`(read + 원본·프로젝트 설정·템플릿 쓰기), \`admin\`(push + 글꼴·토큰·사용자 프리셋 관리·프로젝트 지우기, 관리자 토큰 하나).
-- 토큰 프로젝트: 프로젝트 토큰은 그 프로젝트의 \`/api/v1/projects/:p/…\` 와 전역 읽기(프리셋·내장 템플릿·글꼴 목록 조회)만 된다. 다른 프로젝트, 전역 쓰기(프리셋·글꼴·토큰), 프로젝트 목록·만들기·지우기, 전역 \`GET /api/v1/blobs/:hash\` 는 403 \`forbidden_project\` 이고, 이것들은 모든 프로젝트 토큰(과 관리자 토큰)만 된다.
+- 토큰 프로젝트: 프로젝트 토큰은 그 프로젝트의 \`/api/v1/projects/:p/…\` 와 전역 읽기(프리셋·내장 템플릿·글꼴 목록과 글꼴 파일 조회)만 된다. 다른 프로젝트, 전역 쓰기(프리셋·글꼴·토큰), 프로젝트 목록·만들기·지우기, 전역 \`GET /api/v1/blobs/:hash\` 는 403 \`forbidden_project\` 이고, 이것들은 모든 프로젝트 토큰(과 관리자 토큰)만 된다.
 
 ## 주요 사용법
 
@@ -26,7 +26,7 @@ export function llmsText(publicUrl: string): string {
 - \`mintage login\`: 서버 주소(\`--server\`)와 토큰을 받아 저장소 밖 자격 파일에 저장하고, 그 서버를 기본 서버로 둔다. \`--token-stdin\` 이면 토큰을 stdin 에서 읽는다.
 - \`mintage init\`: 레포를 서버 프로젝트에 연결한다(\`--project <id>\`, 생략하면 디렉터리 이름. 없으면 만든다 — 만들기는 모든 프로젝트 \`push\` 토큰이 필요하다). 서버의 산출물 목록으로 \`outputs\` 에 제안 경로를 채운 \`mintage.json\` 을 쓴다. 아직 산출물이 없는 프로필(원본이 없어 전개되지 않음)은 넣지 않고 \`no outputs yet: <이름들>\` 로 알린다. \`mintage.json\` 이 이미 있으면 2 로 거부한다.
 - \`mintage config\`: 서버 설정을 판 번호와 함께 다룬다. \`config get [--out <파일>]\` 은 \`{ "version": N, "config": {…} }\` 를 stdout 이나 레포 안 파일로 낸다. \`config set <파일>\` 은 그 파일의 \`version\` 을 \`If-Match\` 로 붙여 저장한다 — 저장 전에 서버 현재 판과 견준 \`+ profile\`/\`- profile\`/\`~ profile\`/\`~ <필드>\` 줄을 내고, 성공하면 \`saved version N\` 과 재조정 요약을 낸다. \`version\` 이 없는 파일은 2, 그사이 판이 바뀌었으면(412) 아무것도 저장하지 않고 2 — 다시 \`config get --out\` 으로 받아 고친 뒤 저장한다.
-- \`mintage template\`: \`template put <이름> <파일>\` 로 레포의 템플릿 JSON 을 \`project/<이름>\` 으로 올린다. 설정이 \`project/<이름>\` 을 가리키려면 먼저 올려야 한다. 서버가 거부하면(422) 이슈 줄과 2.
+- \`mintage template\`: \`template put <이름> <파일> [--if-version <N>]\` 로 레포의 템플릿 JSON 을 \`project/<이름>\` 으로 올린다. 레포 파일이 정본이라 기본은 서버의 현재 판을 읽어 그 판으로 덮고(없으면 새로 만든다), \`--if-version\` 을 주면 서버가 그 판일 때만 저장한다(다르면 412 로 아무것도 저장하지 않고 2). 성공하면 \`saved template <이름> v<N>\`(현재 판과 같은 내용이면 판을 늘리지 않는다). 설정이 \`project/<이름>\` 을 가리키려면 먼저 올려야 한다. 서버가 거부하면(422) 이슈 줄과 2.
 - \`mintage capture\`: \`mintage.json\` 의 \`capture\` 명령(원본 화면 캡처 등)을 실행한다.
 - \`mintage push\`: \`mintage.json\` 의 \`sources\` 중 바뀐 원본만 올린다. 서버 설정은 바꾸지 않는다. 산출물은 서버가 비동기로 만든다.
 - \`mintage pull\`: \`outputs\` 에 적은 프로필의 산출물을 그 경로로 받고 \`mintage-lock.json\` 을 갱신한다. 받은 뒤 손으로 고친 파일은 서버 쪽이 그대로면 두고, 서버에 새 판이 있으면 덮는다. 둘 다 경고를 남긴다. \`outputs\` 에서 뺀 프로필이나 서버에서 사라진 산출물의 파일은 손대지 않은 것만 지운다. \`outputs\` 가 서버에 없는 프로필을 가리키거나(\`unknown profile <이름>\`) 자리표시자가 모자라면 그 프로필의 기존 파일을 지우지도 갱신하지도 않고 잠금에 둔 채 \`error: outputs.<이름>: …\` 를 내고 1 로 끝난다. 서버에서 생성이 실패한 산출물(\`outputs\` 에 적은 프로필의 것만)이 있으면 나머지를 다 받은 뒤 그 목록(id 와 오류)을 내고 1 로 끝난다. 이 레포가 받지 않는 프로필의 실패는 종료 코드에 들지 않는다.
@@ -39,7 +39,7 @@ CLI 는 커밋하지 않는다. 받은 파일과 \`mintage-lock.json\` 은 사�
 
 ## API
 
-기준 주소는 ${publicUrl} 이다. 인증은 \`Authorization: Bearer <토큰>\` 이고, 인증 없이 열린 것은 \`GET /api/v1/health\`, \`GET /llms.txt\`, \`GET /\` 와 웹 로그인(\`/api/v1/session\`) 뿐이다. 웹 화면은 관리 토큰으로 로그인해 받은 세션 쿠키(\`mintage_session\`)로 인증한다 — 관리 토큰과 같은 admin, 모든 프로젝트다. \`Authorization\` 헤더가 있으면 쿠키는 보지 않는다. 쿠키로 인증한 요청 중 \`GET\`·\`HEAD\` 가 아닌 것은 \`Origin\` 이 서버 자신(요청이 닿은 주소 또는 ${publicUrl})이고 헤더 \`X-Mintage-Client: web\` 이 있어야 한다(아니면 403 \`csrf\`). CLI·CI 는 쿠키를 쓰지 않는다. 원본·글꼴 올리기는 요청 본문이 파일 바이트 그대로이고, 설정·템플릿·사용자 프리셋·토큰 발급·되돌리기는 JSON 본문(\`content-type: application/json\`)이다.
+기준 주소는 ${publicUrl} 이다. 인증은 \`Authorization: Bearer <토큰>\` 이고, 인증 없이 열린 것은 \`GET /api/v1/health\`, \`GET /llms.txt\`, \`GET /\` 와 웹 로그인(\`/api/v1/session\`) 뿐이다. 웹 화면은 관리 토큰으로 로그인해 받은 세션 쿠키(\`mintage_session\`)로 인증한다 — 관리 토큰과 같은 admin, 모든 프로젝트다. \`Authorization\` 헤더가 있으면 쿠키는 보지 않는다. 쿠키로 인증한 요청 중 \`GET\`·\`HEAD\` 가 아닌 것은 \`Origin\` 이 서버 자신(요청이 닿은 주소 또는 ${publicUrl})이고 헤더 \`X-Mintage-Client: web\` 이 있어야 한다(아니면 403 \`csrf\`). CLI·CI 는 쿠키를 쓰지 않는다. 원본·자산·글꼴 올리기는 요청 본문이 파일 바이트 그대로이고, 설정·템플릿·사용자 프리셋·토큰 발급·되돌리기는 JSON 본문(\`content-type: application/json\`)이다.
 
 - \`GET /api/v1/health\`: 인증 없음. \`{ ok, version, api, core, renderer }\`.
 - \`GET /api/v1/session\`: 인증 없음. 웹 로그인 여부 \`{ authenticated }\`.
@@ -48,6 +48,7 @@ CLI 는 커밋하지 않는다. 받은 파일과 \`mintage-lock.json\` 은 사�
 - \`GET /api/v1/tokens\`: admin, 모든 프로젝트. 폐기하지 않은 토큰 목록 \`[{ id, name, scope, project, createdAt, lastUsedAt }]\`(해시·평문은 없다). \`project\` 가 null 이면 모든 프로젝트 토큰, \`lastUsedAt\` 은 인증을 통과한 마지막 시각(분 단위로 갱신, 쓴 적이 없으면 null).
 - \`POST /api/v1/tokens\`: admin, 모든 프로젝트. 토큰 발급(범위 read|push, 선택 \`project\`). 없는 프로젝트면 404. 201 과 \`{ id, name, scope, project, token }\`.
 - \`DELETE /api/v1/tokens/:id\`: admin, 모든 프로젝트. 토큰 폐기. 204.
+- \`GET /api/v1/fonts/:hash/file\`: read. 글꼴 목록의 \`hash\` 로 글꼴 파일 바이트를 받는다(번들 글꼴 포함). \`content-type\` 은 파일 형식(\`font/otf\`·\`font/ttf\`·\`font/woff\`), \`Cache-Control: public, max-age=31536000, immutable\`. 해시가 64자 16진수가 아니면 400, 없으면 404.
 - \`GET /api/v1/fonts\`: read. 글꼴 목록 \`[{ name, weight, style, hash, builtin }]\`. 렌더러에 든 번들 글꼴(Pretendard, \`builtin: true\`) 다음 올린 글꼴(\`builtin: false\`)이고, \`hash\` 는 번들 글꼴이면 null 일 수 있다.
 - \`PUT /api/v1/fonts/:name\`: admin, 모든 프로젝트. 글꼴 올리기(ttf/otf/woff, woff2 는 안 된다). 쿼리 \`?weight=400&style=normal\` 은 생략하면 파일의 값을 쓴다.
 - \`GET /api/v1/projects\`: read, 모든 프로젝트. 프로젝트 요약 목록(이름순) \`[{ name, configVersion, outputs: { done, pending, failed }, sourceSlots, updatedAt }]\`. \`sourceSlots\` 는 원본이 있는 자리 수, \`updatedAt\` 은 설정 판·원본·산출물 중 가장 늦은 시각.
@@ -63,13 +64,19 @@ CLI 는 커밋하지 않는다. 받은 파일과 \`mintage-lock.json\` 은 사�
 - \`GET /api/v1/projects/:p/config/versions\`: read. 판 목록 \`[{ version, createdAt, tokenName }]\`, 최신 판 먼저. \`tokenName\` 은 저장한 토큰의 이름이고 관리자 토큰이면 null.
 - \`GET /api/v1/projects/:p/config/versions/:v\`: read. 그 판의 \`{ version, config }\`. 없으면 404.
 - \`POST /api/v1/projects/:p/config/revert\`: push. 본문 \`{ "version": <옛 판>, "ifMatch": "\\"v<현재 판>\\"" }\`. 옛 판의 내용으로 **새 판**을 만든다(이력은 남는다). 판 확인·검증·재조정·응답은 설정 \`PUT\` 과 같다(\`ifMatch\` 가 없으면 428).
-- \`GET /api/v1/projects/:p/templates\`: read. 내장 템플릿(이름순) 다음 프로젝트 템플릿(이름순) \`[{ name, builtin, size: [w, h], updatedAt, usedBy }]\`. \`name\` 은 \`builtin/\`·\`project/\` 없는 이름, \`size\` 는 템플릿의 캔버스 크기(적지 않았거나 읽지 못하면 \`[0, 0]\`), \`updatedAt\` 은 내장이면 null, \`usedBy\` 는 현재 설정에서 그 템플릿을 쓰는 프로필 이름(템플릿을 적지 않은 프로필은 프리셋의 기본 템플릿)이다.
-- \`GET /api/v1/projects/:p/templates/:name\`: read. 프로젝트 템플릿 \`project/<name>\` 의 JSON(올린 내용을 정규화한 것). 없으면 404.
+- \`GET /api/v1/projects/:p/templates\`: read. 내장 템플릿(이름순) 다음 프로젝트 템플릿(이름순) \`[{ name, builtin, size: [w, h], updatedAt, version, usedBy }]\`. \`name\` 은 \`builtin/\`·\`project/\` 없는 이름, \`size\` 는 템플릿의 캔버스 크기(적지 않았거나 읽지 못하면 \`[0, 0]\`), \`updatedAt\` 은 내장이면 null, \`version\` 은 현재 판(내장은 0), \`usedBy\` 는 현재 설정에서 그 템플릿을 쓰는 곳 \`[{ profile, shots }]\` 이다 — 템플릿은 장의 \`template\` → 프로필의 \`template\` → 프리셋의 기본 템플릿 순으로 고르고, 장이 없는 프로필은 \`shots: null\`, 장이 있으면 그 템플릿을 쓰는 장 id 목록이다.
+- \`GET /api/v1/projects/:p/templates/:name\`: read. 프로젝트 템플릿 \`project/<name>\` 현재 판의 JSON(올린 내용을 정규화한 것)과 헤더 \`ETag: "v<판>"\`. 없으면 404.
 - \`GET /api/v1/templates/builtin/:name\`: read. 내장 템플릿 \`builtin/<name>\` 의 JSON. 없으면 404.
-- \`PUT /api/v1/projects/:p/templates/:name\`: push. 템플릿(JSON) 올리기. \`{ id, name, hash, created }\`, 같은 내용이면 \`created: false\`. 설정에서는 \`project/<name>\` 으로 가리키고, 설정이 참조하기 전에 먼저 올려야 한다(올라온 적 없는 이름을 가리키면 설정 저장이 422).
+- \`PUT /api/v1/projects/:p/templates/:name\`: push. 템플릿(JSON) 저장. 만들기는 헤더 \`If-None-Match: *\`(이미 있으면 412), 고치기는 \`If-Match: "v<판>"\`(판이 다르거나 템플릿이 없으면 412), 둘 다 없으면 428 \`precondition_required\`. 검증 실패와, 이미지 레이어의 \`asset\` 이 이 프로젝트 자산에 없으면 422 \`invalid_template\`(\`issues\` 의 경로 예: \`layers.0.asset\`). 실패하면 아무것도 바뀌지 않는다. 성공하면 새 판을 만들고(현재 판과 같은 내용이면 판을 늘리지 않는다) 재조정한 뒤 201(만듦)·200(고침)과 \`{ version, outputs, queued, unchanged, failed, removed }\`, 헤더 \`ETag\` 는 새 판. 설정에서는 \`project/<name>\` 으로 가리키고, 설정이 참조하기 전에 먼저 올려야 한다(올라온 적 없는 이름을 가리키면 설정 저장이 422).
+- \`GET /api/v1/projects/:p/templates/:name/versions\`: read. 판 목록 \`[{ version, createdAt, tokenName }]\`, 최신 판 먼저. 없는 템플릿은 빈 목록.
+- \`GET /api/v1/projects/:p/templates/:name/versions/:v\`: read. 그 판의 템플릿 JSON. 없으면 404.
+- \`POST /api/v1/projects/:p/templates/:name/revert\`: push. 본문 \`{ "version": <옛 판>, "ifMatch": "\\"v<현재 판>\\"" }\`. 옛 판의 내용으로 **새 판**을 만든다(이력은 남는다). 판 확인·검증·재조정·응답은 템플릿 \`PUT\` 과 같다(\`ifMatch\` 가 없으면 428).
+- \`DELETE /api/v1/projects/:p/templates/:name\`: push. 헤더 \`If-Match: "v<판>"\` 가 필요하다(없으면 428, 다르면 412). 현재 설정에서 그 템플릿을 쓰는 프로필·장이 있으면 409 \`template_in_use\` 이고 본문 \`usedBy: [{ profile, shots }]\` 에 쓰는 곳을 싣는다(아무것도 지우지 않는다). 지우면 판 이력도 함께 지우고 204 — 같은 이름으로 다시 만들면 판 1부터다.
+- \`GET /api/v1/projects/:p/assets\`: read. 프로젝트 자산(템플릿의 이미지 레이어가 \`asset\` 으로 가리키는 그림) 목록 \`[{ hash, contentType, size, createdAt, usedBy }]\`, 올린 순서. \`usedBy\` 는 현재 판이 그 자산을 쓰는 프로젝트 템플릿 이름이다.
+- \`PUT /api/v1/projects/:p/assets\`: push. 자산 올리기. 본문은 이미지 바이트 그대로이고 형식 판정·한도는 원본과 같다. 새 자산이면 201, 이미 올린 바이트면 200 이고 둘 다 목록 항목과 같은 모양이다(같은 바이트는 같은 \`hash\`). 자산은 지우지 않는다. 바이트는 \`GET /api/v1/projects/:p/blobs/:hash\` 로 받는다.
 - \`GET /api/v1/projects/:p/outputs\`: read. 산출물 목록. 항목은 \`{ id, key, status, bundle, localeDir, format, fingerprint, files, filesFingerprint, notes, error, updatedAt }\`, \`files\` 의 항목은 \`{ name, hash, contentType, size }\`. 서버는 파일 이름(\`name\`, 그 산출물 안에서 유일)까지만 알고 레포 경로는 CLI 가 \`mintage.json\` 의 \`outputs\` 로 푼다. \`bundle\` 은 파일이 여럿인 묶음 프리셋인지, \`localeDir\` 은 \`{locale}\` 에 넣을 값(프리셋 \`localeMap\` 적용, 언어 축이 없으면 null), \`format\` 은 템플릿 출력의 형식(묶음이면 null)이다.
 - \`GET /api/v1/projects/:p/outputs/:id/files\`: read. 산출물 파일 하나. 쿼리 \`?name=<파일 이름>\` 이 필요하다. \`:id\` 는 \`profile/shot/device/locale\` 꼴이라 \`/\` 가 들어 있으니 \`encodeURIComponent\` 로 인코딩해 넣는다(그대로 넣으면 404).
-- \`GET /api/v1/projects/:p/blobs/:hash\`: read. 해시로 바이트를 받는다. 그 프로젝트의 원본(모든 판)·산출물 파일·템플릿의 해시일 때만 내고, 아니면 blob 이 있어도 404 다. \`content-type\` 은 그 원본·파일의 형식(템플릿은 \`application/json\`). \`mintage pull\` 이 이것을 쓴다.
+- \`GET /api/v1/projects/:p/blobs/:hash\`: read. 해시로 바이트를 받는다. 그 프로젝트의 원본(모든 판)·산출물 파일·템플릿(모든 판)·자산의 해시일 때만 내고, 아니면 blob 이 있어도 404 다. \`content-type\` 은 그 원본·파일·자산의 형식(템플릿은 \`application/json\`). \`mintage pull\` 이 이것을 쓴다.
 - \`GET /api/v1/blobs/:hash\`: read, 모든 프로젝트. 해시로 바이트를 받는다(\`application/octet-stream\`). 프로젝트 토큰은 위 프로젝트 경로를 쓴다.
 - \`GET /api/v1/projects/:p/jobs\`: read. \`{ pending, failed, done }\`(\`failed\` 의 항목은 \`{ outputId, error }\`, \`done\` 은 \`pending === 0\`). 쿼리 \`?wait=<초>\`(0–60)를 주면 끝날 때까지 그 시간만큼 기다린다. 서버가 종료 중이면 기한 전에 \`done: false\` 로 돌아오니 다시 묻는다.
 - \`GET /api/v1/presets\`: read. 내장 + 사용자 프리셋 목록. 항목은 프리셋 전체에 \`builtin\`(코드에 든 읽기 전용 프리셋인지)과 \`usedBy: [{ project, profile }]\`(현재 설정 판에서 이 프리셋을 쓰는 프로필. 프로젝트 토큰에는 그 프로젝트 것만)을 더한 것이다. \`?format=table\` 이거나 \`Accept: text/plain\` 이면 text/plain 규격표.
@@ -88,12 +95,12 @@ CLI 는 커밋하지 않는다. 받은 파일과 \`mintage-lock.json\` 은 사�
 - \`mintage.json\` 의 경로(\`sources\`·\`outputs\`)는 레포 기준 상대 경로다. 절대 경로·\`..\`·\`\\\`·드라이브 문자는 CLI 가 거부한다.
 - blob 응답(\`…/blobs/:hash\`)은 해시 주소라 바뀌지 않는다: \`Cache-Control: private, max-age=31536000, immutable\`.
 - blob·산출물 파일 응답(\`…/blobs/:hash\`, \`…/outputs/:id/files\`)은 \`Content-Security-Policy: default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox\` 와 \`X-Content-Type-Options: nosniff\` 를 갖는다. SVG·HTML 은 \`Content-Disposition: attachment\` 로 내려받기다. 모든 응답에 \`nosniff\` 가 붙는다.
-- 업로드 한도는 20 MiB. 원본은 PNG·JPEG·WebP·SVG 만(내용의 매직 바이트로 판정한다).
+- 업로드 한도는 20 MiB. 원본과 자산은 PNG·JPEG·WebP·SVG 만(내용의 매직 바이트로 판정한다).
 - 직접 지정하는 크기(\`custom\` 프로필의 \`size\`, 사용자 프리셋의 출력·기기 크기)는 한 변 1–8192.
 - 지문이 같으면 다시 만들지 않는다. 산출물은 비동기로 만들어지니 \`jobs?wait=\` 로 기다린다.
 - 산출물의 \`files\` 는 마지막으로 성공한 생성의 결과다. 입력이 바뀌어 \`pending\` 이거나 생성이 \`failed\` 여도 옛 파일이 남아 있다. \`files\` 를 만든 지문은 \`filesFingerprint\` 이고(아직 만든 적이 없으면 null), \`fingerprint\` 와 같은 것은 \`status: done\` 일 때뿐이다. 받은 파일의 지문으로는 \`filesFingerprint\` 를 기록한다.
 
-오류는 항상 \`{ "error": { "code": "...", "message": "..." } }\` 모양이다. 422 는 \`error.issues: [{ path, message }]\` 로 틀린 자리(예: \`profiles.banner.preset\`)마다 이유를 싣는다. 412 \`version_conflict\` 는 \`error\` 옆에 현재 판 \`version\` 을 함께 싣는다(사용자 프리셋이 없으면 0).
+오류는 항상 \`{ "error": { "code": "...", "message": "..." } }\` 모양이다. 422 는 \`error.issues: [{ path, message }]\` 로 틀린 자리(예: \`profiles.banner.preset\`)마다 이유를 싣는다. 412 \`version_conflict\` 는 \`error\` 옆에 현재 판 \`version\` 을 함께 싣는다(사용자 프리셋·템플릿이 없으면 0).
 
 - 400 \`invalid_request\`: 요청 값이 틀렸다.
 - 400 \`confirm_mismatch\`: 프로젝트 지우기의 \`confirm\` 이 프로젝트 이름과 다르다.
@@ -101,15 +108,16 @@ CLI 는 커밋하지 않는다. 받은 파일과 \`mintage-lock.json\` 은 사�
 - 403 \`forbidden\`: 토큰 범위가 모자란다.
 - 403 \`forbidden_project\`: 프로젝트 토큰으로 다른 프로젝트나 모든 프로젝트 토큰만 되는 경로를 불렀다.
 - 403 \`csrf\`: 세션 쿠키로 인증한 쓰기 요청에 서버 자신의 \`Origin\` 이나 \`X-Mintage-Client: web\` 이 없다.
-- 404 \`not_found\`: 프로젝트·설정 판·원본 자리·산출물·템플릿·토큰·프리셋·경로가 없다.
+- 404 \`not_found\`: 프로젝트·설정 판·원본 자리·산출물·템플릿·템플릿 판·글꼴 파일·토큰·프리셋·경로가 없다.
 - 405 \`method_not_allowed\`: 내장 프리셋에 쓰려 했다.
 - 409 \`preset_in_use\`: 지우려는 사용자 프리셋을 어떤 프로젝트 설정이 쓴다. \`usedBy\` 에 자리가 있다.
-- 412 \`version_conflict\`: \`If-Match\` 의 판이 현재 설정·프리셋 판과 다르거나, \`If-None-Match: *\` 로 만들려는 프리셋이 이미 있다. 다시 받아 고친 뒤 저장한다.
+- 409 \`template_in_use\`: 지우려는 프로젝트 템플릿을 현재 설정의 프로필·장이 쓴다. \`usedBy\` 에 쓰는 곳이 있다.
+- 412 \`version_conflict\`: \`If-Match\` 의 판이 현재 설정·프리셋·템플릿 판과 다르거나, \`If-None-Match: *\` 로 만들려는 프리셋·템플릿이 이미 있다. 다시 받아 고친 뒤 저장한다.
 - 413 \`payload_too_large\`: 20 MiB 를 넘었다.
 - 415 \`unsupported_media\`: 허용하지 않는 파일 형식이다.
 - 422 \`invalid_config\`, \`invalid_template\`, \`invalid_preset\`: 설정·템플릿·프리셋이 규칙에 맞지 않는다. \`issues\` 에 자리별 이유가 있다.
 - 422 \`preset_breaks_config\`: 고친 프리셋으로는 그것을 쓰는 프로젝트 설정이 검증에 실패한다. \`projects\` 에 프로젝트별 \`issues\` 가 있다.
-- 428 \`precondition_required\`: 설정 저장·되돌리기·프리셋 고치기·지우기에 \`If-Match\` 가 없다(프리셋 만들기는 \`If-None-Match: *\`).
+- 428 \`precondition_required\`: 설정·템플릿 저장·되돌리기, 프리셋 고치기, 프리셋·템플릿 지우기에 \`If-Match\` 가 없다(프리셋·템플릿 만들기는 \`If-None-Match: *\`).
 - 429 \`too_many_attempts\`: 웹 로그인 실패가 1분에 10번을 넘었다. 1분 뒤 다시 한다.
 - 500 \`internal\`: 서버 오류.
 
@@ -117,6 +125,6 @@ CLI 는 커밋하지 않는다. 받은 파일과 \`mintage-lock.json\` 은 사�
 
 - 받은 산출물(\`mintage pull\` 이 둔 파일)을 손으로 고치지 않는다. 고칠 것은 원본·서버 설정·템플릿이고, 다시 \`mintage sync\` 한다.
 - 토큰을 커밋하지 않는다. 로그인 정보는 저장소 밖에 둔다(\`mintage.json\` 에는 토큰 자리가 없다).
-- 설정·사용자 프리셋은 \`If-Match\` 없이 덮어쓰지 않는다. 412 를 받으면 현재 판을 다시 받아 고친 뒤 저장한다.
+- 설정·사용자 프리셋·템플릿은 \`If-Match\` 없이 덮어쓰지 않는다. 412 를 받으면 현재 판을 다시 받아 고친 뒤 저장한다.
 `
 }

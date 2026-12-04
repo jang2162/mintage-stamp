@@ -15,7 +15,7 @@ export function list(db: Db): string[] {
 
 /**
  * 그 프로젝트가 쓰는 blob 이면 그 내용 형식을, 아니면 undefined 를 돌려준다.
- * 원본의 모든 판, 산출물 파일(마지막으로 만든 files), 프로젝트 템플릿을 본다. 템플릿은 JSON 이다.
+ * 원본의 모든 판, 산출물 파일(마지막으로 만든 files), 프로젝트 템플릿의 모든 판, 프로젝트 자산을 본다. 템플릿은 JSON 이다.
  */
 export function blobContentType(db: Db, project: string, hash: string): string | undefined {
   const row = db
@@ -25,10 +25,12 @@ export function blobContentType(db: Db, project: string, hash: string): string |
        SELECT json_extract(f.value, '$.contentType') FROM outputs o, json_each(o.files_json) f
          WHERE o.project = ? AND json_extract(f.value, '$.hash') = ?
        UNION ALL
-       SELECT 'application/json' FROM templates WHERE project = ? AND hash = ?
+       SELECT 'application/json' FROM template_versions WHERE project = ? AND hash = ?
+       UNION ALL
+       SELECT content_type FROM assets WHERE project = ? AND hash = ?
        LIMIT 1`,
     )
-    .get(project, hash, project, hash, project, hash) as { t: string } | undefined
+    .get(project, hash, project, hash, project, hash, project, hash) as { t: string } | undefined
   return row?.t
 }
 
@@ -86,11 +88,11 @@ export function detail(db: Db, slug: string): ProjectDetail | undefined {
 }
 
 /**
- * 프로젝트와 그 기록(설정 판·원본·산출물·작업·템플릿·묶인 토큰)을 지운다. blob 은 다른 프로젝트와 공유될 수 있어 남긴다.
+ * 프로젝트와 그 기록(설정 판·원본·산출물·작업·템플릿 판·자산·묶인 토큰)을 지운다. blob 은 다른 프로젝트와 공유될 수 있어 남긴다.
  * tokens.project 가 projects 를 가리키므로 프로젝트 행보다 먼저 지운다. 한 트랜잭션 안에서 부른다.
  */
 export function remove(db: Db, slug: string): void {
-  for (const table of ['project_configs', 'sources', 'outputs', 'jobs', 'templates', 'tokens']) {
+  for (const table of ['project_configs', 'sources', 'outputs', 'jobs', 'template_versions', 'assets', 'tokens']) {
     db.prepare(`DELETE FROM ${table} WHERE project = ?`).run(slug)
   }
   db.prepare('DELETE FROM projects WHERE slug = ?').run(slug)

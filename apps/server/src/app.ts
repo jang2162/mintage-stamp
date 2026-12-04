@@ -4,6 +4,7 @@ import { apiError, type AppEnv } from './auth.ts'
 import type { BlobStore } from './blobs.ts'
 import type { Config } from './config.ts'
 import type { Db } from './db.ts'
+import { assetRoutes } from './routes/assets.ts'
 import { configRoutes } from './routes/config.ts'
 import { fontRoutes } from './routes/fonts.ts'
 import { healthRoutes } from './routes/health.ts'
@@ -46,6 +47,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   app.route('/', sourceRoutes())
   app.route('/', configRoutes())
   app.route('/', templateRoutes())
+  app.route('/', assetRoutes())
   app.route('/', fontRoutes())
   app.route('/', outputRoutes())
   app.route('/', jobRoutes())

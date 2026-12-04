@@ -1,4 +1,4 @@
-import { SLOT_PATTERN, type ConfigIssue, type OutputInfo, type TemplateInfo } from '@mintage/core/light'
+import { SLOT_PATTERN, type ConfigIssue, type OutputInfo, type TemplateInfo, type TemplateSaveResponse } from '@mintage/core/light'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
@@ -9,14 +9,12 @@ import { queryKeys, seg } from '../queries.ts'
 import { t } from '../strings.ts'
 import { outputFileUrl, previewFile, useOutputs } from './Outputs.tsx'
 
-type UploadResult = { id: string; name: string; hash: string; created: boolean }
-
 /** 템플릿 미리보기: 그 템플릿을 쓰는 프로필의 산출물 중 파일이 있는 첫 것. 견본 렌더 API 는 편집기와 함께 만든다. */
 function templatePreview(
   template: TemplateInfo,
   outputs: OutputInfo[],
 ): { output: OutputInfo; file: OutputInfo['files'][number] } | undefined {
-  for (const profile of template.usedBy) {
+  for (const { profile } of template.usedBy) {
     for (const output of outputs) {
       if (output.key.profile !== profile) continue
       const file = previewFile(output)
@@ -82,7 +80,7 @@ export function Templates() {
         </>
       )}
 
-      <UploadForm project={p} />
+      <UploadForm project={p} templates={own} />
     </>
   )
 }
@@ -138,7 +136,9 @@ function TemplateCard({
       <span className="font-mono text-[13px] break-all">{id}</span>
       <span className="text-[13px] text-muted">{sizeText(template.size)}</span>
       <span className="text-[13px] text-muted">
-        {template.usedBy.length > 0 ? t('templates.usedBy', { profiles: template.usedBy.join(', ') }) : t('templates.unused')}
+        {template.usedBy.length > 0
+          ? t('templates.usedBy', { profiles: template.usedBy.map((u) => u.profile).join(', ') })
+          : t('templates.unused')}
       </span>
       {template.updatedAt && <span className="text-xs text-muted">{formatTime(template.updatedAt)}</span>}
     </article>
@@ -149,8 +149,11 @@ function errorText(err: unknown): string {
   return err instanceof ApiRequestError ? err.message : t('error.network')
 }
 
-/** JSON 파일을 project/<이름> 으로 올린다. 검증은 서버가 하고 422 면 이슈를 그대로 보인다. */
-function UploadForm({ project }: { project: string }) {
+/**
+ * JSON 파일을 project/<이름> 으로 올린다. 검증은 서버가 하고 422 면 이슈를 그대로 보인다.
+ * 목록에 있는 이름이면 목록의 판으로 덮고(If-Match), 없으면 새로 만든다(If-None-Match). 그사이 바뀌었으면 412 를 그대로 보인다.
+ */
+function UploadForm({ project, templates }: { project: string; templates: TemplateInfo[] }) {
   const queryClient = useQueryClient()
   const formId = useId()
   const nameId = useId()
@@ -159,12 +162,15 @@ function UploadForm({ project }: { project: string }) {
   const [file, setFile] = useState<File | null>(null)
   const [problem, setProblem] = useState<'name' | 'file' | null>(null)
   const upload = useMutation({
-    mutationFn: (v: { name: string; file: File }) =>
+    mutationFn: async (v: { name: string; file: File; version: number | null }) => {
+      const precondition: Record<string, string> = v.version === null ? { 'If-None-Match': '*' } : { 'If-Match': `"v${v.version}"` }
       // 검증은 서버가 한다. 바이트를 그대로 보내야 422 이슈의 경로가 올린 파일과 맞는다.
-      request<UploadResult>('PUT', `/projects/${seg(project)}/templates/${seg(v.name)}`, {
+      const saved = await request<TemplateSaveResponse>('PUT', `/projects/${seg(project)}/templates/${seg(v.name)}`, {
         bytes: v.file,
-        headers: { 'Content-Type': 'application/json' },
-      }),
+        headers: { 'Content-Type': 'application/json', ...precondition },
+      })
+      return { name: v.name, version: saved.version, unchanged: saved.version === v.version }
+    },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.project(project) }),
   })
   const issues: ConfigIssue[] =
@@ -183,7 +189,7 @@ function UploadForm({ project }: { project: string }) {
     if (!SLOT_PATTERN.test(name)) return setProblem('name')
     if (!file) return setProblem('file')
     setProblem(null)
-    upload.mutate({ name, file })
+    upload.mutate({ name, file, version: templates.find((x) => x.name === name)?.version ?? null })
   }
 
   return (
@@ -231,7 +237,8 @@ function UploadForm({ project }: { project: string }) {
       {problem === 'file' && <p className="m-0 text-[13px] text-danger">{t('templates.fileMissing')}</p>}
       <p aria-live="polite" className="m-0 text-[13px] text-muted">
         {upload.isPending && t('templates.uploading')}
-        {upload.isSuccess && t(upload.data.created ? 'templates.uploaded' : 'templates.unchanged', { name: upload.data.name })}
+        {upload.isSuccess &&
+          t(upload.data.unchanged ? 'templates.unchanged' : 'templates.uploaded', { name: upload.data.name, version: upload.data.version })}
       </p>
       {upload.isError &&
         (issues.length > 0 ? (

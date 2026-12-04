@@ -58,6 +58,7 @@ export type { ExpandContext, ExpandedOutput, OutputKey, SourceIndex } from './ex
 export { API_LEVEL } from './api.ts'
 export type {
   ApiError,
+  AssetInfo,
   ConfigResponse,
   ConfigSaveResponse,
   ConfigVersionInfo,
@@ -77,5 +78,8 @@ export type {
   SourceInfo,
   SourceVersionInfo,
   TemplateInfo,
+  TemplateSaveResponse,
+  TemplateUser,
+  TemplateVersionInfo,
   TokenInfo,
 } from './api.ts'

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { builtinTemplates } from '@mintage/core'
+import { builtinTemplates, canonicalJson } from '@mintage/core'
 import type { TokenInfo } from '@mintage/core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app.ts'
@@ -66,6 +66,9 @@ describe('project-scoped tokens', () => {
       ['GET', `/api/v1/projects/${B}/jobs`],
       ['PUT', `/api/v1/projects/${B}/sources/logo`],
       ['PUT', `/api/v1/projects/${B}/templates/x`],
+      ['DELETE', `/api/v1/projects/${B}/templates/x`],
+      ['PUT', `/api/v1/projects/${B}/assets`],
+      ['GET', `/api/v1/projects/${B}/assets`],
     ] as const) {
       const res = await env.req(t, method, path)
       expect(res.status, `${method} ${path}`).toBe(403)
@@ -196,9 +199,9 @@ describe('blob routes', () => {
     expect((await env.req(ADMIN, 'PUT', `/api/v1/projects/${A}/sources/logo`, logo)).status).toBe(201)
     expect((await env.req(ADMIN, 'PUT', `/api/v1/projects/${B}/sources/logo`, wide)).status).toBe(201)
     const template = builtinTemplates['builtin/banner-basic']
-    const tpl = await env.json(ADMIN, 'PUT', `/api/v1/projects/${A}/templates/card`, template)
-    expect(tpl.status, await tpl.clone().text()).toBe(200)
-    const tplHash = ((await tpl.json()) as { hash: string }).hash
+    const tpl = await env.json(ADMIN, 'PUT', `/api/v1/projects/${A}/templates/card`, template, { 'If-None-Match': '*' })
+    expect(tpl.status, await tpl.clone().text()).toBe(201)
+    const tplHash = sha(new TextEncoder().encode(canonicalJson(template)))
     return { env, aSource: sha(logo), bSource: sha(wide), tplHash }
   }
 

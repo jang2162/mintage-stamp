@@ -25,9 +25,9 @@ const CONFIG: ConfigResponse = {
 const PRESETS: PresetInfo[] = builtinPresets.list().map((p) => ({ ...p, builtin: true, usedBy: [] }))
 
 const TEMPLATES: TemplateInfo[] = [
-  { name: 'og-basic', builtin: true, size: [1200, 630], updatedAt: null, usedBy: ['og'] },
-  { name: 'appstore-frame', builtin: true, size: [0, 0], updatedAt: null, usedBy: ['appstore'] },
-  { name: 'card', builtin: false, size: [1200, 630], updatedAt: '2026-12-01T10:00:00.000Z', usedBy: [] },
+  { name: 'og-basic', builtin: true, size: [1200, 630], updatedAt: null, version: 0, usedBy: [{ profile: 'og', shots: null }] },
+  { name: 'appstore-frame', builtin: true, size: [0, 0], updatedAt: null, version: 0, usedBy: [{ profile: 'appstore', shots: ['home'] }] },
+  { name: 'card', builtin: false, size: [1200, 630], updatedAt: '2026-12-01T10:00:00.000Z', version: 1, usedBy: [] },
 ]
 
 const VERSIONS: ConfigVersionInfo[] = [

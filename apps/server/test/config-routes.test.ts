@@ -156,8 +156,9 @@ describe('config', () => {
 
     const tmpl = await call(app, 'PUT', `/api/v1/projects/${P}/templates/hero`, JSON.stringify(builtinTemplates['builtin/banner-basic']), {
       'content-type': 'application/json',
+      'If-None-Match': '*',
     })
-    expect(tmpl.status).toBe(200)
+    expect(tmpl.status).toBe(201)
     const saved = await putConfig(app, cfg, '"v1"')
     expect(saved.status).toBe(200)
     expect(((await saved.json()) as ConfigSaveResponse).version).toBe(2)

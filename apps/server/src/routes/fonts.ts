@@ -1,4 +1,4 @@
-import { parseFontFile } from '@mintage/core'
+import { loadBundledFonts, parseFontFile } from '@mintage/core'
 import type { FontInfo } from '@mintage/core'
 import { Hono } from 'hono'
 import { apiError, requireScope, type AppEnv } from '../auth.ts'
@@ -8,6 +8,33 @@ import { bodyBytes, reconcileEveryProject, uploadLimit, writeDeps } from './comm
 
 /** 글꼴 패밀리 이름. 템플릿이 이 이름으로 가리키므로 공백을 허용한다. */
 const FONT_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,127}$/
+
+const SHA256 = /^[0-9a-f]{64}$/
+
+let bundledData: Promise<Map<string, Uint8Array>> | undefined
+
+/** 번들 글꼴의 해시 → 바이트. 처음 부를 때 한 번 읽어 둔다. 실패한 적재는 남기지 않는다. */
+function bundledFontData(): Promise<Map<string, Uint8Array>> {
+  if (!bundledData) {
+    const p = loadBundledFonts().then((faces) => new Map(faces.map((f) => [f.hash, f.data])))
+    p.catch(() => {
+      if (bundledData === p) bundledData = undefined
+    })
+    bundledData = p
+  }
+  return bundledData
+}
+
+/** 글꼴 파일의 앞 네 바이트(sfnt 버전·WOFF 서명)로 정한 content-type. */
+function fontContentType(b: Uint8Array): string {
+  const tag = String.fromCharCode(...b.subarray(0, 4))
+  if (tag === 'wOFF') return 'font/woff'
+  if (tag === 'wOF2') return 'font/woff2'
+  if (tag === 'OTTO') return 'font/otf'
+  if (tag === 'ttcf') return 'font/collection'
+  if (tag === 'true' || (b[0] === 0 && b[1] === 1 && b[2] === 0 && b[3] === 0)) return 'font/ttf'
+  return 'application/octet-stream'
+}
 
 export function fontRoutes(): Hono<AppEnv> {
   const app = new Hono<AppEnv>()
@@ -23,6 +50,23 @@ export function fontRoutes(): Hono<AppEnv> {
     })
     const uploaded = fontsRepo.list(c.get('deps').db)
     return c.json([...(await bundledFonts()).map((f) => info(f, true)), ...uploaded.map((f) => info(f, false))])
+  })
+
+  // 편집기가 화면에서 같은 글꼴로 그리려고 받는다. 해시 주소라 바뀌지 않고, 글꼴 목록처럼 프로젝트와 무관한 공용 자원이다.
+  app.get('/api/v1/fonts/:hash/file', requireScope('read', 'global-read'), async (c) => {
+    const hash = c.req.param('hash')
+    if (!SHA256.test(hash)) return apiError(c, 400, 'invalid_request', `글꼴 해시가 올바르지 않다: ${hash}`)
+    let bytes = (await bundledFontData()).get(hash)
+    if (!bytes) {
+      const { db, blobs } = writeDeps(c)
+      if (fontsRepo.list(db).some((f) => f.hash === hash) && blobs.has(hash)) bytes = blobs.get(hash)
+    }
+    if (!bytes) return apiError(c, 404, 'not_found', `글꼴 파일이 없다: ${hash}`)
+    return c.body(bytes as Uint8Array<ArrayBuffer>, 200, {
+      'content-type': fontContentType(bytes),
+      'cache-control': 'public, max-age=31536000, immutable',
+      etag: `"${hash}"`,
+    })
   })
 
   // weight·style 을 생략하면 폰트 파일(OS/2)의 값을 쓴다.
