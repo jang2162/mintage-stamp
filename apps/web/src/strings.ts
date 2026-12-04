@@ -27,6 +27,10 @@ const ko = {
   'page.loading': '불러오는 중…',
   'page.notFound': '없는 화면이에요.',
   'page.toProjects': '프로젝트 목록으로',
+  'page.failed': '화면을 불러오지 못했어요.',
+  'page.failedChunk': '새 버전이 배포됐거나 네트워크가 끊겼을 수 있어요. 페이지를 다시 불러와 주세요.',
+  'page.failedRender': '이 화면을 그리다 문제가 생겼어요. 다시 시도하거나 다른 화면으로 옮겨 주세요.',
+  'page.reload': '다시 불러오기',
 
   'common.cancel': '취소',
 
