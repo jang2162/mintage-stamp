@@ -25,17 +25,39 @@ function toInfo(o: outputs.OutputRow): OutputInfo {
   }
 }
 
+/**
+ * 사용자가 올린 바이트를 앱과 같은 출처로 내보낼 때 붙이는 헤더. SVG·HTML 이 문서로 열려도 스크립트가 돌지 않게
+ * sandbox CSP 를 주고(불투명 출처라 세션 쿠키를 실은 같은 출처 요청도 못 한다), 내용 추측을 끈다.
+ * `<img src>` 미리보기는 CSP 와 무관하게 그대로 된다. 문서로 해석될 수 있는 형식은 아예 내려받기로 보낸다.
+ */
+function blobHeaders(contentType: string, filename?: string): Record<string, string> {
+  const headers: Record<string, string> = {
+    'content-type': contentType,
+    'content-security-policy': "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox",
+    'x-content-type-options': 'nosniff',
+  }
+  if (isDocumentType(contentType)) {
+    headers['content-disposition'] = filename && /^[\w.-]+$/.test(filename) ? `attachment; filename="${filename}"` : 'attachment'
+  }
+  return headers
+}
+
+function isDocumentType(contentType: string): boolean {
+  const type = contentType.split(';')[0]!.trim().toLowerCase()
+  return type === 'image/svg+xml' || type === 'text/html' || type === 'application/xhtml+xml'
+}
+
 function blobResponse(blobs: BlobStore, file: OutputFile): Response | undefined {
   if (!blobs.has(file.hash)) return undefined
   return new Response(blobs.get(file.hash) as Uint8Array<ArrayBuffer>, {
-    headers: { 'content-type': file.contentType, etag: `"${file.hash}"`, 'cache-control': 'no-store' },
+    headers: { ...blobHeaders(file.contentType, file.name), etag: `"${file.hash}"`, 'cache-control': 'no-store' },
   })
 }
 
 /** 해시 주소라 내용이 바뀌지 않는다. 토큰·세션으로 받은 것이라 공유 캐시에는 두지 않는다. */
 function immutableBlob(blobs: BlobStore, hash: string, contentType: string): Response {
   return new Response(blobs.get(hash) as Uint8Array<ArrayBuffer>, {
-    headers: { 'content-type': contentType, etag: `"${hash}"`, 'cache-control': 'private, max-age=31536000, immutable' },
+    headers: { ...blobHeaders(contentType), etag: `"${hash}"`, 'cache-control': 'private, max-age=31536000, immutable' },
   })
 }
 

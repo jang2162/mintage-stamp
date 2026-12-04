@@ -417,6 +417,11 @@ function DropZone({ project, slot, locale, onUploaded }: { project: string; slot
   )
 }
 
+function versionFileName(slot: string, v: SourceVersionInfo): string {
+  const locale = v.locale === '*' ? '' : `-${v.locale}`
+  return `${slot}${locale}-v${v.version}.${typeLabel(v.contentType).toLowerCase()}`
+}
+
 function History({ project, slot, defaultLocale }: { project: string; slot: string; defaultLocale: string }) {
   const versions = useQuery({
     queryKey: queryKeys.sourceVersions(project, slot),
@@ -435,7 +440,8 @@ function History({ project, slot, defaultLocale }: { project: string; slot: stri
     <ol aria-label={t('sources.history')} className="m-0 flex list-none flex-col gap-2 p-0 text-[13px]">
       {versions.data.map((v) => (
         <li key={`${v.locale}-${v.version}`} className="flex flex-wrap justify-between gap-x-3 gap-y-0.5">
-          <a href={blobUrl(project, v.hash)} target="_blank" rel="noreferrer" className="font-mono">
+          {/* 사용자가 올린 SVG 가 앱 출처의 문서로 열리지 않게 새 탭이 아니라 내려받기로 둔다. */}
+          <a href={blobUrl(project, v.hash)} download={versionFileName(slot, v)} className="font-mono">
             v{v.version} · {localeLabel(v.locale, defaultLocale)} · {shortHash(v.hash)}
           </a>
           <span className="text-muted">

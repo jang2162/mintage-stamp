@@ -35,6 +35,8 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   app.use('*', async (c, next) => {
     c.set('deps', resolved)
     await next()
+    // 모든 응답(API·웹·오류·없는 경로)에서 브라우저가 content-type 을 추측해 다른 형식으로 해석하지 않게 한다.
+    c.res.headers.set('x-content-type-options', 'nosniff')
   })
   app.route('/', healthRoutes())
   app.route('/', llmsRoutes())
