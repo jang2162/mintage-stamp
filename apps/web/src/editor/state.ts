@@ -167,6 +167,8 @@ export type Editor = {
   undoLabel: string | null
   redoLabel: string | null
   setCombo: (combo: Combo) => void
+  /** 렌더를 기다리지 않은 지금의 상태. 같은 이벤트 안에서 apply 한 뒤 읽는다. */
+  peek: () => EditorState
   /** 바뀐 것만 저장한다. 템플릿 먼저, 설정 다음, 각각 If-Match. 템플릿이 실패하면 설정은 건너뛴다. 편집은 그대로 남는다. */
   save: () => Promise<SaveResult>
   saving: boolean
@@ -268,6 +270,7 @@ export function useEditor({ project, name, init }: { project: string; name: stri
     undoLabel: store.past.at(-1)?.label ?? null,
     redoLabel: store.future[0]?.label ?? null,
     setCombo,
+    peek: () => stateOf(ref.current),
     save,
     saving,
     conflicts: store.conflicts,

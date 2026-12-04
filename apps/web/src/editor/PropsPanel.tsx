@@ -19,6 +19,7 @@ import { t } from '../strings.ts'
 import { comboVars } from './combo.ts'
 import { layerLabel, updateLayer, withField } from './layers.ts'
 import type { Editor } from './state.ts'
+import { usePendingEdit } from './pending.ts'
 
 /** 고른 레이어에서 포커스를 옮길 입력. 비어 있는 조합 패널이 그 조합으로 옮긴 뒤 요청한다. */
 export type FocusTarget = 'text' | 'capture'
@@ -484,7 +485,7 @@ function Labeled({ label, id, children }: { label: string; id: string; children:
   )
 }
 
-/** 숫자 입력. Enter·포커스를 떠날 때 반영하고 Escape 는 되돌린다. optional 이면 비워서 필드를 지운다. */
+/** 숫자 입력. Enter·포커스를 떠날 때(또는 저장 등이 flush 할 때) 반영하고 Escape 는 되돌린다. optional 이면 비워서 필드를 지운다. */
 function NumField(props: { label: string; value: number | undefined; optional?: boolean; onCommit: (v: number | undefined) => void }) {
   const { label, value, optional, onCommit } = props
   const id = useId()
@@ -501,6 +502,7 @@ function NumField(props: { label: string; value: number | undefined; optional?: 
     const n = Number(text)
     if (Number.isFinite(n)) onCommit(n)
   }
+  usePendingEdit(draft !== null, commit)
   return (
     <Labeled label={label} id={id}>
       <input
@@ -529,6 +531,7 @@ function TextField(props: { label: string; value: string; mono?: boolean; onComm
     setDraft(null)
     if (draft.trim() !== value) onCommit(draft.trim())
   }
+  usePendingEdit(draft !== null, commit)
   return (
     <Labeled label={label} id={id}>
       <input

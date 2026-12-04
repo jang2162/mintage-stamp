@@ -13,7 +13,7 @@ import {
   type TemplateDoc,
 } from '@mintage/core/light'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useId, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useId, useMemo, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 
 import { ApiRequestError, request, requestWithEtag } from '../api.ts'
@@ -29,6 +29,7 @@ import { comboDevices, comboLocales, comboSources, comboUsers, comboVars, fitCom
 import { addLayer, assetLayer, type Size } from './layers.ts'
 import { LayersPanel } from './LayersPanel.tsx'
 import { MissingPanel } from './MissingPanel.tsx'
+import { createPendingEdits, PendingEditsContext } from './pending.ts'
 import { PreviewPane } from './PreviewPane.tsx'
 import { PropsPanel, type FocusTarget } from './PropsPanel.tsx'
 import { setTemplateAt, useEditor, type Combo, type EditorInit, type SaveResult } from './state.ts'
@@ -184,6 +185,9 @@ function Editor(props: {
   const [compare, setCompare] = useState<{ kind: Kind; doc: TemplateDoc | ProjectConfig; version: number } | null>(null)
   const [compareError, setCompareError] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
+  // 칸을 떠날 때 반영하는 속성 입력 중 아직 반영하지 않은 것. 있으면 저장을 켜 두고, 저장·조합 바꾸기가 먼저 반영한다.
+  const [pending] = useState(createPendingEdits)
+  const editing = useSyncExternalStore(pending.subscribe, pending.has)
   const [focus, setFocus] = useState<FocusTarget | null>(null)
   const clearFocus = useCallback(() => setFocus(null), [])
   const [uploadError, setUploadError] = useState<string | null>(null)
@@ -191,10 +195,12 @@ function Editor(props: {
   const [tab, setTab] = useState<'canvas' | 'preview'>('canvas')
 
   const dirty = state.dirty.template || state.dirty.config
+  const unsaved = dirty || editing
   const { users, used } = comboUsers(state.config, registry, id)
   const { combo } = state
   function changeCombo(next: Partial<Combo>) {
-    const fitted = fitCombo(state.config, registry, users, { ...combo, ...next })
+    pending.flush()
+    const fitted = fitCombo(editor.peek().config, registry, users, { ...combo, ...next })
     editor.setCombo(fitted)
     setSearch(comboSearch(fitted), { replace: true, state: location.state })
   }
@@ -258,14 +264,16 @@ function Editor(props: {
 
   /** 템플릿이 바뀌었으면 쓰는 곳과 비어 있는 조합을 보여 주고 확인받은 뒤 저장한다. 문구만 바뀌었으면 바로 저장한다. */
   function requestSave() {
-    if (state.dirty.template) setConfirming(true)
-    else void save()
+    pending.flush()
+    const now = editor.peek().dirty
+    if (now.template) setConfirming(true)
+    else if (now.config) void save()
   }
 
   async function save() {
     setConfirming(false)
     setCompare(null)
-    const configDirty = state.dirty.config
+    const configDirty = editor.peek().dirty.config
     const r = await editor.save()
     setResult({ r, held: configDirty })
     if (r.template !== 'saved' && r.config !== 'saved') return
@@ -299,204 +307,206 @@ function Editor(props: {
   const message = result && resultText(result.r, result.held)
 
   return (
-    <div className="flex min-w-0 flex-col gap-4">
-      <div
-        role="toolbar"
-        aria-label={t('editor.toolbar')}
-        className="flex flex-wrap items-center justify-between gap-3 border-b border-divider pb-3"
-      >
-        <div className="flex min-w-0 flex-wrap items-center gap-3">
-          <Link to={`/p/${seg(project)}/templates`} className="btn min-h-[36px] px-3 text-[13px] text-fg">
-            {t('editor.back')}
-          </Link>
-          <span className="font-mono text-[15px] break-all">{id}</span>
-          {readOnly && <Tag tone="none">{t('editor.readOnly')}</Tag>}
-          {dirty && <Tag tone="wait">{t('editor.dirty')}</Tag>}
-        </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <ComboPicker config={state.config} registry={registry} users={users} combo={combo} onChange={changeCombo} />
-          {!readOnly && (
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                className="btn"
-                disabled={!editor.canUndo}
-                title={editor.undoLabel ? t('editor.undoWhat', { label: editor.undoLabel }) : undefined}
-                onClick={editor.undo}
-              >
-                ↶ <span className="sr-only">{t('editor.undo')}</span>
-              </button>
-              <button
-                type="button"
-                className="btn"
-                disabled={!editor.canRedo}
-                title={editor.redoLabel ? t('editor.redoWhat', { label: editor.redoLabel }) : undefined}
-                onClick={editor.redo}
-              >
-                ↷ <span className="sr-only">{t('editor.redo')}</span>
-              </button>
-              <button type="button" className="btn btn-primary" disabled={!dirty || editor.saving} onClick={requestSave}>
-                {editor.saving ? t('editor.saving') : t('editor.save')}
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {used ? (
-        <details className="text-[13px] text-muted">
-          <summary className="cursor-pointer">{t('editor.usedBy', { users: usageText(users) })}</summary>
-        </details>
-      ) : (
-        <p className="m-0 text-[13px] text-muted">{t('editor.unusedPick')}</p>
-      )}
-      {readOnly && !asking && <p className="m-0 text-[13px] text-muted">{t('editor.readOnlyHint')}</p>}
-
-      {props.loadError && (
+    <PendingEditsContext value={pending}>
+      <div className="flex min-w-0 flex-col gap-4">
         <div
-          role="alert"
-          aria-label={t('editor.reloadFailedLabel')}
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-danger-bg px-4 py-3 text-[13px] text-danger"
+          role="toolbar"
+          aria-label={t('editor.toolbar')}
+          className="flex flex-wrap items-center justify-between gap-3 border-b border-divider pb-3"
         >
-          <span>{t('editor.reloadFailed', { message: props.loadError })}</span>
-          <button type="button" className="btn" onClick={props.onRetry} disabled={props.retrying}>
-            {t('config.retry')}
-          </button>
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
+            <Link to={`/p/${seg(project)}/templates`} className="btn min-h-[36px] px-3 text-[13px] text-fg">
+              {t('editor.back')}
+            </Link>
+            <span className="font-mono text-[15px] break-all">{id}</span>
+            {readOnly && <Tag tone="none">{t('editor.readOnly')}</Tag>}
+            {unsaved && <Tag tone="wait">{t('editor.dirty')}</Tag>}
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <ComboPicker config={state.config} registry={registry} users={users} combo={combo} onChange={changeCombo} />
+            {!readOnly && (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={!editor.canUndo}
+                  title={editor.undoLabel ? t('editor.undoWhat', { label: editor.undoLabel }) : undefined}
+                  onClick={editor.undo}
+                >
+                  ↶ <span className="sr-only">{t('editor.undo')}</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={!editor.canRedo}
+                  title={editor.redoLabel ? t('editor.redoWhat', { label: editor.redoLabel }) : undefined}
+                  onClick={editor.redo}
+                >
+                  ↷ <span className="sr-only">{t('editor.redo')}</span>
+                </button>
+                <button type="button" className="btn btn-primary" disabled={!unsaved || editor.saving} onClick={requestSave}>
+                  {editor.saving ? t('editor.saving') : t('editor.save')}
+                </button>
+              </div>
+            )}
+          </div>
         </div>
-      )}
 
-      {message && (
-        <p role="status" className="m-0 rounded-lg bg-panel px-3 py-2 text-[13px]">
-          {message}
-        </p>
-      )}
+        {used ? (
+          <details className="text-[13px] text-muted">
+            <summary className="cursor-pointer">{t('editor.usedBy', { users: usageText(users) })}</summary>
+          </details>
+        ) : (
+          <p className="m-0 text-[13px] text-muted">{t('editor.unusedPick')}</p>
+        )}
+        {readOnly && !asking && <p className="m-0 text-[13px] text-muted">{t('editor.readOnlyHint')}</p>}
 
-      {(['template', 'config'] as const).map((kind) =>
-        kind in editor.conflicts ? (
-          <ConflictBanner key={kind} kind={kind} version={editor.conflicts[kind] ?? null} onCompare={() => void openCompare(kind)} />
-        ) : null,
-      )}
-      {compareError && (
-        <p role="alert" className="m-0 rounded-lg bg-danger-bg px-3 py-2 text-danger">
-          {compareError}
-        </p>
-      )}
-      {compare && (
-        <Compare
-          kind={compare.kind}
-          version={compare.version}
-          server={compare.doc}
-          mine={compare.kind === 'template' ? state.template : state.config}
-          onKeepMine={() => resolve('mine')}
-          onUseServer={() => resolve('server')}
-        />
-      )}
-
-      {uploadError && (
-        <p role="alert" className="m-0 rounded-lg bg-danger-bg px-3 py-2 text-[13px] text-danger">
-          {uploadError}
-        </p>
-      )}
-
-      <div role="tablist" aria-label={t('editor.views')} className="flex gap-2 md:hidden">
-        {(['canvas', 'preview'] as const).map((k) => (
-          <button
-            key={k}
-            type="button"
-            role="tab"
-            aria-selected={tab === k}
-            className={`btn flex-1 justify-center ${tab === k ? 'shadow-[inset_0_0_0_1px_var(--color-accent)]' : ''}`}
-            onClick={() => setTab(k)}
+        {props.loadError && (
+          <div
+            role="alert"
+            aria-label={t('editor.reloadFailedLabel')}
+            className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-danger-bg px-4 py-3 text-[13px] text-danger"
           >
-            {t(k === 'canvas' ? 'editor.tabCanvas' : 'editor.tabPreview')}
-          </button>
-        ))}
-      </div>
-
-      <div className="flex min-h-[560px] flex-wrap overflow-hidden rounded-xl border border-divider">
-        <LayersPanel
-          editor={editor}
-          readOnly={readOnly}
-          doc={doc}
-          font={fonts.data?.[0]?.name ?? 'Pretendard'}
-          onAssetFile={(file) => void addAsset(file)}
-        />
-        <Canvas
-          project={project}
-          editor={editor}
-          registry={registry}
-          readOnly={readOnly}
-          narrowHidden={tab !== 'canvas'}
-          onDropFile={(file, at) => void addAsset(file, at)}
-        />
-        <div className="box-border flex min-w-0 flex-[1_1_280px] flex-col gap-3.5 border-l border-divider bg-[#111827] p-4 md:max-w-[320px]">
-          <PropsPanel
-            project={project}
-            editor={editor}
-            readOnly={readOnly}
-            focus={focus}
-            onFocused={clearFocus}
-            uploadAsset={uploadAsset}
-          />
-          <PreviewPane
-            project={project}
-            template={state.template}
-            combo={combo}
-            vars={vars}
-            sources={mapping}
-            narrowHidden={tab !== 'preview'}
-          />
-        </div>
-      </div>
-
-      {used && missing && <MissingPanel project={project} items={missing} layerVars={templateVars(state.template)} onPick={jumpTo} />}
-
-      {confirming && (
-        <Dialog title={t('editor.confirmTitle')} onClose={() => setConfirming(false)}>
-          <p className="m-0 text-[13px] leading-relaxed">
-            {used ? t('editor.confirmUsers', { users: usageText(users) }) : t('editor.confirmUnused')}
-          </p>
-          {missing && missing.length > 0 ? (
-            <div className="flex flex-col gap-1">
-              <p className="m-0 text-[13px] font-semibold text-wait">{t('editor.confirmMissing', { n: missing.length })}</p>
-              <p className="m-0 text-[13px] leading-relaxed text-muted">{t('editor.confirmMissingHint')}</p>
-            </div>
-          ) : missing ? (
-            <p className="m-0 text-[13px] text-muted">{t('editor.confirmNoMissing')}</p>
-          ) : null}
-          <div className="flex justify-end gap-2.5">
-            <button type="button" className="btn" onClick={() => setConfirming(false)}>
-              {t('editor.confirmNo')}
-            </button>
-            <button type="button" className="btn btn-primary" onClick={() => void save()}>
-              {t('editor.confirmYes')}
+            <span>{t('editor.reloadFailed', { message: props.loadError })}</span>
+            <button type="button" className="btn" onClick={props.onRetry} disabled={props.retrying}>
+              {t('config.retry')}
             </button>
           </div>
-        </Dialog>
-      )}
+        )}
 
-      {asking && (
-        <DuplicateDialog
-          project={project}
-          id={id}
-          name={name}
-          template={state.template}
-          combo={used && combo.profile ? combo : null}
-          onDone={(newName) => {
-            const draft = used && combo.profile ? setTemplateAt(state.config, combo, `project/${newName}`) : null
-            void queryClient.invalidateQueries({ queryKey: queryKeys.templates(project) })
-            const handOver: HandOver | null = draft && { config: draft, savedConfig: state.config, configVersion: state.configVersion }
-            void navigate(`${editorPath(project, `project/${newName}`)}?${comboSearch(combo)}`, {
-              replace: true,
-              state: handOver ? { draft: handOver } : null,
-            })
-          }}
-          onDecline={() => setAsking(false)}
-        />
-      )}
+        {message && (
+          <p role="status" className="m-0 rounded-lg bg-panel px-3 py-2 text-[13px]">
+            {message}
+          </p>
+        )}
 
-      <LeaveGuard dirty={dirty} body={t('editor.leaveBody')} />
-    </div>
+        {(['template', 'config'] as const).map((kind) =>
+          kind in editor.conflicts ? (
+            <ConflictBanner key={kind} kind={kind} version={editor.conflicts[kind] ?? null} onCompare={() => void openCompare(kind)} />
+          ) : null,
+        )}
+        {compareError && (
+          <p role="alert" className="m-0 rounded-lg bg-danger-bg px-3 py-2 text-danger">
+            {compareError}
+          </p>
+        )}
+        {compare && (
+          <Compare
+            kind={compare.kind}
+            version={compare.version}
+            server={compare.doc}
+            mine={compare.kind === 'template' ? state.template : state.config}
+            onKeepMine={() => resolve('mine')}
+            onUseServer={() => resolve('server')}
+          />
+        )}
+
+        {uploadError && (
+          <p role="alert" className="m-0 rounded-lg bg-danger-bg px-3 py-2 text-[13px] text-danger">
+            {uploadError}
+          </p>
+        )}
+
+        <div role="tablist" aria-label={t('editor.views')} className="flex gap-2 md:hidden">
+          {(['canvas', 'preview'] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              aria-selected={tab === k}
+              className={`btn flex-1 justify-center ${tab === k ? 'shadow-[inset_0_0_0_1px_var(--color-accent)]' : ''}`}
+              onClick={() => setTab(k)}
+            >
+              {t(k === 'canvas' ? 'editor.tabCanvas' : 'editor.tabPreview')}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex min-h-[560px] flex-wrap overflow-hidden rounded-xl border border-divider">
+          <LayersPanel
+            editor={editor}
+            readOnly={readOnly}
+            doc={doc}
+            font={fonts.data?.[0]?.name ?? 'Pretendard'}
+            onAssetFile={(file) => void addAsset(file)}
+          />
+          <Canvas
+            project={project}
+            editor={editor}
+            registry={registry}
+            readOnly={readOnly}
+            narrowHidden={tab !== 'canvas'}
+            onDropFile={(file, at) => void addAsset(file, at)}
+          />
+          <div className="box-border flex min-w-0 flex-[1_1_280px] flex-col gap-3.5 border-l border-divider bg-[#111827] p-4 md:max-w-[320px]">
+            <PropsPanel
+              project={project}
+              editor={editor}
+              readOnly={readOnly}
+              focus={focus}
+              onFocused={clearFocus}
+              uploadAsset={uploadAsset}
+            />
+            <PreviewPane
+              project={project}
+              template={state.template}
+              combo={combo}
+              vars={vars}
+              sources={mapping}
+              narrowHidden={tab !== 'preview'}
+            />
+          </div>
+        </div>
+
+        {used && missing && <MissingPanel project={project} items={missing} layerVars={templateVars(state.template)} onPick={jumpTo} />}
+
+        {confirming && (
+          <Dialog title={t('editor.confirmTitle')} onClose={() => setConfirming(false)}>
+            <p className="m-0 text-[13px] leading-relaxed">
+              {used ? t('editor.confirmUsers', { users: usageText(users) }) : t('editor.confirmUnused')}
+            </p>
+            {missing && missing.length > 0 ? (
+              <div className="flex flex-col gap-1">
+                <p className="m-0 text-[13px] font-semibold text-wait">{t('editor.confirmMissing', { n: missing.length })}</p>
+                <p className="m-0 text-[13px] leading-relaxed text-muted">{t('editor.confirmMissingHint')}</p>
+              </div>
+            ) : missing ? (
+              <p className="m-0 text-[13px] text-muted">{t('editor.confirmNoMissing')}</p>
+            ) : null}
+            <div className="flex justify-end gap-2.5">
+              <button type="button" className="btn" onClick={() => setConfirming(false)}>
+                {t('editor.confirmNo')}
+              </button>
+              <button type="button" className="btn btn-primary" onClick={() => void save()}>
+                {t('editor.confirmYes')}
+              </button>
+            </div>
+          </Dialog>
+        )}
+
+        {asking && (
+          <DuplicateDialog
+            project={project}
+            id={id}
+            name={name}
+            template={state.template}
+            combo={used && combo.profile ? combo : null}
+            onDone={(newName) => {
+              const draft = used && combo.profile ? setTemplateAt(state.config, combo, `project/${newName}`) : null
+              void queryClient.invalidateQueries({ queryKey: queryKeys.templates(project) })
+              const handOver: HandOver | null = draft && { config: draft, savedConfig: state.config, configVersion: state.configVersion }
+              void navigate(`${editorPath(project, `project/${newName}`)}?${comboSearch(combo)}`, {
+                replace: true,
+                state: handOver ? { draft: handOver } : null,
+              })
+            }}
+            onDecline={() => setAsking(false)}
+          />
+        )}
+
+        <LeaveGuard dirty={unsaved} body={t('editor.leaveBody')} />
+      </div>
+    </PendingEditsContext>
   )
 }
 

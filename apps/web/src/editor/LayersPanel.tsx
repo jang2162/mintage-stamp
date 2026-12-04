@@ -15,6 +15,7 @@ import {
   type Size,
 } from './layers.ts'
 import type { Editor } from './state.ts'
+import { usePendingEdit } from './pending.ts'
 
 const ICONS: Record<Layer['type'], ReactNode> = {
   rect: <rect x="3" y="3" width="18" height="18" rx="2" />,
@@ -254,6 +255,7 @@ function RenameField({ initial, onDone }: { initial: string; onDone: (name: stri
     done.current = true
     onDone(name)
   }
+  usePendingEdit(true, () => finish(value.trim()))
   return (
     <input
       aria-label={t('editor.layerName')}

@@ -142,6 +142,49 @@ test('typed text applies without leaving the field', async () => {
   expect(profile.shots![0]).toEqual({ id: 'home', vars: { title: { ko: '공유', en: 'Hi!' } } })
 })
 
+test('save commits the property field being edited', async () => {
+  // X 와 색은 칸을 떠날 때 반영한다. 입력하고 바로 저장을 한 번 눌러도 그 값이 저장돼야 한다.
+  const a = api()
+  const user = userEvent.setup()
+  renderEditor('/p/demo/templates/frame/edit?profile=appstore&shot=home&locale=ko')
+  await pickLayer(user, /배경/)
+  const color = within(props()).getByLabelText('색')
+  await user.clear(color)
+  await user.type(color, '#112233')
+  // 실제 브라우저는 꺼진 버튼의 클릭을 버린다 — 입력 중에도 저장은 켜져 있어야 하고, 칸을 떠나지 않은 채 눌러도 반영해야 한다.
+  expect((screen.getByRole('button', { name: '저장' }) as HTMLButtonElement).disabled).toBe(false)
+  // 「저장 안 된 변경」 도 입력 중에 이미 보인다 — 누르는 사이에 나타나면 툴바가 줄바꿈돼 버튼이 mouseup 전에 자리를 옮긴다.
+  expect(screen.getByText('저장 안 된 변경')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '저장' }))
+  await user.click(await screen.findByRole('button', { name: '저장하기' }))
+  await waitFor(() => expect(a.find('PUT', '/projects/demo/templates/frame')).toHaveLength(1))
+  expect((body(a.find('PUT', '/projects/demo/templates/frame')[0]!) as TemplateDoc).layers[0]).toMatchObject({ fill: '#112233' })
+
+  await pickLayer(user, /title/)
+  const x = within(props()).getByLabelText('X')
+  await user.clear(x)
+  await user.type(x, '333')
+  fireEvent.click(screen.getByRole('button', { name: '저장' }))
+  await user.click(await screen.findByRole('button', { name: '저장하기' }))
+  await waitFor(() => expect(a.find('PUT', '/projects/demo/templates/frame')).toHaveLength(2))
+  expect((body(a.find('PUT', '/projects/demo/templates/frame')[1]!) as TemplateDoc).layers[2]).toMatchObject({ x: 333 })
+})
+
+test('switching combo keeps the property value being typed', async () => {
+  api()
+  const user = userEvent.setup()
+  renderEditor('/p/demo/templates/frame/edit?profile=appstore&shot=home&locale=ko')
+  await pickLayer(user, /title/)
+  const x = within(props()).getByLabelText('X')
+  await user.clear(x)
+  await user.type(x, '444')
+  const bar = screen.getByRole('toolbar', { name: '편집기 도구' })
+  fireEvent.change(within(bar).getByLabelText('장'), { target: { value: 'list' } })
+  await waitFor(() => expect((within(bar).getByLabelText('장') as HTMLSelectElement).value).toBe('list'))
+  expect((within(props()).getByLabelText('X') as HTMLInputElement).value).toBe('444')
+  expect(screen.getByText('저장 안 된 변경')).toBeTruthy()
+})
+
 test('text field says when this locale has no text', async () => {
   api({ config: configOf({ vars: { title: { ko: '공유' } } }) })
   const user = userEvent.setup()
