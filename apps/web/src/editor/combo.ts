@@ -55,3 +55,16 @@ export function fitCombo(
   if (device !== undefined) combo.device = device
   return combo
 }
+
+/** 조합의 문구 값. 장이 덮은 값이 이긴다. 언어별 값은 고른 언어만, 없으면 빠진다(빈 글자로 그린다). */
+export function comboVars(config: ProjectConfig, combo: Combo): Record<string, string> {
+  const profile = config.profiles[combo.profile]
+  if (!profile) return {}
+  const shot = profile.shots?.find((s) => s.id === combo.shot)
+  const vars: Record<string, string> = {}
+  for (const [name, value] of Object.entries({ ...profile.vars, ...shot?.vars })) {
+    const picked = typeof value === 'string' ? value : value[combo.locale]
+    if (picked !== undefined) vars[name] = picked
+  }
+  return vars
+}

@@ -73,6 +73,13 @@ function renderEditor(path: string) {
   return router
 }
 
+/** 템플릿이 바뀌면 저장은 쓰는 곳·비어 있는 조합을 보여 주고 확인을 받는다. */
+async function saveConfirmed(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: '저장' }))
+  const dialog = await screen.findByRole('dialog', { name: '템플릿을 저장할까요?' })
+  await user.click(within(dialog).getByRole('button', { name: '저장하기' }))
+}
+
 async function deleteFirstLayer(user: ReturnType<typeof userEvent.setup>) {
   const layers = await screen.findByRole('region', { name: '레이어' })
   await user.click(within(layers).getByRole('button', { name: /배경/ }))
@@ -149,7 +156,7 @@ test('template 412 keeps edits and offers compare', async () => {
   const user = userEvent.setup()
   renderEditor('/p/demo/templates/frame/edit?profile=appstore&shot=home')
   await deleteFirstLayer(user)
-  await user.click(screen.getByRole('button', { name: '저장' }))
+  await saveConfirmed(user)
 
   const alert = await screen.findByRole('alert', { name: '템플릿 판 충돌' })
   expect(alert.textContent).toContain('v5')
@@ -167,7 +174,7 @@ test('template 412 keeps edits and offers compare', async () => {
   a.calls.length = 0
   await user.click(within(compare).getByRole('button', { name: '내 것으로 계속' }))
   expect(screen.queryByRole('alert', { name: '템플릿 판 충돌' })).toBeNull()
-  await user.click(screen.getByRole('button', { name: '저장' }))
+  await saveConfirmed(user)
   await waitFor(() => expect(a.find('PUT', '/projects/demo/templates/frame')).toHaveLength(1))
   expect(header(a.find('PUT', '/projects/demo/templates/frame')[0]!, 'If-Match')).toBe('"v5"')
 })
@@ -251,7 +258,7 @@ test('a failed template save holds the config change and says so', async () => {
   const layers = await screen.findByRole('region', { name: '레이어' }, { timeout: 3000 })
   await user.click(within(layers).getByRole('button', { name: /screen/ }))
   await user.click(within(layers).getByRole('button', { name: '고른 레이어 삭제' }))
-  await user.click(screen.getByRole('button', { name: '저장' }))
+  await saveConfirmed(user)
 
   expect(await screen.findByRole('alert', { name: '템플릿 판 충돌' })).toBeTruthy()
   expect(a.find('PUT', '/projects/demo/config')).toHaveLength(0)
@@ -284,7 +291,7 @@ test('a failed reload after save keeps the editor and its unsaved edits', async 
   const layers = await screen.findByRole('region', { name: '레이어' }, { timeout: 3000 })
   await user.click(within(layers).getByRole('button', { name: /screen/ }))
   await user.click(within(layers).getByRole('button', { name: '고른 레이어 삭제' }))
-  await user.click(screen.getByRole('button', { name: '저장' }))
+  await saveConfirmed(user)
 
   // 저장 뒤 다시 불러오기가 실패해도 편집기는 남고, 저장 못 한 설정 변경과 떠나기 확인도 남는다.
   const banner = await screen.findByRole('alert', { name: '다시 불러오기 실패' })

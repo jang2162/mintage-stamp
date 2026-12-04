@@ -54,8 +54,8 @@ test('a font that fails to load is tried again next time', async () => {
     },
   )
   Object.defineProperty(document, 'fonts', { value: { add: vi.fn(), delete: vi.fn() }, configurable: true })
-  // 실패는 삼킨다 — 캔버스는 대체 글꼴로 그리고 서버 미리보기가 정답이다.
-  await expect(ensureFonts([font({ hash: '4'.repeat(64) })])).resolves.toBeUndefined()
+  // 던지지 않고 받지 못한 글꼴 이름을 돌려준다 — 캔버스는 대체 글꼴로 그리며 경고하고 서버 미리보기가 정답이다.
+  await expect(ensureFonts([font({ hash: '4'.repeat(64) })])).resolves.toEqual(['Pretendard'])
   const { made } = fakeFontFace()
   await ensureFonts([font({ hash: '4'.repeat(64) })])
   expect(made).toHaveLength(1)

@@ -85,7 +85,7 @@ export type MissingCombo = { profile: string; shot: string | null; locale: strin
 
 /**
  * 그 템플릿을 쓰는 조합 중 문구나 원본이 빠져 전개가 실패할 것들. 순서는 설정의 프로필 → 장 → 언어 → 기기.
- * vars 는 템플릿 변수 이름, slots 는 템플릿 자리 이름이다(원본 이름이 아니다 — 편집기는 자리로 setShotSource 를 부른다).
+ * vars 는 변수 이름(템플릿 변수, 그다음 템플릿이 쓰지 않는 선언 변수), slots 는 템플릿 자리 이름이다(원본 이름이 아니다 — 편집기는 자리로 setShotSource 를 부른다).
  * 값·원본을 찾는 규칙은 전개와 같다(언어 값이 없는 문구는 빠진 것, 원본은 그 언어 → 공통 판 → 기본 언어).
  * 템플릿 문서를 모르면 빈 목록이다.
  */
@@ -109,7 +109,9 @@ export function missingInputs(
       const mapping: Record<string, string> = { ...profile.sources, ...shot?.sources }
       const slots = presetSlots(preset, doc).filter((s) => !s.optional)
       for (const locale of locales) {
-        const vars = needVars.filter((v) => {
+        // 템플릿이 쓰는 변수에 더해 선언된 모든 변수를 본다 — 전개는 언어 값이 없는 선언 변수가 있으면 템플릿이 쓰지 않아도 실패한다.
+        const names = [...needVars, ...Object.keys(declared).filter((v) => !needVars.includes(v))]
+        const vars = names.filter((v) => {
           const value = declared[v]
           return value === undefined || (isLocalizedMap(value) && typeof value[locale] !== 'string')
         })

@@ -52,6 +52,10 @@ function Harness(props: { template: TemplateDoc; combo?: Combo; readOnly?: boole
   return (
     <>
       <input aria-label="메모" />
+      {/* 레이어 목록이 하는 일: 잠긴 레이어도 고른다. */}
+      <button type="button" onClick={() => editor.apply((s) => ({ ...s, selection: [2] }), '고르기')}>
+        2번 고르기
+      </button>
       <Canvas project="demo" editor={editor} registry={builtinPresets} readOnly={props.readOnly ?? false} />
       <pre data-testid="layers">{JSON.stringify(editor.state.template.layers)}</pre>
       <pre data-testid="selection">{JSON.stringify(editor.state.selection)}</pre>
@@ -130,19 +134,49 @@ test('keys ignored while typing in a field', async () => {
   expect(layers()[1]).toMatchObject({ x: 40, y: 60 })
 })
 
+test('locked layer click falls through to the next unlocked layer', async () => {
+  setup()
+  const locked = await waitFor(() => layerEl(2))
+  // 잠긴 사각형 아래 (10,10) 화면 점에는 배경(0)이 있다 — 캔버스에서 잠긴 레이어는 고르지 않고 그 아래를 고른다(R83).
+  click(locked)
+  expect(screen.getByTestId('selection').textContent).toBe('[0]')
+})
+
+test('locked layer with nothing unlocked below clears the selection', async () => {
+  setup({
+    template: {
+      size: [660, 1434],
+      layers: [
+        { type: 'rect', fill: '#000', x: 0, y: 0, w: 50, h: 50 },
+        { type: 'rect', fill: '#fff', x: 300, y: 300, w: 100, h: 100, locked: true },
+      ],
+    },
+  })
+  click(await waitFor(() => layerEl(0)))
+  expect(screen.getByTestId('selection').textContent).toBe('[0]')
+  // 잠긴 레이어의 가운데 — 그 아래에는 잠기지 않은 레이어가 없어 빈 곳을 누른 것과 같다.
+  const outline = () => document.querySelector<HTMLElement>('[data-outline]')
+  const perUnit = parseFloat(outline()!.style.width) / 50
+  fireEvent.pointerDown(layerEl(1), { button: 0, clientX: 350 * perUnit, clientY: 350 * perUnit })
+  fireEvent.pointerUp(window, { button: 0, clientX: 350 * perUnit, clientY: 350 * perUnit })
+  expect(screen.getByTestId('selection').textContent).toBe('[]')
+})
+
 test('locked layer cannot move', async () => {
   const user = userEvent.setup()
   setup()
   const locked = await waitFor(() => layerEl(2))
-  click(locked)
-  // 고를 수는 있다.
+  // 레이어 목록에서는 고를 수 있다.
+  await user.click(screen.getByRole('button', { name: '2번 고르기' }))
   expect(screen.getByTestId('selection').textContent).toBe('[2]')
+  // 잠긴 레이어에는 크기·회전 손잡이가 없다.
+  expect(document.querySelector('[data-handle="rotate"]')).toBeNull()
   await user.keyboard('{ArrowRight}')
+  // 캔버스에서 끌면 아래(배경)가 잡히고 잠긴 레이어는 그대로다.
   fireEvent.pointerDown(locked, { button: 0, clientX: 10, clientY: 10 })
   fireEvent.pointerMove(window, { clientX: 200, clientY: 200 })
   fireEvent.pointerUp(window, { clientX: 200, clientY: 200 })
   expect(layers()[2]).toMatchObject({ x: 100, y: 500 })
-  expect(document.querySelector('[data-handle="rotate"]')).toBeNull()
 })
 
 test('drag moves the layer once in history', async () => {
@@ -252,6 +286,33 @@ test('canvas registers only the fonts its text layers use', async () => {
   await waitFor(() => expect(families).toEqual(['Pretendard']))
 })
 
+test('a font that fails to load shows a warning', async () => {
+  vi.stubGlobal(
+    'FontFace',
+    class {
+      load = vi.fn(async () => {
+        throw new Error('offline')
+      })
+    },
+  )
+  Object.defineProperty(document, 'fonts', { value: { add: vi.fn(), delete: vi.fn() }, configurable: true })
+  setup({ fonts: [{ name: 'Pretendard', weight: 400, style: 'normal', hash: '5'.repeat(64), builtin: false }] })
+  expect(await screen.findByText('글꼴을 불러오지 못해 캔버스는 대체 글꼴로 그려요: Pretendard')).toBeTruthy()
+})
+
+test('a font that cannot be registered shows a warning instead of an unhandled rejection', async () => {
+  vi.stubGlobal(
+    'FontFace',
+    class {
+      constructor() {
+        throw new Error('bad descriptor')
+      }
+    },
+  )
+  setup({ fonts: [{ name: 'Pretendard', weight: 400, style: 'normal', hash: '6'.repeat(64), builtin: false }] })
+  expect(await screen.findByText('글꼴을 불러오지 못해 캔버스는 대체 글꼴로 그려요: Pretendard')).toBeTruthy()
+})
+
 test('delete, undo, redo and duplicate from the keyboard', async () => {
   const user = userEvent.setup()
   setup()
@@ -281,8 +342,8 @@ test('read-only canvas selects but does not edit', async () => {
 test('shift click adds to the selection and empty canvas clears it', async () => {
   setup()
   click(await waitFor(() => layerEl(1)))
-  click(layerEl(2), { shiftKey: true })
-  expect(screen.getByTestId('selection').textContent).toBe('[1,2]')
+  click(layerEl(0), { shiftKey: true })
+  expect(screen.getByTestId('selection').textContent).toBe('[1,0]')
   click(document.querySelector('[data-frame]')!)
   expect(screen.getByTestId('selection').textContent).toBe('[]')
 })

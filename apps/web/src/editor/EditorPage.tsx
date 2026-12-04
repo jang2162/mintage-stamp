@@ -1,14 +1,18 @@
 import {
+  missingInputs,
   SLOT_PATTERN,
+  type AssetInfo,
   type ConfigResponse,
-  type Layer,
+  type MissingCombo,
+  type FontInfo,
   type PresetInfo,
   type PresetRegistry,
   type ProjectConfig,
+  type SourceInfo,
   type TemplateDoc,
 } from '@mintage/core/light'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useId, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useId, useMemo, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 
 import { ApiRequestError, request, requestWithEtag } from '../api.ts'
@@ -19,8 +23,13 @@ import { JsonPane } from '../config/JsonEditor.tsx'
 import { editorPath, queryKeys, seg, templatePath, usageText } from '../queries.ts'
 import { presetRegistry } from '../registry.ts'
 import { t, type StringKey } from '../strings.ts'
-import { Canvas } from './Canvas.tsx'
-import { comboDevices, comboLocales, comboUsers, fitCombo } from './combo.ts'
+import { Canvas, comboOutput } from './Canvas.tsx'
+import { comboDevices, comboLocales, comboUsers, comboVars, fitCombo } from './combo.ts'
+import { addLayer, assetLayer, type Size } from './layers.ts'
+import { LayersPanel } from './LayersPanel.tsx'
+import { MissingPanel } from './MissingPanel.tsx'
+import { PreviewPane } from './PreviewPane.tsx'
+import { PropsPanel, type FocusTarget } from './PropsPanel.tsx'
 import { setTemplateAt, useEditor, type Combo, type EditorInit, type SaveResult } from './state.ts'
 
 type Kind = 'template' | 'config'
@@ -173,6 +182,12 @@ function Editor(props: {
   const [result, setResult] = useState<{ r: SaveResult; held: boolean } | null>(null)
   const [compare, setCompare] = useState<{ kind: Kind; doc: TemplateDoc | ProjectConfig; version: number } | null>(null)
   const [compareError, setCompareError] = useState<string | null>(null)
+  const [confirming, setConfirming] = useState(false)
+  const [focus, setFocus] = useState<FocusTarget | null>(null)
+  const clearFocus = useCallback(() => setFocus(null), [])
+  const [uploadError, setUploadError] = useState<string | null>(null)
+  // 좁은 화면에서 캔버스와 서버 렌더 중 하나만 보인다. 넓은 화면에서는 둘 다 보인다.
+  const [tab, setTab] = useState<'canvas' | 'preview'>('canvas')
 
   const dirty = state.dirty.template || state.dirty.config
   const { users, used } = comboUsers(state.config, registry, id)
@@ -183,7 +198,70 @@ function Editor(props: {
     setSearch(comboSearch(fitted), { replace: true, state: location.state })
   }
 
+  const fonts = useQuery({ queryKey: queryKeys.fonts, queryFn: () => request<FontInfo[]>('GET', '/fonts') })
+  const sources = useQuery({
+    queryKey: queryKeys.sources(project),
+    queryFn: () => request<SourceInfo[]>('GET', `/projects/${seg(project)}/sources`),
+  })
+  const missing = useMemo(() => {
+    if (!sources.data) return null
+    const index: Record<string, Record<string, string>> = {}
+    for (const src of sources.data) (index[src.slot] ??= {})[src.locale] = src.hash
+    return missingInputs(state.config, { presets: registry, templates: { [id]: state.template }, sources: index }, id)
+  }, [sources.data, state.config, state.template, registry, id])
+
+  const { out } = comboOutput(state.config, registry, combo, state.template)
+  const doc: Size = state.template.size ? { w: state.template.size[0], h: state.template.size[1] } : (out ?? { w: 1000, h: 1000 })
+  const vars = useMemo(() => comboVars(state.config, combo), [state.config, combo])
+
+  async function uploadAsset(file: File): Promise<string | null> {
+    setUploadError(null)
+    try {
+      const info = await request<AssetInfo>('PUT', `/projects/${seg(project)}/assets`, { bytes: file })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.assets(project) })
+      return info.hash
+    } catch (err) {
+      setUploadError(t('editor.uploadFailed', { message: errorText(err) }))
+      return null
+    }
+  }
+
+  async function addAsset(file: File, at?: { x: number; y: number }) {
+    const hash = await uploadAsset(file)
+    if (!hash) return
+    editor.apply((s) => addLayer(s, assetLayer(hash, file.name, at ?? { x: doc.w / 2, y: doc.h / 2 }, doc)), t('editor.addLabel'))
+  }
+
+  /** 비어 있는 조합으로 옮기고 빈 입력에 포커스한다. 문구가 비었으면 그 변수의 글자 레이어, 아니면 그 자리의 그림 레이어. */
+  function jumpTo(m: MissingCombo) {
+    changeCombo({ profile: m.profile, shot: m.shot ?? undefined, locale: m.locale, device: m.device ?? undefined })
+    const layers = state.template.layers
+    let index = -1
+    let target: FocusTarget = 'text'
+    for (const v of m.vars) {
+      index = layers.findIndex((l) => l.type === 'text' && l.var === v)
+      if (index >= 0) break
+    }
+    if (index < 0) {
+      target = 'capture'
+      for (const slot of m.slots) {
+        index = layers.findIndex((l) => (l.type === 'image' || l.type === 'device-frame') && l.slot === slot)
+        if (index >= 0) break
+      }
+    }
+    if (index < 0) return
+    editor.apply((s) => ({ ...s, selection: [index] }), t('editor.layers'))
+    setFocus(target)
+  }
+
+  /** 템플릿이 바뀌었으면 쓰는 곳과 비어 있는 조합을 보여 주고 확인받은 뒤 저장한다. 문구만 바뀌었으면 바로 저장한다. */
+  function requestSave() {
+    if (state.dirty.template) setConfirming(true)
+    else void save()
+  }
+
   async function save() {
+    setConfirming(false)
     setCompare(null)
     const configDirty = state.dirty.config
     const r = await editor.save()
@@ -255,7 +333,7 @@ function Editor(props: {
               >
                 ↷ <span className="sr-only">{t('editor.redo')}</span>
               </button>
-              <button type="button" className="btn btn-primary" disabled={!dirty || editor.saving} onClick={() => void save()}>
+              <button type="button" className="btn btn-primary" disabled={!dirty || editor.saving} onClick={requestSave}>
                 {editor.saving ? t('editor.saving') : t('editor.save')}
               </button>
             </div>
@@ -312,36 +390,81 @@ function Editor(props: {
         />
       )}
 
-      <div className="flex min-h-[560px] flex-wrap overflow-hidden rounded-xl border border-divider">
-        <LayerList
-          layers={state.template.layers}
-          selection={state.selection}
-          readOnly={readOnly}
-          onSelect={(selection) => editor.apply((s) => ({ ...s, selection }), t('editor.layers'))}
-          onDelete={() =>
-            editor.apply(
-              (s) => ({
-                ...s,
-                template: { ...s.template, layers: s.template.layers.filter((_, i) => !s.selection.includes(i)) },
-                selection: [],
-              }),
-              t('editor.deleteLabel'),
-            )
-          }
-        />
-        <Canvas project={project} editor={editor} registry={registry} readOnly={readOnly} />
-        <section
-          aria-label={t('editor.props')}
-          className="box-border flex min-w-0 flex-[1_1_280px] flex-col gap-3.5 border-l border-divider bg-[#111827] p-4 md:max-w-[320px]"
-        >
-          <h2 className="m-0 text-sm font-semibold">{t('editor.props')}</h2>
-          {state.selection.length === 1 && state.template.layers[state.selection[0]!] ? (
-            <JsonPane label={layerLabel(state.template.layers[state.selection[0]!]!)} doc={state.template.layers[state.selection[0]!]} />
-          ) : (
-            <p className="m-0 text-[13px] text-muted">{t('editor.pickLayer')}</p>
-          )}
-        </section>
+      {uploadError && (
+        <p role="alert" className="m-0 rounded-lg bg-danger-bg px-3 py-2 text-[13px] text-danger">
+          {uploadError}
+        </p>
+      )}
+
+      <div role="tablist" aria-label={t('editor.views')} className="flex gap-2 md:hidden">
+        {(['canvas', 'preview'] as const).map((k) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={tab === k}
+            className={`btn flex-1 justify-center ${tab === k ? 'shadow-[inset_0_0_0_1px_var(--color-accent)]' : ''}`}
+            onClick={() => setTab(k)}
+          >
+            {t(k === 'canvas' ? 'editor.tabCanvas' : 'editor.tabPreview')}
+          </button>
+        ))}
       </div>
+
+      <div className="flex min-h-[560px] flex-wrap overflow-hidden rounded-xl border border-divider">
+        <LayersPanel
+          editor={editor}
+          readOnly={readOnly}
+          doc={doc}
+          font={fonts.data?.[0]?.name ?? 'Pretendard'}
+          onAssetFile={(file) => void addAsset(file)}
+        />
+        <Canvas
+          project={project}
+          editor={editor}
+          registry={registry}
+          readOnly={readOnly}
+          narrowHidden={tab !== 'canvas'}
+          onDropFile={(file, at) => void addAsset(file, at)}
+        />
+        <div className="box-border flex min-w-0 flex-[1_1_280px] flex-col gap-3.5 border-l border-divider bg-[#111827] p-4 md:max-w-[320px]">
+          <PropsPanel
+            project={project}
+            editor={editor}
+            readOnly={readOnly}
+            focus={focus}
+            onFocused={clearFocus}
+            uploadAsset={uploadAsset}
+          />
+          <PreviewPane project={project} template={state.template} combo={combo} vars={vars} narrowHidden={tab !== 'preview'} />
+        </div>
+      </div>
+
+      {used && missing && <MissingPanel items={missing} onPick={jumpTo} />}
+
+      {confirming && (
+        <Dialog title={t('editor.confirmTitle')} onClose={() => setConfirming(false)}>
+          <p className="m-0 text-[13px] leading-relaxed">
+            {used ? t('editor.confirmUsers', { users: usageText(users) }) : t('editor.confirmUnused')}
+          </p>
+          {missing && missing.length > 0 ? (
+            <div className="flex flex-col gap-1">
+              <p className="m-0 text-[13px] font-semibold text-wait">{t('editor.confirmMissing', { n: missing.length })}</p>
+              <p className="m-0 text-[13px] leading-relaxed text-muted">{t('editor.confirmMissingHint')}</p>
+            </div>
+          ) : missing ? (
+            <p className="m-0 text-[13px] text-muted">{t('editor.confirmNoMissing')}</p>
+          ) : null}
+          <div className="flex justify-end gap-2.5">
+            <button type="button" className="btn" onClick={() => setConfirming(false)}>
+              {t('editor.confirmNo')}
+            </button>
+            <button type="button" className="btn btn-primary" onClick={() => void save()}>
+              {t('editor.confirmYes')}
+            </button>
+          </div>
+        </Dialog>
+      )}
 
       {asking && (
         <DuplicateDialog
@@ -453,57 +576,6 @@ function Compare(props: { kind: Kind; version: number; server: unknown; mine: un
     </section>
   )
 }
-
-function layerLabel(layer: Layer): string {
-  const kind = t(`editor.layer.${layer.type}`)
-  // 시안처럼 「종류 · 이름」. 이름이 없으면 변수·자리 이름으로 가린다.
-  if (layer.name) return `${kind} · ${layer.name}`
-  if (layer.type === 'text') return `${kind} · ${layer.var}`
-  if (layer.type === 'device-frame' || (layer.type === 'image' && layer.slot)) return `${kind} · ${layer.slot}`
-  return kind
-}
-
-/** 레이어 목록의 뼈대. 위가 앞이라 문서 순서를 뒤집어 보인다. */
-function LayerList(props: {
-  layers: Layer[]
-  selection: number[]
-  readOnly: boolean
-  onSelect: (selection: number[]) => void
-  onDelete: () => void
-}) {
-  const { layers, selection, readOnly, onSelect, onDelete } = props
-  const order = layers.map((layer, i) => ({ layer, i })).reverse()
-  return (
-    <section
-      aria-label={t('editor.layers')}
-      className="box-border flex min-w-0 flex-[1_1_220px] flex-col gap-1 border-r border-divider bg-[#111827] px-2.5 py-3.5 md:max-w-[250px]"
-    >
-      <div className="flex items-center justify-between px-1.5 pb-2">
-        <h2 className="m-0 text-sm font-semibold">{t('editor.layers')}</h2>
-        <span className="text-xs text-muted">{t('editor.frontFirst')}</span>
-      </div>
-      {layers.length === 0 && <p className="m-0 px-1.5 text-[13px] text-muted">{t('editor.noLayers')}</p>}
-      {order.map(({ layer, i }) => (
-        <button
-          key={i}
-          type="button"
-          aria-pressed={selection.includes(i)}
-          onClick={(e) => onSelect(e.shiftKey ? toggle(selection, i) : [i])}
-          className={`nav-link cursor-pointer border-0 bg-transparent text-left font-[inherit] ${selection.includes(i) ? 'bg-panel text-fg shadow-[inset_0_0_0_1px_var(--color-accent)]' : ''}`}
-        >
-          {layerLabel(layer)}
-        </button>
-      ))}
-      {!readOnly && selection.length > 0 && (
-        <button type="button" className="btn btn-danger mt-2" onClick={onDelete}>
-          {t('editor.deleteSelected')}
-        </button>
-      )}
-    </section>
-  )
-}
-
-const toggle = (list: number[], i: number) => (list.includes(i) ? list.filter((x) => x !== i) : [...list, i])
 
 function DuplicateDialog(props: {
   project: string

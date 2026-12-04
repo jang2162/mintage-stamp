@@ -23,6 +23,8 @@ import { t } from '../strings.ts'
 import { ensureFonts } from './fonts.ts'
 import { Handles, resizeBox, rotateAngle, type Dir, type HandleSet, type Selected } from './Handles.tsx'
 import { snap, SNAP_THRESHOLD, type Guide, type Rect } from './snap.ts'
+import { comboVars } from './combo.ts'
+import { deleteLayers, duplicateLayers, moved } from './layers.ts'
 import type { Combo, Editor } from './state.ts'
 
 export type Size = { w: number; h: number }
@@ -40,7 +42,6 @@ const ZOOM_MAX = 8
 const ZOOM_STEP = 1.25
 /** 화살표 한 번의 이동(문서 단위). Shift 는 10배. */
 const NUDGE = 1
-const DUPLICATE_OFFSET = 20
 
 /** 출력과 템플릿의 가로세로 비율이 1% 넘게 다른가 — 렌더러는 이때 템플릿을 출력에 늘려 맞춘다. */
 export function aspectMismatch(out: Size, doc: Size): boolean {
@@ -48,7 +49,7 @@ export function aspectMismatch(out: Size, doc: Size): boolean {
 }
 
 /** 조합이 그리는 출력 크기와 기기. 전개(expand)와 같은 규칙: 기기가 있으면 기기 크기, custom 은 프로필 size, 아니면 프리셋 첫 출력. */
-function comboOutput(
+export function comboOutput(
   config: ProjectConfig,
   registry: PresetRegistry,
   combo: Combo,
@@ -65,19 +66,6 @@ function comboOutput(
   }
   // 고를 조합이 없으면(아무도 안 쓰고 템플릿 종류 프로필도 없음) 템플릿 자기 크기로 본다.
   return { out: template.size ? { w: template.size[0], h: template.size[1] } : null }
-}
-
-/** 조합의 문구 값. 장이 덮은 값이 이긴다. 언어별 값은 고른 언어만, 없으면 빠진다(빈 글자로 그린다). */
-function comboVars(config: ProjectConfig, combo: Combo): Record<string, string> {
-  const profile = config.profiles[combo.profile]
-  if (!profile) return {}
-  const shot = profile.shots?.find((s) => s.id === combo.shot)
-  const vars: Record<string, string> = {}
-  for (const [name, value] of Object.entries({ ...profile.vars, ...shot?.vars })) {
-    const picked = typeof value === 'string' ? value : value[combo.locale]
-    if (picked !== undefined) vars[name] = picked
-  }
-  return vars
 }
 
 /** 템플릿 자리 → 원본 해시. 매핑과 언어 고르기는 전개와 같은 core 규칙(sourceRef·pickSourceLocale)이다. */
@@ -138,12 +126,6 @@ function withBox(layer: Layer, box: Rect): Layer {
   }
 }
 
-function moved(layer: Layer, dx: number, dy: number): Layer {
-  const x = Math.round(('x' in layer ? (layer.x ?? 0) : 0) + dx)
-  const y = Math.round(('y' in layer ? (layer.y ?? 0) : 0) + dy)
-  return { ...layer, x, y } as Layer
-}
-
 const handleSetOf = (layer: Layer): HandleSet => (layer.type === 'text' ? 'width' : layer.type === 'device-frame' ? 'corners' : 'all')
 
 const union = (rects: Rect[]): Rect => {
@@ -166,8 +148,17 @@ function isTyping(target: EventTarget | null): boolean {
  * 편집 캔버스. 출력 크기의 무대에 레이어마다 layerStyle 을 그대로 그린 뒤 무대 전체를 확대 배율로 줄인다 —
  * 줄바꿈이 출력 픽셀 크기에서 정해져야 렌더러(Satori)와 같기 때문이다. 고른 조합의 문구·원본·기기로 그린다.
  */
-export function Canvas(props: { project: string; editor: Editor; registry: PresetRegistry; readOnly: boolean }) {
-  const { project, editor, registry, readOnly } = props
+export function Canvas(props: {
+  project: string
+  editor: Editor
+  registry: PresetRegistry
+  readOnly: boolean
+  /** 캔버스에 끌어 놓은 파일과 놓은 자리(문서 단위). 편집기가 자산으로 올리고 레이어를 만든다. */
+  onDropFile?: (file: File, at: { x: number; y: number }) => void
+  /** 좁은 화면에서 미리보기 탭을 보는 동안 숨긴다. 넓은 화면에서는 늘 보인다. */
+  narrowHidden?: boolean
+}) {
+  const { project, editor, registry, readOnly, onDropFile } = props
   const { state } = editor
   const { template, config, combo, selection } = state
 
@@ -195,15 +186,27 @@ export function Canvas(props: { project: string; editor: Editor; registry: Prese
   const elements = useRef(new Map<number, HTMLElement>())
   const [heights, setHeights] = useState<Record<number, number>>({})
   const [fontsLoaded, setFontsLoaded] = useState(0)
+  const [fontsFailed, setFontsFailed] = useState<string[]>([])
 
   const usedFonts = useMemo(() => {
     const names = new Set(template.layers.flatMap((l) => fontNames(l, combo.locale)))
     return (fonts.data ?? []).filter((f) => names.has(f.name))
   }, [fonts.data, template.layers, combo.locale])
   useEffect(() => {
-    if (usedFonts.length === 0) return
+    if (usedFonts.length === 0) {
+      setFontsFailed([])
+      return
+    }
     let live = true
-    void ensureFonts(usedFonts).then(() => live && setFontsLoaded((n) => n + 1))
+    ensureFonts(usedFonts).then(
+      (failed) => {
+        if (!live) return
+        setFontsFailed(failed)
+        setFontsLoaded((n) => n + 1)
+      },
+      // 등록 자체가 던졌다(FontFace 를 못 만듦 등). 받지 못한 것과 같게 경고만 띄운다.
+      () => live && setFontsFailed(usedFonts.map((f) => f.name)),
+    )
     return () => {
       live = false
     }
@@ -349,8 +352,31 @@ export function Canvas(props: { project: string; editor: Editor; registry: Prese
     active.current = { gesture, start: { x: e.clientX, y: e.clientY }, layers: template.layers, moved: false }
   }
 
-  function onLayerDown(i: number, e: ReactPointerEvent) {
+  /** 문서 좌표의 점 아래에서 i 보다 뒤에 있는 잠기지 않은 레이어 중 맨 앞. 돌린 레이어는 점을 거꾸로 돌려 잰다. */
+  function unlockedBelow(i: number, e: ReactPointerEvent): number | null {
+    const rect = frameRef.current?.getBoundingClientRect()
+    const p = { x: (e.clientX - (rect?.left ?? 0)) / px.x, y: (e.clientY - (rect?.top ?? 0)) / px.y }
+    for (let j = i - 1; j >= 0; j--) {
+      const layer = template.layers[j]!
+      if (layer.locked) continue
+      const box = boxOf(layer, j)
+      const c = { x: box.x + box.w / 2, y: box.y + box.h / 2 }
+      const a = (-(layer.rotate ?? 0) * Math.PI) / 180
+      const dx = p.x - c.x
+      const dy = p.y - c.y
+      const x = c.x + dx * Math.cos(a) - dy * Math.sin(a)
+      const y = c.y + dx * Math.sin(a) + dy * Math.cos(a)
+      if (x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h) return j
+    }
+    return null
+  }
+
+  function onLayerDown(hit: number, e: ReactPointerEvent) {
     if (e.button !== 0) return
+    // 잠긴 레이어는 캔버스에서 고르지 않는다(R83). 그 아래 잠기지 않은 레이어로 넘기고, 없으면 빈 곳을 누른 것과 같다.
+    // 잠긴 레이어는 레이어 목록에서 고른다.
+    const i = template.layers[hit]?.locked ? unlockedBelow(hit, e) : hit
+    if (i === null) return
     e.stopPropagation()
     if (e.shiftKey) return select(selection.includes(i) ? selection.filter((x) => x !== i) : [...selection, i])
     const next = selection.includes(i) ? selection : [i]
@@ -381,28 +407,13 @@ export function Canvas(props: { project: string; editor: Editor; registry: Prese
         // 브라우저의 북마크 단축키보다 먼저 막는다.
         e.preventDefault()
         if (readOnly || picked.length === 0) return
-        editor.apply((s) => {
-          const copies = picked.map((i) => moved(s.template.layers[i]!, DUPLICATE_OFFSET, DUPLICATE_OFFSET))
-          const start = s.template.layers.length
-          return {
-            ...s,
-            template: { ...s.template, layers: [...s.template.layers, ...copies] },
-            selection: copies.map((_, k) => start + k),
-          }
-        }, t('editor.duplicate'))
+        editor.apply((s) => duplicateLayers(s, picked), t('editor.duplicate'))
         return
       }
       if (mod || e.altKey || readOnly || picked.length === 0) return
       if (key === 'delete' || key === 'backspace') {
         e.preventDefault()
-        editor.apply(
-          (s) => ({
-            ...s,
-            template: { ...s.template, layers: s.template.layers.filter((_, i) => !picked.includes(i)) },
-            selection: [],
-          }),
-          t('editor.deleteLabel'),
-        )
+        editor.apply((s) => deleteLayers(s, picked), t('editor.deleteLabel'))
         return
       }
       const arrows: Record<string, [number, number]> = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }
@@ -439,7 +450,20 @@ export function Canvas(props: { project: string; editor: Editor; registry: Prese
   return (
     <section
       aria-label={t('editor.canvas')}
-      className="box-border flex min-w-0 flex-[999_1_480px] flex-col bg-bg bg-[radial-gradient(var(--color-divider)_1px,transparent_1px)] bg-size-[20px_20px]"
+      className={`box-border flex min-w-0 flex-[999_1_480px] flex-col bg-bg bg-[radial-gradient(var(--color-divider)_1px,transparent_1px)] bg-size-[20px_20px] ${props.narrowHidden ? 'max-md:hidden' : ''}`}
+      onDragOver={(e) => {
+        if (!readOnly && onDropFile && e.dataTransfer.types.includes('Files')) e.preventDefault()
+      }}
+      onDrop={(e) => {
+        const file = e.dataTransfer.files[0]
+        if (readOnly || !onDropFile || !file) return
+        e.preventDefault()
+        const rect = frameRef.current?.getBoundingClientRect()
+        const at = rect
+          ? { x: Math.round((e.clientX - rect.left) / px.x), y: Math.round((e.clientY - rect.top) / px.y) }
+          : { x: Math.round((doc?.w ?? 0) / 2), y: Math.round((doc?.h ?? 0) / 2) }
+        onDropFile(file, at)
+      }}
     >
       <div className="flex flex-wrap items-center gap-2 border-b border-divider px-3 py-2 text-[13px]">
         <div role="group" aria-label={t('editor.zoom')} className="flex flex-wrap items-center gap-1.5">
@@ -458,6 +482,7 @@ export function Canvas(props: { project: string; editor: Editor; registry: Prese
           </button>
         </div>
         {mismatch && <span className="text-wait">{t(device ? 'editor.aspectDevice' : 'editor.aspectOutput')}</span>}
+        {fontsFailed.length > 0 && <span className="text-wait">{t('editor.fontsFailed', { fonts: fontsFailed.join(', ') })}</span>}
       </div>
       <div ref={scroller} className="relative h-[70vh] min-h-[480px] overflow-auto">
         <div

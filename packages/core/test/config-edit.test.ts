@@ -139,6 +139,26 @@ describe('missingInputs', () => {
     expect(missingInputs(config, { ...ctx, sources: { ...sources, logo: { '*': 'h3' } } }, 'builtin/og-basic')).toEqual([])
     expect(missingInputs(config, ctx, 'project/unknown')).toEqual([])
   })
+
+  it('missingInputs lists declared vars the template does not use when they lack the locale', () => {
+    // 전개는 선언된 언어별 변수가 그 언어 값이 없으면 템플릿이 쓰지 않아도 실패한다(R15) — 빈 조합 목록도 같아야 한다.
+    const config: ProjectConfig = {
+      locales: ['ko', 'en'],
+      defaultLocale: 'ko',
+      profiles: {
+        store: {
+          preset: 'appstore',
+          devices: ['iphone-6.9'],
+          template: 'project/frame',
+          vars: { title: { ko: '제목', en: 'Title' }, unused: { ko: '안 씀' } },
+        },
+      },
+    }
+    const ctx = { presets: builtinPresets, templates: { ...builtinTemplates, 'project/frame': FRAME }, sources: { screen: { ko: 'h1' } } }
+    expect(missingInputs(config, ctx, 'project/frame')).toEqual([
+      { profile: 'store', shot: null, locale: 'en', device: 'iphone-6.9', vars: ['unused'], slots: [] },
+    ])
+  })
 })
 
 describe('templateUsers', () => {

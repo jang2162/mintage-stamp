@@ -22,7 +22,7 @@ export class ApiRequestError extends Error {
   }
 }
 
-export type RequestOptions = { body?: unknown; bytes?: Blob; headers?: Record<string, string> }
+export type RequestOptions = { body?: unknown; bytes?: Blob; headers?: Record<string, string>; signal?: AbortSignal }
 
 let loginRedirect: (to: string) => void = (to) => window.location.assign(to)
 
@@ -91,7 +91,7 @@ async function send(method: string, path: string, opts: RequestOptions = {}): Pr
   // 서버의 CSRF 검사는 쿠키로 인증된 GET·HEAD 외 요청에 이 헤더를 요구한다.
   if (method !== 'GET' && method !== 'HEAD') headers.set('X-Mintage-Client', 'web')
 
-  const res = await fetch(API_BASE + path, { method, headers, body, credentials: 'same-origin' })
+  const res = await fetch(API_BASE + path, { method, headers, body, credentials: 'same-origin', signal: opts.signal })
   if (res.ok) return res
   if (res.status === 401 && path !== SESSION_PATH) onUnauthorized()
   throw new ApiRequestError(res.status, await errorBody(res))
@@ -113,4 +113,10 @@ export async function request<T>(method: string, path: string, opts?: RequestOpt
 export async function requestWithEtag<T>(path: string): Promise<{ data: T; etag: string | null }> {
   const res = await send('GET', path)
   return { data: await parse<T>(res), etag: res.headers.get('ETag') }
+}
+
+/** 바이트로 받는 요청(미리보기 PNG 등). 응답 헤더도 함께 돌려준다. 실패는 request 와 같다. */
+export async function requestBlob(method: string, path: string, opts?: RequestOptions): Promise<{ blob: Blob; headers: Headers }> {
+  const res = await send(method, path, opts)
+  return { blob: await res.blob(), headers: res.headers }
 }

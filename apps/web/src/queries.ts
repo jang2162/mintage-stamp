@@ -13,6 +13,8 @@ export const queryKeys = {
   tokens: ['tokens'] as const,
   project: (p: string) => ['projects', p] as const,
   sources: (p: string) => ['projects', p, 'sources'] as const,
+  /** 프로젝트 자산(AssetInfo[]). 템플릿의 자산 그림 레이어가 고른다. */
+  assets: (p: string) => ['projects', p, 'assets'] as const,
   sourceVersions: (p: string, slot: string) => ['projects', p, 'sources', slot, 'versions'] as const,
   /** 템플릿 문서. 내장(builtin/…)은 프로젝트와 무관하지만 키를 하나로 두려고 프로젝트 아래에 둔다. */
   templateDoc: (p: string, id: string) => ['projects', p, 'templates', id] as const,
