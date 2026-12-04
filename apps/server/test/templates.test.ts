@@ -149,6 +149,40 @@ describe('template versions', () => {
     expect(await (await env.send('GET', `/api/v1/projects/${P}/config`)).text()).toBe(configBefore)
   })
 
+  it('delete counts raw template references regardless of preset kind', async () => {
+    const env = await withProject()
+    await create(env)
+    const config = exampleConfig()
+    // favicon 은 템플릿을 쓰지 않는 프리셋이지만, 설정 검증은 이 참조가 가리키는 템플릿이 있는지 본다.
+    config.profiles.favicon.template = 'project/hero'
+    config.profiles.appstore.shots[1].template = 'project/hero'
+    await saveConfig(env, config)
+
+    const res = await env.send('DELETE', HERO, undefined, { 'If-Match': '"v1"' })
+    expect(res.status).toBe(409)
+    const body = (await res.json()) as ApiError & { usedBy: { profile: string; shots: string[] | null }[] }
+    expect(body.error.code).toBe('template_in_use')
+    expect(body.usedBy).toEqual([
+      { profile: 'appstore', shots: ['list'] },
+      { profile: 'favicon', shots: null },
+    ])
+    expect((await env.send('GET', HERO)).status).toBe(200)
+  })
+
+  it('delete fails closed when the stored config cannot be read', async () => {
+    const env = await withProject()
+    await create(env)
+    env.db
+      .prepare('INSERT INTO project_configs (project, version, json, created_at, token_id) VALUES (?, 99, ?, ?, NULL)')
+      .run(P, '{not json', new Date().toISOString())
+
+    const res = await env.send('DELETE', HERO, undefined, { 'If-Match': '"v1"' })
+    expect(res.status).toBe(500)
+    const still = await env.send('GET', HERO)
+    expect(still.status).toBe(200)
+    expect(still.headers.get('etag')).toBe('"v1"')
+  })
+
   it('delete unused template then recreate starts at v1', async () => {
     const env = await withProject()
     await create(env)

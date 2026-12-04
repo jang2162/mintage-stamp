@@ -147,3 +147,20 @@ export function templateUsers(config: ProjectConfig, presets: PresetRegistry, na
   }
   return users
 }
+
+/**
+ * 설정에 글자 그대로 적힌 템플릿 참조(프로필·장의 template)로 그 템플릿을 쓰는 곳을 모은다. 프리셋 종류는 보지 않는다 —
+ * 설정 검증(crossCheck)이 프리셋과 무관하게 모든 project/<name> 참조가 있는지 보므로, 지워도 되는지는 이 목록으로 판단한다.
+ * 장이 있는 프로필의 shots 는 그 템플릿을 쓰는 장(장의 template, 없으면 프로필의 것)이고, 프로필의 template 만 가리키고
+ * 쓰는 장이 없으면 null 이다.
+ */
+export function templateReferences(config: ProjectConfig, name: string): { profile: string; shots: string[] | null }[] {
+  const users: { profile: string; shots: string[] | null }[] = []
+  for (const profileName of Object.keys(config.profiles).sort()) {
+    const profile = config.profiles[profileName]!
+    const shots = (profile.shots ?? []).filter((s) => (s.template ?? profile.template) === name).map((s) => s.id)
+    if (shots.length > 0) users.push({ profile: profileName, shots })
+    else if (profile.template === name) users.push({ profile: profileName, shots: null })
+  }
+  return users
+}

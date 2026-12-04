@@ -1,4 +1,4 @@
-import { missingInputs, setShotSource, setTextValue, templateUsers } from '../src/config-edit.ts'
+import { missingInputs, setShotSource, setTextValue, templateReferences, templateUsers } from '../src/config-edit.ts'
 import type { ProjectConfig } from '../src/project-config.ts'
 import { builtinPresets } from '../src/presets/data.ts'
 import type { TemplateDoc } from '../src/template/schema.ts'
@@ -187,5 +187,28 @@ describe('templateUsers', () => {
     expect(templateUsers(config, builtinPresets, 'project/other')).toEqual([{ profile: 'b', shots: ['two'] }])
     expect(templateUsers(config, builtinPresets, 'builtin/appstore-frame')).toEqual([])
     expect(templateUsers(config, builtinPresets, 'builtin/og-basic')).toEqual([{ profile: 'd', shots: null }])
+  })
+})
+
+describe('templateReferences', () => {
+  it('counts raw references regardless of preset kind', () => {
+    const config: ProjectConfig = {
+      locales: ['en'],
+      defaultLocale: 'en',
+      profiles: {
+        icon: { preset: 'favicon', template: 'project/x' },
+        unknown: { preset: 'nope', template: 'project/x' },
+        shots: { preset: 'appstore', template: 'project/x', shots: [{ id: 'a' }, { id: 'b', template: 'project/y' }] },
+        overridden: { preset: 'appstore', template: 'project/x', shots: [{ id: 'a', template: 'project/y' }] },
+        other: { preset: 'web/og', template: 'project/y' },
+      },
+    }
+    expect(templateReferences(config, 'project/x')).toEqual([
+      { profile: 'icon', shots: null },
+      { profile: 'overridden', shots: null },
+      { profile: 'shots', shots: ['a'] },
+      { profile: 'unknown', shots: null },
+    ])
+    expect(templateReferences(config, 'project/z')).toEqual([])
   })
 })

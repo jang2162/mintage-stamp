@@ -1,4 +1,12 @@
-import { builtinTemplates, canonicalJson, parseTemplate, SLOT_PATTERN, TemplateError, templateUsers } from '@mintage/core'
+import {
+  builtinTemplates,
+  canonicalJson,
+  parseTemplate,
+  SLOT_PATTERN,
+  TemplateError,
+  templateReferences,
+  templateUsers,
+} from '@mintage/core'
 import type { ConfigIssue, ProjectConfig, TemplateDoc, TemplateInfo, TemplateSaveResponse, TemplateUser } from '@mintage/core'
 import type { Context } from 'hono'
 import { Hono } from 'hono'
@@ -20,6 +28,7 @@ const RevertBody = z.object({ version: z.number().int().min(1), ifMatch: z.strin
 /**
  * 템플릿 id(builtin/<name>·project/<name>) → 현재 설정 판에서 그것을 쓰는 프로필·장(core templateUsers).
  * 저장된 설정은 검증을 지났지만, 지금의 core·프리셋으로 모양이 어긋난 판이면 목록이 실패하지 않게 쓰는 곳 없음으로 본다.
+ * 목록 표시에만 쓴다. DELETE 는 이것이 아니라 templateReferences 로 판단한다(예외를 삼키지 않는다).
  */
 function usersOf(db: Db, project: string): (id: string) => TemplateUser[] {
   const stored = configs.current(db, project)
@@ -221,7 +230,9 @@ export function templateRoutes(): Hono<AppEnv> {
       if (ifMatch !== etag(now.version)) {
         return versionConflict(c, now.version, `템플릿의 현재 판은 ${now.version} 이다. 다시 받아 확인한 뒤 지운다`)
       }
-      const usedBy = usersOf(db, project)(`${PROJECT}${name}`)
+      // 프리셋과 무관하게 글자 그대로의 참조를 센다(설정 검증과 같은 기준). 읽다가 실패하면 삼키지 않는다 — 500 으로 롤백된다.
+      const stored = configs.current(db, project)
+      const usedBy = stored ? templateReferences(JSON.parse(stored.json) as ProjectConfig, `${PROJECT}${name}`) : []
       if (usedBy.length > 0) {
         const where = usedBy.map((u) => (u.shots ? `${u.profile}(${u.shots.join(', ')})` : u.profile)).join(', ')
         return c.json({ error: { code: 'template_in_use', message: `이 템플릿을 쓰는 프로필이 있다: ${where}` }, usedBy }, 409)

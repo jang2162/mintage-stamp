@@ -51,7 +51,7 @@ export type { GenerateContext, GeneratedFile, RenderOverrides } from './generate
 export { expandProfile, expandProject, outputKeyId } from './expand.ts'
 export { presetSlots, profileTemplateId, requiredSourceSlots } from './source-slots.ts'
 export { templateFor } from './template/select.ts'
-export { missingInputs, setShotSource, setTextValue, templateUsers } from './config-edit.ts'
+export { missingInputs, setShotSource, setTextValue, templateReferences, templateUsers } from './config-edit.ts'
 export type { MissingCombo } from './config-edit.ts'
 export type { ExpandContext, ExpandedOutput, OutputKey, SourceIndex } from './expand.ts'
 
