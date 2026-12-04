@@ -71,15 +71,23 @@ export function EditorPage({ builtin }: { builtin: boolean }) {
   const registry = useMemo(() => (presets.data ? presetRegistry(presets.data) : null), [presets.data])
 
   const error = template.error ?? config.error ?? presets.error
-  if (error) {
-    return (
-      <p role="alert" className="m-0 text-danger">
-        {t('editor.notFound', { message: errorText(error) })}
-      </p>
-    )
-  }
-  if (!template.isFetchedAfterMount || !config.isFetchedAfterMount || !template.data || !config.data || !registry) {
+  const loaded = template.isFetchedAfterMount && config.isFetchedAfterMount && template.data && config.data && registry
+  // 전체 화면 오류는 처음 불러오기에만 쓴다. 한 번 연 뒤(저장 뒤 무효화 등)의 실패로 편집기를 내리면
+  // 저장하지 않은 편집·되돌리기 기록·떠나기 확인이 소리 없이 사라진다 — 그때는 배너만 띄운다(Config 화면과 같은 규칙).
+  if (!loaded) {
+    if (error) {
+      return (
+        <p role="alert" className="m-0 text-danger">
+          {t('editor.notFound', { message: errorText(error) })}
+        </p>
+      )
+    }
     return <p className="m-0 text-muted">{t('page.loading')}</p>
+  }
+  function retry() {
+    if (template.isError) void template.refetch()
+    if (config.isError) void config.refetch()
+    if (presets.isError) void presets.refetch()
   }
 
   const serverConfig = config.data.data
@@ -98,7 +106,20 @@ export function EditorPage({ builtin }: { builtin: boolean }) {
       device: search.get('device'),
     }),
   }
-  return <Editor key={id} project={p} id={id} name={name} builtin={builtin} init={init} registry={registry} />
+  return (
+    <Editor
+      key={id}
+      project={p}
+      id={id}
+      name={name}
+      builtin={builtin}
+      init={init}
+      registry={registry}
+      loadError={error ? errorText(error) : null}
+      retrying={template.isFetching || config.isFetching || presets.isFetching}
+      onRetry={retry}
+    />
+  )
 }
 
 function comboSearch(combo: Combo): URLSearchParams {
@@ -124,7 +145,19 @@ function resultText(r: SaveResult, held: boolean): string | null {
   return r.message ? `${text} (${r.message})` : text
 }
 
-function Editor(props: { project: string; id: string; name: string; builtin: boolean; init: EditorInit; registry: PresetRegistry }) {
+function Editor(props: {
+  project: string
+  id: string
+  name: string
+  builtin: boolean
+  /** 처음 연 때만 쓴다. 그 뒤 다시 불러온 서버 판은 편집 중인 문서를 바꾸지 않는다. */
+  init: EditorInit
+  registry: PresetRegistry
+  /** 연 뒤 다시 불러오기가 실패한 이유. 편집은 그대로 두고 배너로만 알린다. */
+  loadError: string | null
+  retrying: boolean
+  onRetry: () => void
+}) {
   const { project, id, name, builtin, init, registry } = props
   const editor = useEditor({ project, name, init })
   const { state } = editor
@@ -250,6 +283,19 @@ function Editor(props: { project: string; id: string; name: string; builtin: boo
         <p className="m-0 text-[13px] text-muted">{t('editor.unusedPick')}</p>
       )}
       {readOnly && !asking && <p className="m-0 text-[13px] text-muted">{t('editor.readOnlyHint')}</p>}
+
+      {props.loadError && (
+        <div
+          role="alert"
+          aria-label={t('editor.reloadFailedLabel')}
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-danger-bg px-4 py-3 text-[13px] text-danger"
+        >
+          <span>{t('editor.reloadFailed', { message: props.loadError })}</span>
+          <button type="button" className="btn" onClick={props.onRetry} disabled={props.retrying}>
+            {t('config.retry')}
+          </button>
+        </div>
+      )}
 
       {message && (
         <p role="status" className="m-0 rounded-lg bg-panel px-3 py-2 text-[13px]">

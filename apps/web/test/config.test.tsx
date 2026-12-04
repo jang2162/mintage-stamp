@@ -344,3 +344,39 @@ test('shot with its own template shows that template slots and vars', async () =
   expect(within(form).getByLabelText('badge 자리의 원본')).toBeTruthy()
   expect(within(form).getByLabelText('subtitle · en')).toBeTruthy()
 })
+
+test('profile form links to the template editor per profile and per shot', async () => {
+  api({
+    'GET /projects/demo/config': () =>
+      withEtag({
+        version: 3,
+        config: {
+          ...CONFIG.config,
+          profiles: {
+            appstore: { preset: 'appstore', shots: [{ id: 'home' }, { id: 'promo', template: 'project/promo' }] },
+            og: { preset: 'web/og', template: 'project/card' },
+          },
+        },
+      }),
+    'GET /projects/demo/templates/promo': textTemplate('badge'),
+    'GET /projects/demo/templates/card': textTemplate('logo'),
+  })
+  const user = userEvent.setup()
+  renderConfig()
+
+  let form = await openProfile(user, 'appstore')
+  // 장마다 그 장이 쓰는 템플릿(core templateFor)으로 연다. 내장 템플릿은 편집기가 복제를 묻는다.
+  expect(within(form).getByRole('link', { name: 'home 장 템플릿 편집' }).getAttribute('href')).toBe(
+    '/p/demo/templates/builtin/appstore-frame/edit?profile=appstore&shot=home',
+  )
+  expect(within(form).getByRole('link', { name: 'promo 장 템플릿 편집' }).getAttribute('href')).toBe(
+    '/p/demo/templates/promo/edit?profile=appstore&shot=promo',
+  )
+  // 프로필의 링크는 첫 장의 조합으로 연다.
+  expect(within(form).getByRole('link', { name: '템플릿 편집' }).getAttribute('href')).toBe(
+    '/p/demo/templates/builtin/appstore-frame/edit?profile=appstore&shot=home',
+  )
+
+  form = await openProfile(user, 'og')
+  expect(within(form).getByRole('link', { name: '템플릿 편집' }).getAttribute('href')).toBe('/p/demo/templates/card/edit?profile=og')
+})

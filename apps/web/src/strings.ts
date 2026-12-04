@@ -197,6 +197,8 @@ const ko = {
   'profile.addShot': '+ 장 추가',
   'profile.removeShot': '{id} 장 빼기',
   'profile.shotId': '{n}번째 장 ID',
+  'profile.editTemplate': '템플릿 편집',
+  'profile.editShotTemplate': '{shot} 장 템플릿 편집',
   'profile.shotSource': '{shot} · {slot} 자리',
   'profile.empty': '비어 있음',
   'profile.otherIssues': '이 프로필의 다른 오류',
@@ -309,6 +311,8 @@ const ko = {
   'editor.deleteLabel': '레이어 삭제',
   'editor.canvasSize': '캔버스 {w}×{h}',
   'editor.notFound': '템플릿을 불러오지 못했어요: {message}',
+  'editor.reloadFailedLabel': '다시 불러오기 실패',
+  'editor.reloadFailed': '서버에서 다시 불러오지 못했어요: {message} 고치던 내용은 그대로예요.',
   'editor.duplicateTitle': '복제해서 편집할까요?',
   'editor.duplicateBody':
     '{id} 는 내장 템플릿이라 고칠 수 없어요. 이 프로젝트로 복제하고 {where} 이 복제본을 쓰게 바꿔요. 설정 변경은 저장할 때 함께 저장돼요.',

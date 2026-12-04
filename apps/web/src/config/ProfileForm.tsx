@@ -11,9 +11,10 @@ import {
 } from '@mintage/core/light'
 import { useQueries } from '@tanstack/react-query'
 import { useId, type ReactNode } from 'react'
+import { Link } from 'react-router'
 
 import { request } from '../api.ts'
-import { queryKeys, templatePath } from '../queries.ts'
+import { editorPath, queryKeys, templatePath } from '../queries.ts'
 import { t } from '../strings.ts'
 import { isObject, localizedValue, setLocalizedValue } from './edit.ts'
 
@@ -181,6 +182,9 @@ export function ProfileForm(props: ProfileFormProps) {
     preset ? presetSlots(preset, id === undefined ? undefined : docs[id]).map((s) => s.slot) : []
   const varsOf = (id: string | undefined) => (id !== undefined && docs[id] ? templateVars(docs[id]) : [])
   const slots = templateIds.length > 0 ? unique(templateIds.flatMap(slotsOf)) : slotsOf(undefined)
+  // 편집기 링크. 장이 있으면 첫 장의 조합으로 연다. 내장 템플릿이면 편집기가 먼저 복제를 묻는다.
+  const firstShotId = typeof shots[0]?.id === 'string' ? shots[0].id : undefined
+  const profileTemplate = shots.length > 0 ? shotTemplates[0] : templateOf(undefined)
   const varNames = unique([...templateIds.flatMap(varsOf), ...Object.keys(isObject(profile.vars) ? profile.vars : {})])
   const locales = preset?.localized ? (strings(profile.locales).length > 0 ? strings(profile.locales) : projectLocales) : []
 
@@ -244,6 +248,11 @@ export function ProfileForm(props: ProfileFormProps) {
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <h2 className="m-0 font-mono text-lg font-medium break-all">{name}</h2>
         <div className="flex flex-wrap gap-2.5">
+          {profileTemplate && (
+            <Link className="btn" to={editorPath(project, profileTemplate, { profile: name, shot: firstShotId ?? null })}>
+              {t('profile.editTemplate')}
+            </Link>
+          )}
           <button type="button" className="btn" onClick={onRename}>
             {t('profile.rename')}
           </button>
@@ -457,6 +466,15 @@ export function ProfileForm(props: ProfileFormProps) {
                         />
                       )}
                     </Field>
+                    {id && shotTemplates[index] && (
+                      <Link
+                        className="btn"
+                        aria-label={t('profile.editShotTemplate', { shot: id })}
+                        to={editorPath(project, shotTemplates[index]!, { profile: name, shot: id })}
+                      >
+                        {t('profile.editTemplate')}
+                      </Link>
+                    )}
                     <button
                       type="button"
                       className="btn"
