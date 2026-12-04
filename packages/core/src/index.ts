@@ -45,8 +45,8 @@ export { RenderError, renderTemplate } from './render/template.ts'
 export type { MissingInputs, RenderInput, RenderResult } from './render/template.ts'
 export { finishImage, pngChunkTypes } from './render/finish.ts'
 
-export { generateOutput } from './generate/index.ts'
-export type { GenerateContext, GeneratedFile } from './generate/index.ts'
+export { generateOutput, renderTemplateOutput, templateRenderInput } from './generate/index.ts'
+export type { GenerateContext, GeneratedFile, RenderOverrides } from './generate/index.ts'
 
 export { expandProfile, expandProject, outputKeyId } from './expand.ts'
 export { presetSlots, profileTemplateId, requiredSourceSlots } from './source-slots.ts'

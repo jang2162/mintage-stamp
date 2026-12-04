@@ -1,9 +1,9 @@
 import { generateOutput } from '@mintage/core'
-import type { ExpandedOutput, FontSet, GenerateContext, GeneratedFile, OutputFile } from '@mintage/core'
+import type { ExpandedOutput, GenerateContext, GeneratedFile, OutputFile } from '@mintage/core'
 import type { BlobStore } from './blobs.ts'
 import type { Db } from './db.ts'
-import { inTransaction, loadFontSet, loadProjectTemplates } from './reconcile.ts'
-import * as fontsRepo from './repo/fonts.ts'
+import { inTransaction, loadProjectTemplates } from './reconcile.ts'
+import { generateContext } from './render-input.ts'
 import * as jobs from './repo/jobs.ts'
 import type { JobRow } from './repo/jobs.ts'
 import * as outputs from './repo/outputs.ts'
@@ -29,7 +29,6 @@ export class JobQueue {
   #idleWaiters: (() => void)[] = []
   readonly #settledListeners = new Set<() => void>()
   readonly #stopListeners = new Set<() => void>()
-  #fonts: { key: string; set: Promise<FontSet> } | undefined
 
   constructor(deps: JobQueueDeps) {
     if (!Number.isInteger(deps.concurrency) || deps.concurrency < 1)
@@ -189,21 +188,7 @@ export class JobQueue {
     // 읽지 못한 템플릿은 「알 수 없는 템플릿」 대신 실제 원인으로 실패시킨다.
     const cause = out.templateId !== null ? loaded.errors[out.templateId] : undefined
     if (cause !== undefined) throw new Error(`템플릿을 읽을 수 없음: ${out.templateId}: ${cause}`)
-    return { loadBlob: async (hash) => blobs.get(hash), fonts: await this.#fontSet(), templates: loaded.templates }
-  }
-
-  /** 등록 폰트 해시가 같으면 이전 FontSet 을 다시 쓴다. */
-  #fontSet(): Promise<FontSet> {
-    const { db, blobs } = this.#deps
-    const key = JSON.stringify(fontsRepo.list(db))
-    if (this.#fonts?.key !== key) {
-      const set = loadFontSet(db, blobs).then((r) => r.fonts)
-      // 실패한 적재는 캐시에 남기지 않는다.
-      set.catch(() => {
-        if (this.#fonts?.set === set) this.#fonts = undefined
-      })
-      this.#fonts = { key, set }
-    }
-    return this.#fonts.set
+    // 미리보기 렌더와 같은 문맥(원본·자산·폰트)이다.
+    return generateContext(db, blobs, project, loaded.templates)
   }
 }

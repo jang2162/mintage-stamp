@@ -39,7 +39,7 @@ function usersOf(db: Db, project: string): (id: string) => TemplateUser[] {
 const sizeOf = (doc: TemplateDoc | undefined): [number, number] => doc?.size ?? [0, 0]
 
 /** 그 프로젝트 자산에 없는 asset 을 가리키는 이미지 레이어마다 이슈 하나. */
-function unknownAssets(db: Db, project: string, doc: TemplateDoc): ConfigIssue[] {
+export function unknownAssets(db: Db, project: string, doc: TemplateDoc): ConfigIssue[] {
   const known = assets.hashes(db, project)
   const issues: ConfigIssue[] = []
   doc.layers.forEach((l, i) => {

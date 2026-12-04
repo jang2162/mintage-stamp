@@ -27,6 +27,9 @@ const ctx: GenerateContext = {
     if (!blob) throw new Error(`no blob ${hash}`)
     return blob
   },
+  loadAsset: async (hash) => {
+    throw new Error(`no asset ${hash}`)
+  },
   fonts: new FontSet(await loadBundledFonts()),
   templates: builtinTemplates,
 }

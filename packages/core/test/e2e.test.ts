@@ -42,6 +42,9 @@ async function run(): Promise<{ errors: string[]; files: (GeneratedFile & { outp
       if (!blob) throw new Error(`no blob ${hash}`)
       return blob
     },
+    loadAsset: async (hash) => {
+      throw new Error(`no asset ${hash}`)
+    },
     fonts: new FontSet(fonts),
     templates: builtinTemplates,
   }

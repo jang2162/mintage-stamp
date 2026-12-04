@@ -30,7 +30,7 @@ function toInfo(o: outputs.OutputRow): OutputInfo {
  * sandbox CSP 를 주고(불투명 출처라 세션 쿠키를 실은 같은 출처 요청도 못 한다), 내용 추측을 끈다.
  * `<img src>` 미리보기는 CSP 와 무관하게 그대로 된다. 문서로 해석될 수 있는 형식은 아예 내려받기로 보낸다.
  */
-function blobHeaders(contentType: string, filename?: string): Record<string, string> {
+export function blobHeaders(contentType: string, filename?: string): Record<string, string> {
   const headers: Record<string, string> = {
     'content-type': contentType,
     'content-security-policy': "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox",

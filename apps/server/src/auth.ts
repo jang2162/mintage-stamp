@@ -11,7 +11,7 @@ export type { Scope }
 
 export type AppEnv = {
   Variables: {
-    deps: Required<Pick<AppDeps, 'config' | 'db'>> & Pick<AppDeps, 'blobs' | 'queue'>
+    deps: Required<Pick<AppDeps, 'config' | 'db' | 'renderLimiter'>> & Pick<AppDeps, 'blobs' | 'queue'>
     /** requireScope 를 지난 요청의 토큰 id. 관리자 토큰·웹 세션은 tokens 에 없어 null 이다. */
     tokenId: string | null
     /** requireScope 를 지난 요청의 토큰이 묶인 프로젝트. 모든 프로젝트 토큰·관리자 토큰·웹 세션은 null 이다. */
