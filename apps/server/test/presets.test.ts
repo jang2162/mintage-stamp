@@ -301,6 +301,23 @@ describe('custom presets', () => {
     expect((await call(app, 'GET', '/api/v1/presets/nope')).status).toBe(404)
   })
 
+  it('project token sees only its own project in usedBy', async () => {
+    const { app } = setup()
+    await project(app, 'alpha', { card: og })
+    await project(app, 'beta', { card: og })
+    const res = await call(app, 'POST', '/api/v1/tokens', JSON.stringify({ name: 'a', scope: 'read', project: 'alpha' }), {
+      'content-type': 'application/json',
+    })
+    const token = ((await res.json()) as { token: string }).token
+    const list = (await (await call(app, 'GET', '/api/v1/presets', undefined, {}, token)).json()) as PresetInfo[]
+    expect(list.find((p) => p.id === 'web/og')?.usedBy).toEqual([{ project: 'alpha', profile: 'card' }])
+    const one = (await (await call(app, 'GET', '/api/v1/presets/web%2Fog', undefined, {}, token)).json()) as PresetInfo
+    expect(one.usedBy).toEqual([{ project: 'alpha', profile: 'card' }])
+    // 모든 프로젝트 토큰은 그대로 전부 본다.
+    const all = (await (await call(app, 'GET', '/api/v1/presets')).json()) as PresetInfo[]
+    expect(all.find((p) => p.id === 'web/og')?.usedBy.map((u) => u.project)).toEqual(['alpha', 'beta'])
+  })
+
   it('text/plain table includes custom presets', async () => {
     const { app } = setup()
     await create(app)

@@ -13,6 +13,14 @@ function info(p: Preset, users: Map<string, PresetUser[]>): PresetInfo {
   return { ...p, builtin: !p.id.startsWith(CUSTOM_PRESET_PREFIX), usedBy: users.get(p.id) ?? [] }
 }
 
+/** 프로젝트 토큰에는 자기 프로젝트의 사용처만 보인다. 다른 프로젝트 이름을 알 필요가 없다(GET /projects 를 막은 것과 같은 이유). */
+function visibleUsers(c: Context<AppEnv>): Map<string, PresetUser[]> {
+  const users = presets.usersByPreset(c.get('deps').db)
+  const own = c.get('tokenProject')
+  if (own === null) return users
+  return new Map([...users].map(([id, list]) => [id, list.filter((u) => u.project === own)]))
+}
+
 function conflict(c: Context<AppEnv>, version: number) {
   const message =
     version === 0
@@ -39,7 +47,7 @@ export function presetRoutes(): Hono<AppEnv> {
     if (c.req.query('format') === 'table' || prefersText(c.req.header('accept'))) {
       return c.body(formatPresetTable(list), 200, { 'content-type': 'text/plain; charset=utf-8' })
     }
-    const users = presets.usersByPreset(db)
+    const users = visibleUsers(c)
     return c.json(list.map((p) => info(p, users)))
   })
 
@@ -49,7 +57,7 @@ export function presetRoutes(): Hono<AppEnv> {
     const id = c.req.param('id')
     const p = presets.presetRegistry(db).get(id)
     if (!p) return apiError(c, 404, 'not_found', `프리셋이 없다: ${id}`)
-    return c.json(info(p, presets.usersByPreset(db)))
+    return c.json(info(p, visibleUsers(c)))
   })
 
   // 쓰기는 custom/<name> 으로만 한다. 내장 프리셋은 읽기 전용이다.
