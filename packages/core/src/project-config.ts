@@ -5,6 +5,8 @@ import type { PresetRegistry } from './presets/types.ts'
 
 export type ShotDecl = {
   id: string
+  /** 이 장만 다른 템플릿을 쓸 때. 없으면 프로필의 template → 프리셋 기본. */
+  template?: string
   sources?: Record<string, string>
   vars?: Record<string, Localized<string>>
 }
@@ -63,6 +65,7 @@ const slots = z.record(z.string(), z.string())
 
 const shotSchema = z.strictObject({
   id: z.string().regex(/^[a-z0-9-]+$/, '소문자·숫자·하이픈만 쓸 수 있습니다'),
+  template: z.string().optional(),
   sources: slots.optional(),
   vars: vars.optional(),
 })
@@ -109,11 +112,15 @@ function crossCheck(c: ProjectConfig, presets: PresetRegistry, templateNames: Re
     const base = `profiles.${name}`
     // 레포 outputs 키와 같은 규칙이어야 레포가 받을 수 있다. / 가 들어가면 outputKeyId 도 깨진다.
     if (!SLOT_PATTERN.test(name)) add(base, `프로필 이름이 올바르지 않습니다(${SLOT_RULE}): ${name}`)
-    if (p.template?.startsWith('project/')) {
-      const tname = p.template.slice('project/'.length)
-      if (!SLOT_PATTERN.test(tname)) add(`${base}.template`, `프로젝트 템플릿 이름이 올바르지 않습니다(${SLOT_RULE}): ${p.template}`)
-      else if (!templateNames.has(tname)) add(`${base}.template`, `서버에 올라온 적 없는 프로젝트 템플릿입니다: ${p.template}`)
+    // 장의 template 도 프로필의 것과 같은 규칙이다.
+    const checkTemplate = (path: string, template: string | undefined) => {
+      if (!template?.startsWith('project/')) return
+      const tname = template.slice('project/'.length)
+      if (!SLOT_PATTERN.test(tname)) add(path, `프로젝트 템플릿 이름이 올바르지 않습니다(${SLOT_RULE}): ${template}`)
+      else if (!templateNames.has(tname)) add(path, `서버에 올라온 적 없는 프로젝트 템플릿입니다: ${template}`)
     }
+    checkTemplate(`${base}.template`, p.template)
+    p.shots?.forEach((s, i) => checkTemplate(`${base}.shots.${i}.template`, s.template))
     const preset = presets.get(p.preset)
     if (!preset) {
       add(`${base}.preset`, `알 수 없는 프리셋입니다: ${p.preset}`)

@@ -6,9 +6,10 @@ import type { DeviceSpec, OutputSpec, Preset, PresetRegistry } from './presets/t
 import { outputKeyId } from './output-key.ts'
 import type { OutputKey } from './output-key.ts'
 import type { ProjectConfig, ShotDecl } from './project-config.ts'
-import { presetSlots, profileTemplateId, sourceRef } from './source-slots.ts'
+import { pickSourceLocale, presetSlots, sourceRef } from './source-slots.ts'
 import { templateVars } from './template/schema.ts'
 import type { TemplateDoc } from './template/schema.ts'
+import { templateFor } from './template/select.ts'
 
 /** 원본 자리 → ('*' 또는 언어) → 원본 해시. 서버가 저장된 원본으로 만든다. */
 export { outputKeyId }
@@ -76,9 +77,13 @@ export function expandProfile(name: string, project: ProjectConfig, sources: Sou
         ? preset.outputs
         : preset.outputs.slice(0, 1)
 
-  const templateId = profileTemplateId(profile, preset)
-  const template = templateId !== null ? ctx.templates[templateId] : undefined
-  const templateHash = template ? sha256Hex(canonicalJson(template)) : null
+  // 템플릿은 장마다 다를 수 있어 조합마다 고른다. 같은 템플릿의 해시는 한 번만 구한다.
+  const hashes = new Map<string, string>()
+  const templateHashOf = (id: string, doc: TemplateDoc) => {
+    let h = hashes.get(id)
+    if (h === undefined) hashes.set(id, (h = sha256Hex(canonicalJson(doc))))
+    return h
+  }
 
   const bundle = preset.kind !== 'template'
   const results: ExpandedOutput[] = []
@@ -87,6 +92,9 @@ export function expandProfile(name: string, project: ProjectConfig, sources: Sou
     const lang = c.locale ?? project.defaultLocale
     const errors: string[] = []
     const notes: string[] = []
+    const templateId = templateFor(profile, c.shot ?? undefined, preset) ?? null
+    const template = templateId !== null ? ctx.templates[templateId] : undefined
+    const templateHash = templateId !== null && template ? templateHashOf(templateId, template) : null
 
     let device: DeviceSpec | undefined
     if (c.device !== null) {
@@ -120,21 +128,16 @@ export function expandProfile(name: string, project: ProjectConfig, sources: Sou
       const entry = sources[ref]
       // 공통 판만 있는 자리는 공통 판이 정상 경로다. 언어별 판이 있는 자리에서 공통 판으로 내려갈 때만 대체로 적는다.
       const localizedSlot = entry !== undefined && Object.keys(entry).some((k) => k !== '*')
-      const order: [string, string][] = [
-        [lang, ''],
-        ['*', localizedSlot ? `${ref}: ${lang} 없음 → 공통 판 사용` : ''],
-        [project.defaultLocale, `${ref}: ${lang} 없음 → ${project.defaultLocale} 판 사용`],
-      ]
-      const hit = entry ? order.find(([l]) => Object.hasOwn(entry, l)) : undefined
-      if (!hit) {
+      const used = pickSourceLocale(entry, lang, project.defaultLocale)
+      if (used === undefined) {
         if (optional) notes.push(`${ref} 없음`)
         else errors.push(`원본 ${ref} 이 없습니다 (자리 ${slot}, 언어 ${lang})`)
         continue
       }
-      const [used, note] = hit
       images[slot] = entry![used]
       usedSources[`${slot}@${used}`] = entry![used]
-      if (note) notes.push(note)
+      if (used === '*' && localizedSlot) notes.push(`${ref}: ${lang} 없음 → 공통 판 사용`)
+      else if (used !== lang && used !== '*') notes.push(`${ref}: ${lang} 없음 → ${project.defaultLocale} 판 사용`)
     }
 
     for (const base of outputs) {

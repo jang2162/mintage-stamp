@@ -61,6 +61,22 @@ describe('parseProjectConfig', () => {
     expect(parseProjectConfig(json, registry, { templateNames: ['card'] }).profiles['readme-banner']!.template).toBe('project/card')
   })
 
+  it('shot template must exist', () => {
+    const json = variant((m) => (m.profiles.appstore.shots[1].template = 'project/alt'))
+    expect(issuesOf(json).map((i) => i.path)).toEqual(['profiles.appstore.shots.1.template'])
+    const bad = variant((m) => (m.profiles.appstore.shots[0].template = 'project/bad name'))
+    expect(issuesOf(bad, { templateNames: ['bad name'] }).map((i) => i.path)).toEqual(['profiles.appstore.shots.0.template'])
+    const c = parseProjectConfig(json, registry, { templateNames: ['alt'] })
+    expect(c.profiles.appstore!.shots![1]!.template).toBe('project/alt')
+    expect(
+      parseProjectConfig(
+        variant((m) => (m.profiles.appstore.shots[0].template = 'builtin/appstore-frame')),
+        registry,
+        opts,
+      ),
+    ).toBeTruthy()
+  })
+
   it('project template names follow SLOT_PATTERN (R21)', () => {
     const tmpl = issuesOf(
       variant((m) => (m.profiles['readme-banner'].template = 'project/bad name')),

@@ -152,6 +152,46 @@ describe('expandProfile', () => {
     expect(reordered.fingerprint).toBe(a.fingerprint)
   })
 
+  it('shot template overrides profile template', () => {
+    const custom = { ...builtinTemplates['builtin/appstore-frame']!, size: [1290, 2796] as [number, number] }
+    const m = manifest()
+    m.profiles.appstore!.shots![1] = { ...m.profiles.appstore!.shots![1]!, template: 'project/alt' }
+    const out = expandProfile('appstore', m, sources(), { ...ctx, templates: { ...builtinTemplates, 'project/alt': custom } })
+    for (const o of out) {
+      expect(o.error, outputKeyId(o.key)).toBeUndefined()
+      expect(o.templateId).toBe(o.key.shot === 'list' ? 'project/alt' : 'builtin/appstore-frame')
+    }
+  })
+
+  it('fingerprint changes only for the shot whose template changed', () => {
+    const alt = { ...builtinTemplates['builtin/appstore-frame']! }
+    const altCtx = (doc: typeof alt) => ({ ...ctx, templates: { ...builtinTemplates, 'project/alt': doc } })
+    const m = manifest()
+    m.profiles.appstore!.shots![1] = { ...m.profiles.appstore!.shots![1]!, template: 'project/alt' }
+    const a = expandProfile('appstore', m, sources(), altCtx(alt))
+    const b = expandProfile(
+      'appstore',
+      m,
+      sources(),
+      altCtx({ ...alt, layers: [...alt.layers, { type: 'rect', x: 0, y: 0, w: 1, h: 1, fill: '#000' }] }),
+    )
+    expect(a.map((o) => outputKeyId(o.key))).toEqual(b.map((o) => outputKeyId(o.key)))
+    for (let i = 0; i < a.length; i++) {
+      expect(a[i].fingerprint).toMatch(/^[0-9a-f]{64}$/)
+      expect(a[i].fingerprint === b[i].fingerprint, outputKeyId(a[i].key)).toBe(a[i].key.shot === 'home')
+    }
+  })
+
+  it('missing shot template fails only that shot', () => {
+    const m = manifest()
+    m.profiles.appstore!.shots![0] = { ...m.profiles.appstore!.shots![0]!, template: 'project/gone' }
+    const out = expandProfile('appstore', m, sources(), ctx)
+    for (const o of out) {
+      if (o.key.shot === 'home') expect(o.error).toContain('project/gone')
+      else expect(o.error).toBeUndefined()
+    }
+  })
+
   it('fingerprint ignores output paths', () => {
     // 경로는 레포마다 다르므로 지문의 입력이 아니다. 지문을 입력에서 직접 다시 계산해 경로가 끼지 않았음을 고정한다.
     const [a] = expandProfile('readme-banner', manifest(), sources(), ctx)

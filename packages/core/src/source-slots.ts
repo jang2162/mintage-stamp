@@ -2,10 +2,14 @@ import type { Preset, PresetRegistry } from './presets/types.ts'
 import type { ProfileConfig, ProjectConfig } from './project-config.ts'
 import { templateSlots } from './template/schema.ts'
 import type { TemplateDoc } from './template/schema.ts'
+import { templateFor } from './template/select.ts'
 
-/** 템플릿 종류 프로필이 쓰는 템플릿 id. 프로필이 적지 않으면 프리셋의 기본 템플릿, 템플릿 종류가 아니면 null. */
+/**
+ * 프로필 단위로 본 템플릿 id(장의 template 은 보지 않는다). 프로필이 적지 않으면 프리셋의 기본 템플릿, 템플릿 종류가 아니면 null.
+ * 조합(장)마다 고를 때는 templateFor 를 쓴다.
+ */
 export function profileTemplateId(profile: ProfileConfig, preset: Preset): string | null {
-  return preset.kind === 'template' ? (profile.template ?? preset.defaultTemplate ?? null) : null
+  return templateFor(profile, undefined, preset) ?? null
 }
 
 /**
@@ -24,6 +28,15 @@ export function sourceRef(slot: string, mapping: Record<string, string>): string
 }
 
 /**
+ * 원본 자리의 어느 판을 쓸지: 그 언어 → 공통 판('*') → 기본 언어. 없으면 undefined.
+ * 전개와 「비어 있는 조합」 계산이 같은 순서를 쓴다.
+ */
+export function pickSourceLocale(entry: Record<string, string> | undefined, lang: string, defaultLocale: string): string | undefined {
+  if (!entry) return undefined
+  return [lang, '*', defaultLocale].find((l) => Object.hasOwn(entry, l))
+}
+
+/**
  * 설정이 꼭 있어야 하는 원본 자리와 그것을 쓰는 프로필(이름순). 전개(expand)와 같은 규칙이다 —
  * 모르는 프리셋·템플릿의 프로필은 전개가 오류로 알리므로 여기서는 자리를 더하지 않는다. optional 자리는 넣지 않는다.
  */
@@ -36,9 +49,9 @@ export function requiredSourceSlots(
   for (const [name, profile] of Object.entries(project.profiles)) {
     const preset = presets.get(profile.preset)
     if (!preset) continue
-    const templateId = profileTemplateId(profile, preset)
-    const slots = presetSlots(preset, templateId !== null ? templates[templateId] : undefined).filter((s) => !s.optional)
-    for (const shot of profile.shots ?? [null]) {
+    for (const shot of profile.shots ?? [undefined]) {
+      const templateId = templateFor(profile, shot, preset)
+      const slots = presetSlots(preset, templateId !== undefined ? templates[templateId] : undefined).filter((s) => !s.optional)
       const mapping: Record<string, string> = { ...profile.sources, ...shot?.sources }
       for (const { slot } of slots) {
         const ref = sourceRef(slot, mapping)

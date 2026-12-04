@@ -50,6 +50,9 @@ export type { GenerateContext, GeneratedFile } from './generate/index.ts'
 
 export { expandProfile, expandProject, outputKeyId } from './expand.ts'
 export { presetSlots, profileTemplateId, requiredSourceSlots } from './source-slots.ts'
+export { templateFor } from './template/select.ts'
+export { missingInputs, setShotSource, setTextValue, templateUsers } from './config-edit.ts'
+export type { MissingCombo } from './config-edit.ts'
 export type { ExpandContext, ExpandedOutput, OutputKey, SourceIndex } from './expand.ts'
 
 export { API_LEVEL } from './api.ts'

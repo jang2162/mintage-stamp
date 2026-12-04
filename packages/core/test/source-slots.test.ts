@@ -70,6 +70,25 @@ describe('requiredSourceSlots', () => {
     ])
   })
 
+  it('requiredSourceSlots follows shot template', () => {
+    const SINGLE = { size: [100, 100], layers: [{ type: 'image', slot: 'hero' }] } as TemplateDoc
+    const slots = requiredSourceSlots(
+      config({
+        a: {
+          preset: 'web/og',
+          template: 'project/single',
+          shots: [{ id: 'one' }, { id: 'two', template: 'project/hero', sources: { badge: 'badge-two' } }],
+        },
+      }),
+      builtinPresets,
+      { 'project/hero': IMAGE_TEMPLATE, 'project/single': SINGLE },
+    )
+    expect(slots).toEqual([
+      { slot: 'badge-two', profiles: ['a'] },
+      { slot: 'hero', profiles: ['a'] },
+    ])
+  })
+
   it('unknown preset or template contributes nothing', () => {
     const slots = requiredSourceSlots(
       config({ x: { preset: 'nope' }, y: { preset: 'web/og', template: 'project/missing' } }),
