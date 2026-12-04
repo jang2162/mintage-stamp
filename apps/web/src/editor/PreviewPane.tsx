@@ -46,10 +46,15 @@ export function PreviewPane(props: {
   template: TemplateDoc
   combo: Combo
   vars: Record<string, string>
+  /**
+   * 그 조합의 원본 매핑(자리 → 원본 이름, 저장 안 한 초안 기준). 서버는 저장된 매핑 대신 이것으로 원본을 찾는다 —
+   * 장의 캡처를 새 이름으로 올리고 아직 저장하지 않았어도 미리보기가 새 캡처를 그린다(R85).
+   */
+  sources?: Record<string, string>
   /** 좁은 화면에서 캔버스 탭을 보는 동안 숨긴다. */
   narrowHidden?: boolean
 }) {
-  const { project, template, combo, vars } = props
+  const { project, template, combo, vars, sources } = props
   const [view, setView] = useState<View>({ state: 'idle' })
   // 문서·조합·문구 중 하나라도 바뀌면 다시 그린다. 값으로 비교해야 같은 내용의 새 객체에 다시 부르지 않는다.
   const payload = combo.profile
@@ -60,6 +65,7 @@ export function PreviewPane(props: {
         locale: combo.locale,
         ...(combo.device !== undefined ? { device: combo.device } : {}),
         vars,
+        ...(sources && Object.keys(sources).length > 0 ? { sources } : {}),
       })
     : null
 

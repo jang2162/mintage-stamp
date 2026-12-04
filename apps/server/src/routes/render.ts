@@ -1,4 +1,4 @@
-import { MissingGlyphError, parseTemplate, RenderError, renderTemplateOutput, TemplateError } from '@mintage/core'
+import { MissingGlyphError, parseTemplate, RenderError, renderTemplateOutput, SLOT_PATTERN, TemplateError } from '@mintage/core'
 import type { MissingInputs, TemplateDoc } from '@mintage/core'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
@@ -20,6 +20,7 @@ const RenderBody = z.object({
   locale: z.string().optional(),
   device: z.string().optional(),
   vars: z.record(z.string(), z.string()).optional(),
+  sources: z.record(z.string(), z.string()).optional(),
 })
 
 /**
@@ -48,9 +49,14 @@ export function renderRoutes(): Hono<AppEnv> {
       const project = c.req.param('p')
       const parsed = RenderBody.safeParse(await bodyJson(c))
       if (!parsed.success) {
-        return apiError(c, 400, 'invalid_request', '본문은 { template, profile, shot?, locale?, device?, vars? } 이다')
+        return apiError(c, 400, 'invalid_request', '본문은 { template, profile, shot?, locale?, device?, vars?, sources? } 이다')
       }
-      const { template, vars, ...combo } = parsed.data
+      const { template, vars, sources, ...combo } = parsed.data
+      // 자리·원본 이름은 설정과 같은 규칙이다. 이름은 이 프로젝트의 원본 목록에서만 찾으므로 다른 프로젝트로 새지 않는다.
+      const badSources = Object.entries(sources ?? {})
+        .filter(([slot, name]) => !SLOT_PATTERN.test(slot) || !SLOT_PATTERN.test(name))
+        .map(([slot, name]) => ({ path: `sources.${slot}`, message: `자리·원본 이름이 올바르지 않다: ${slot} → ${name}` }))
+      if (badSources.length > 0) return apiError(c, 422, 'invalid_sources', '원본 매핑이 올바르지 않다', badSources)
       let doc: TemplateDoc
       try {
         doc = parseTemplate(template)
@@ -66,7 +72,7 @@ export function renderRoutes(): Hono<AppEnv> {
 
       try {
         const { file, missing } = await c.get('deps').renderLimiter.run(async () => {
-          const { out, input } = await buildRenderInput(db, blobs, project, combo, { template: doc, ...(vars ? { vars } : {}) })
+          const { out, input } = await buildRenderInput(db, blobs, project, combo, { template: doc, ...(vars ? { vars } : {}) }, sources)
           return renderTemplateOutput(out, { ...input, preview: true })
         })
         const header = missingHeader(missing)

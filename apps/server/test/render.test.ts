@@ -235,6 +235,36 @@ describe('preview render', () => {
     expect((await render(env, { template: env.template })).status).toBe(400)
   })
 
+  it('unsaved source mapping overrides the saved one for that render only', async () => {
+    const env = await withProject()
+    // 편집기가 장의 캡처를 새 원본 이름으로 올렸지만 매핑은 아직 저장하지 않았다.
+    expect((await env.send('PUT', `/api/v1/projects/${P}/sources/logo-alt`, { body: LOGO_PNG })).status).toBe(201)
+    const saved = await bytesOf(await render(env, { template: env.template, profile: 'banner' }))
+
+    const mapped = await render(env, { template: env.template, profile: 'banner', sources: { logo: 'logo-alt' } })
+    expect(mapped.status, await mapped.clone().text()).toBe(200)
+    expect(mapped.headers.get('x-mintage-missing')).toBeNull()
+    expect(Buffer.from(await bytesOf(mapped)).equals(Buffer.from(saved))).toBe(false)
+
+    // 매핑이 가리키는 원본이 없으면 그 자리는 빠진 것이다 — 저장된 logo 로 내려가지 않는다.
+    const absent = await render(env, { template: env.template, profile: 'banner', sources: { logo: 'logo-none' } })
+    expect(absent.status).toBe(200)
+    expect(absent.headers.get('x-mintage-missing')).toBe('slot:logo')
+
+    // 덮어쓰기는 그 요청에만 쓴다. 저장된 설정·다음 미리보기는 그대로다.
+    const after = await bytesOf(await render(env, { template: env.template, profile: 'banner' }))
+    expect(Buffer.from(after).equals(Buffer.from(saved))).toBe(true)
+  }, 60_000)
+
+  it('invalid source mapping names are 422', async () => {
+    const env = await withProject()
+    for (const sources of [{ logo: '../other/logo' }, { logo: '' }, { '../x': 'logo' }]) {
+      const res = await render(env, { template: env.template, profile: 'banner', sources })
+      expect(res.status, JSON.stringify(sources)).toBe(422)
+      expect((await errorOf(res)).code).toBe('invalid_sources')
+    }
+  })
+
   it('body over 1 MiB is 413', async () => {
     const env = await withProject()
     const res = await render(env, { template: env.template, profile: 'banner', vars: { title: 'x'.repeat(1024 * 1024) } })

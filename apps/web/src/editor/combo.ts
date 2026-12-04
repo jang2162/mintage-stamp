@@ -68,3 +68,11 @@ export function comboVars(config: ProjectConfig, combo: Combo): Record<string, s
   }
   return vars
 }
+
+/** 조합의 원본 매핑(자리 → 원본 이름). 장의 매핑이 프로필의 것을 덮는다(전개와 같은 규칙). */
+export function comboSources(config: ProjectConfig, combo: Combo): Record<string, string> {
+  const profile = config.profiles[combo.profile]
+  if (!profile) return {}
+  const shot = profile.shots?.find((s) => s.id === combo.shot)
+  return { ...profile.sources, ...shot?.sources }
+}

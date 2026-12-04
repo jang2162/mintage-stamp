@@ -24,7 +24,7 @@ import { editorPath, queryKeys, seg, templatePath, usageText } from '../queries.
 import { presetRegistry } from '../registry.ts'
 import { t, type StringKey } from '../strings.ts'
 import { Canvas, comboOutput } from './Canvas.tsx'
-import { comboDevices, comboLocales, comboUsers, comboVars, fitCombo } from './combo.ts'
+import { comboDevices, comboLocales, comboSources, comboUsers, comboVars, fitCombo } from './combo.ts'
 import { addLayer, assetLayer, type Size } from './layers.ts'
 import { LayersPanel } from './LayersPanel.tsx'
 import { MissingPanel } from './MissingPanel.tsx'
@@ -213,6 +213,7 @@ function Editor(props: {
   const { out } = comboOutput(state.config, registry, combo, state.template)
   const doc: Size = state.template.size ? { w: state.template.size[0], h: state.template.size[1] } : (out ?? { w: 1000, h: 1000 })
   const vars = useMemo(() => comboVars(state.config, combo), [state.config, combo])
+  const mapping = useMemo(() => comboSources(state.config, combo), [state.config, combo])
 
   async function uploadAsset(file: File): Promise<string | null> {
     setUploadError(null)
@@ -436,7 +437,14 @@ function Editor(props: {
             onFocused={clearFocus}
             uploadAsset={uploadAsset}
           />
-          <PreviewPane project={project} template={state.template} combo={combo} vars={vars} narrowHidden={tab !== 'preview'} />
+          <PreviewPane
+            project={project}
+            template={state.template}
+            combo={combo}
+            vars={vars}
+            sources={mapping}
+            narrowHidden={tab !== 'preview'}
+          />
         </div>
       </div>
 

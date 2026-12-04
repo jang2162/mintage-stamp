@@ -52,10 +52,14 @@ export class ComboError extends Error {
 
 export type RenderCombo = { profile: string; shot?: string; locale?: string; device?: string }
 
+/** 자리 → 원본 이름. 저장하지 않은 그 조합의 매핑(편집기가 장의 캡처를 새 이름으로 올린 뒤 등)으로 저장된 매핑을 덮는다. */
+export type SourceMapping = Record<string, string>
+
 /**
  * 현재 설정·원본으로 조합 하나를 전개하고 그 출력의 렌더 입력을 만든다. 초안 템플릿(overrides.template)은 그 조합이 고르는
  * 템플릿 자리에 넣고 전개하므로 초안에 새로 생긴 이미지 자리도 원본을 찾는다. 빼먹은 축(shot·locale·device)은 그 축의 첫 값이다.
  * 전개 오류(원본·문구 없음)는 막지 않는다 — 미리보기는 렌더러가 자리표시로 그린다. 입력 조립은 작업 큐와 같은 templateRenderInput 이다.
+ * sources 는 그 조합(장이 있으면 그 장, 없으면 프로필)의 매핑을 이 렌더에서만 덮는다. 이름은 이 프로젝트의 원본 목록에서만 찾는다.
  */
 export async function buildRenderInput(
   db: Db,
@@ -63,6 +67,7 @@ export async function buildRenderInput(
   project: string,
   combo: RenderCombo,
   overrides: RenderOverrides,
+  sources?: SourceMapping,
 ): Promise<{ out: ExpandedOutput; input: RenderInput }> {
   const stored = configs.current(db, project)
   if (!stored) throw new ComboError('프로젝트 설정이 없다')
@@ -74,13 +79,24 @@ export async function buildRenderInput(
     if (e instanceof ConfigError) throw new ComboError(`저장된 설정을 읽을 수 없다: ${e.message}`)
     throw e
   }
-  const profile = config.profiles[combo.profile]
+  let profile = config.profiles[combo.profile]
   if (!profile) throw new ComboError(`프로필이 없다: ${combo.profile}`)
   const preset = presets.get(profile.preset)
   if (preset?.kind !== 'template') throw new ComboError(`템플릿 프리셋이 아니라 그릴 수 없다: ${profile.preset}`)
 
   const templates = { ...loadProjectTemplates(db, blobs, project).templates }
-  const shot = combo.shot !== undefined ? profile.shots?.find((s) => s.id === combo.shot) : profile.shots?.[0]
+  let shot = combo.shot !== undefined ? profile.shots?.find((s) => s.id === combo.shot) : profile.shots?.[0]
+  if (sources && Object.keys(sources).length > 0) {
+    // 설정 사본만 고친다. 저장된 설정과 다른 조합은 그대로다.
+    if (shot) {
+      const patched = { ...shot, sources: { ...shot.sources, ...sources } }
+      profile = { ...profile, shots: profile.shots!.map((s) => (s === shot ? patched : s)) }
+      shot = patched
+    } else {
+      profile = { ...profile, sources: { ...profile.sources, ...sources } }
+    }
+    config = { ...config, profiles: { ...config.profiles, [combo.profile]: profile } }
+  }
   const templateId = templateFor(profile, shot, preset)
   if (overrides.template && templateId !== undefined) templates[templateId] = overrides.template
 

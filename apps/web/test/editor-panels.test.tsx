@@ -224,6 +224,30 @@ test('upload capture maps slot to shot and uploads locale version', async () => 
   expect(shots).toEqual([{ id: 'home', sources: { screen: 'screen-home' } }, { id: 'list' }])
 })
 
+test('preview carries the unsaved capture mapping', async () => {
+  const a = api({
+    extra: { 'PUT /projects/demo/sources/screen-home': { slot: 'screen-home', locale: 'en', version: 1, changed: true } },
+  })
+  const user = userEvent.setup()
+  renderEditor('/p/demo/templates/frame/edit?profile=appstore&shot=home&locale=en')
+  await pickLayer(user, /screen/)
+  await user.upload(
+    within(props()).getByLabelText('이 장의 캡처 올리기'),
+    new File([new Uint8Array([9])], 'home.png', { type: 'image/png' }),
+  )
+  await waitFor(() => expect(a.find('PUT', '/projects/demo/sources/screen-home')).toHaveLength(1))
+
+  // 매핑은 아직 저장하지 않았지만 미리보기는 그 매핑으로 그려 달라고 한다(R85).
+  const carried = () =>
+    a.find('POST', '/projects/demo/render').filter((c) => {
+      const sent = body(c) as { sources?: Record<string, string> }
+      return sent.sources?.screen === 'screen-home'
+    })
+  await waitFor(() => expect(carried().length).toBeGreaterThan(0), { timeout: 2000 })
+  expect(a.find('PUT', '/projects/demo/config')).toHaveLength(0)
+  expect(body(carried().at(-1)!)).toMatchObject({ profile: 'appstore', shot: 'home', locale: 'en', sources: { screen: 'screen-home' } })
+})
+
 test('missing panel jumps to combo', async () => {
   api({
     config: configOf({ shots: [{ id: 'home' }, { id: 'list', vars: { title: { ko: '목록' } } }] }),
