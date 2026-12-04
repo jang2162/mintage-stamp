@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { lazy, useEffect, useState } from 'react'
-import { BrowserRouter, Link, Route, Routes, useNavigate } from 'react-router'
+import { createBrowserRouter, Link, Outlet, RouterProvider, useNavigate, type RouteObject } from 'react-router'
 
 import { ApiRequestError, setLoginRedirect } from './api.ts'
 import { Shell } from './layout/Shell.tsx'
@@ -9,6 +9,7 @@ import { t } from './strings.ts'
 
 // 로그인 뒤 화면은 처음 열 때 받는다. 한 청크에 모두 담으면 빌드가 크기 경고를 낸다. 대기 화면은 Shell 의 Suspense 가 그린다.
 const Config = lazy(() => import('./pages/Config.tsx').then((m) => ({ default: m.Config })))
+const EditorPage = lazy(() => import('./editor/EditorPage.tsx').then((m) => ({ default: m.EditorPage })))
 const Connect = lazy(() => import('./pages/Connect.tsx').then((m) => ({ default: m.Connect })))
 const Outputs = lazy(() => import('./pages/Outputs.tsx').then((m) => ({ default: m.Outputs })))
 const Overview = lazy(() => import('./pages/Overview.tsx').then((m) => ({ default: m.Overview })))
@@ -46,36 +47,57 @@ function NotFound() {
   )
 }
 
-export function AppRoutes() {
+/** 라우터 밖에서는 navigate 를 못 쓰므로 모든 화면의 공통 부모로 둔다. */
+function Root() {
   return (
-    <Routes>
-      <Route path="/login" element={<Login />} />
-      <Route element={<Shell />}>
-        <Route index element={<Projects />} />
-        <Route path="presets" element={<Presets />} />
-        <Route path="tokens" element={<Tokens />} />
-        <Route path="p/:p">
-          <Route index element={<Overview />} />
-          <Route path="sources" element={<Sources />} />
-          <Route path="config" element={<Config />} />
-          <Route path="outputs" element={<Outputs />} />
-          <Route path="templates" element={<Templates />} />
-          <Route path="connect" element={<Connect />} />
-        </Route>
-        <Route path="*" element={<NotFound />} />
-      </Route>
-    </Routes>
+    <>
+      <LoginRedirect />
+      <Outlet />
+    </>
   )
 }
 
+/**
+ * 앱의 라우트. data router 라야 편집기가 useBlocker 로 저장 안 된 변경을 두고 떠나는 것을 막는다.
+ * 테스트는 같은 배열로 createMemoryRouter 를 만든다.
+ */
+export const routes: RouteObject[] = [
+  {
+    element: <Root />,
+    children: [
+      { path: '/login', element: <Login /> },
+      {
+        element: <Shell />,
+        children: [
+          { index: true, element: <Projects /> },
+          { path: 'presets', element: <Presets /> },
+          { path: 'tokens', element: <Tokens /> },
+          {
+            path: 'p/:p',
+            children: [
+              { index: true, element: <Overview /> },
+              { path: 'sources', element: <Sources /> },
+              { path: 'config', element: <Config /> },
+              { path: 'outputs', element: <Outputs /> },
+              { path: 'templates', element: <Templates /> },
+              { path: 'templates/:name/edit', element: <EditorPage builtin={false} /> },
+              { path: 'templates/builtin/:name/edit', element: <EditorPage builtin /> },
+              { path: 'connect', element: <Connect /> },
+            ],
+          },
+          { path: '*', element: <NotFound /> },
+        ],
+      },
+    ],
+  },
+]
+
 export function App() {
   const [queryClient] = useState(createQueryClient)
+  const [router] = useState(() => createBrowserRouter(routes))
   return (
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <LoginRedirect />
-        <AppRoutes />
-      </BrowserRouter>
+      <RouterProvider router={router} />
     </QueryClientProvider>
   )
 }

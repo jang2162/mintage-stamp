@@ -1,14 +1,15 @@
 import {
   presetSlots,
-  profileTemplateId,
+  templateFor,
   templateVars,
   type ConfigIssue,
   type PresetInfo,
   type ProfileConfig,
+  type ShotDecl,
   type TemplateDoc,
   type TemplateInfo,
 } from '@mintage/core/light'
-import { useQuery } from '@tanstack/react-query'
+import { useQueries } from '@tanstack/react-query'
 import { useId, type ReactNode } from 'react'
 
 import { request } from '../api.ts'
@@ -123,13 +124,23 @@ function ChoiceGroup(props: {
   )
 }
 
-function useTemplateDoc(project: string, id: string | null) {
-  return useQuery({
-    queryKey: queryKeys.templateDoc(project, id ?? ''),
-    queryFn: () => request<TemplateDoc>('GET', templatePath(project, id!)),
-    enabled: id !== null,
+/** 템플릿 id → 문서. 아직 못 받은(또는 못 읽은) 것은 빠진다. */
+function useTemplateDocs(project: string, ids: string[]): Record<string, TemplateDoc> {
+  const results = useQueries({
+    queries: ids.map((id) => ({
+      queryKey: queryKeys.templateDoc(project, id),
+      queryFn: () => request<TemplateDoc>('GET', templatePath(project, id)),
+    })),
   })
+  const docs: Record<string, TemplateDoc> = {}
+  ids.forEach((id, i) => {
+    const doc = results[i]?.data
+    if (doc) docs[id] = doc
+  })
+  return docs
 }
+
+const unique = (list: string[]) => [...new Set(list)]
 
 /** 자리 → 원본 매핑에 한 칸을 넣거나 뺀다. 모두 비면 undefined. */
 function setMapping(mapping: unknown, slot: string, ref: string): Obj | undefined {
@@ -155,14 +166,22 @@ export function ProfileForm(props: ProfileFormProps) {
   const preset = presets.find((p) => p.id === presetId)
   const isTemplate = preset?.kind === 'template'
   const isCustom = preset?.id === 'custom'
-  const templateId = preset ? profileTemplateId(profile as ProfileConfig, preset) : null
-  const templateDoc = useTemplateDoc(project, templateId).data
-  const slots = preset ? presetSlots(preset, templateDoc).map((s) => s.slot) : []
-  const varNames = [
-    ...new Set([...(templateDoc ? templateVars(templateDoc) : []), ...Object.keys(isObject(profile.vars) ? profile.vars : {})]),
-  ]
   const hasShots = Boolean(preset?.constraints) || Array.isArray(profile.shots)
   const shots = Array.isArray(profile.shots) ? profile.shots.map((s) => (isObject(s) ? s : {})) : []
+  // 장마다 템플릿이 다를 수 있다(core templateFor: 장 → 프로필 → 프리셋 기본). 장의 칸은 그 장의 템플릿을,
+  // 프로필의 칸(모든 장의 기본값)은 장들이 쓰는 템플릿을 모두 센다.
+  const templateOf = (shot: Obj | undefined) =>
+    preset ? templateFor(profile as ProfileConfig, shot as ShotDecl | undefined, preset) : undefined
+  const shotTemplates = shots.map((shot) => templateOf(shot))
+  const templateIds = unique(
+    (shots.length > 0 ? shotTemplates : [templateOf(undefined)]).filter((id): id is string => typeof id === 'string' && id !== ''),
+  )
+  const docs = useTemplateDocs(project, templateIds)
+  const slotsOf = (id: string | undefined) =>
+    preset ? presetSlots(preset, id === undefined ? undefined : docs[id]).map((s) => s.slot) : []
+  const varsOf = (id: string | undefined) => (id !== undefined && docs[id] ? templateVars(docs[id]) : [])
+  const slots = templateIds.length > 0 ? unique(templateIds.flatMap(slotsOf)) : slotsOf(undefined)
+  const varNames = unique([...templateIds.flatMap(varsOf), ...Object.keys(isObject(profile.vars) ? profile.vars : {})])
   const locales = preset?.localized ? (strings(profile.locales).length > 0 ? strings(profile.locales) : projectLocales) : []
 
   // 폼이 그리는 칸. 그 밖의 필드에 붙은 이슈는 위에 모아 보인다(JSON 보기에서 고친다).
@@ -213,8 +232,8 @@ export function ProfileForm(props: ProfileFormProps) {
   ]
   const template = typeof profile.template === 'string' ? profile.template : ''
   if (template && !templateOptions.includes(template)) templateOptions.push(template)
-  const varColumns = (value: (name: string) => unknown) =>
-    varNames.flatMap((v) => {
+  const varColumns = (names: string[], value: (name: string) => unknown) =>
+    names.flatMap((v) => {
       const own = value(v)
       const ls: (string | null)[] = locales.length > 0 ? locales : isObject(own) ? Object.keys(own) : [null]
       return ls.map((l) => ({ name: v, locale: l }))
@@ -378,7 +397,7 @@ export function ProfileForm(props: ProfileFormProps) {
         <div className="flex flex-col gap-2.5">
           <h3 className="m-0 text-sm">{t('profile.vars')}</h3>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4">
-            {varColumns((v) => (isObject(profile.vars) ? profile.vars[v] : undefined)).map(({ name: v, locale }) => (
+            {varColumns(varNames, (v) => (isObject(profile.vars) ? profile.vars[v] : undefined)).map(({ name: v, locale }) => (
               <Field key={`${v}\u0000${locale}`} label={locale === null ? v : `${v} · ${locale}`} issues={issuesAt(issues, `vars.${v}`)}>
                 {(a11y) => (
                   <input
@@ -418,6 +437,8 @@ export function ProfileForm(props: ProfileFormProps) {
             {shots.map((shot, index) => {
               const id = typeof shot.id === 'string' ? shot.id : ''
               const label = id || String(index + 1)
+              const shotSlots = slotsOf(shotTemplates[index])
+              const shotVars = unique([...varsOf(shotTemplates[index]), ...Object.keys(isObject(shot.vars) ? shot.vars : {})])
               return (
                 <li key={index} className="flex flex-col gap-3 rounded-[10px] border border-line p-3.5">
                   <div className="flex flex-wrap items-end gap-3">
@@ -446,7 +467,7 @@ export function ProfileForm(props: ProfileFormProps) {
                     </button>
                   </div>
                   <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-3">
-                    {slots.map((slot) => (
+                    {shotSlots.map((slot) => (
                       <Field
                         key={`s-${slot}`}
                         label={t('profile.shotSource', { shot: label, slot })}
@@ -466,7 +487,7 @@ export function ProfileForm(props: ProfileFormProps) {
                         )}
                       </Field>
                     ))}
-                    {varColumns((v) => (isObject(shot.vars) ? shot.vars[v] : undefined)).map(({ name: v, locale }) => (
+                    {varColumns(shotVars, (v) => (isObject(shot.vars) ? shot.vars[v] : undefined)).map(({ name: v, locale }) => (
                       <Field
                         key={`v-${v}\u0000${locale}`}
                         label={locale === null ? `${label} · ${v}` : `${label} · ${v} · ${locale}`}

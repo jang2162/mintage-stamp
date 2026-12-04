@@ -1,9 +1,9 @@
-import type { TemplateInfo } from '@mintage/core/light'
+import { builtinPresets, type PresetInfo, type TemplateInfo } from '@mintage/core/light'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { Templates } from '../src/pages/Templates.tsx'
-import { fakeApi, json, renderRoute } from './fake-api.tsx'
+import { fakeApi, json, renderRoute, type Call } from './fake-api.tsx'
 import { output } from './outputs-fixture.ts'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -46,14 +46,14 @@ test('template preview falls back to placeholder', async () => {
   expect(within(banner).queryByRole('img', { name: '1280×320 자리표시' })).toBeNull()
   const img = within(banner).getByRole('img', { name: 'builtin/banner-basic' })
   expect(img.getAttribute('src')).toBe('/api/v1/projects/demo/outputs/readme-banner%2F-%2F-%2Fen/files?name=readme-banner.png')
-  expect(within(banner).getByText('쓰는 프로필: readme-banner')).toBeTruthy()
+  expect(within(banner).getByText('쓰는 곳: readme-banner')).toBeTruthy()
 
   const frame = screen.getByText('project/frame-dark').closest('article')!
   expect(within(frame).queryByRole('img', { name: 'project/frame-dark' })).toBeNull()
   expect(within(frame).getByRole('img', { name: '1290×2796 자리표시' })).toBeTruthy()
 
   const og = screen.getByText('builtin/og-basic').closest('article')!
-  expect(within(og).getByText('쓰는 프로필 없음')).toBeTruthy()
+  expect(within(og).getByText('쓰는 곳 없음')).toBeTruthy()
 })
 
 test('template upload shows 422 issues', async () => {
@@ -115,4 +115,154 @@ test('template upload over an existing name sends its listed version', async () 
   expect(new Headers(put.init.headers).get('If-Match')).toBe('"v3"')
   expect(new Headers(put.init.headers).get('If-None-Match')).toBeNull()
   expect(await within(form).findByText('project/frame-dark 로 올렸어요(판 4).')).toBeTruthy()
+})
+
+const PRESETS: PresetInfo[] = builtinPresets.list().map((p) => ({ ...p, builtin: true, usedBy: [] }))
+const header = (call: Call, name: string) => new Headers(call.init.headers).get(name)
+const body = (call: Call) => JSON.parse(String(call.init.body)) as unknown
+
+function renderWithEditor() {
+  return renderRoute('/p/demo/templates', '/p/:p/templates', <Templates />, {
+    '/p/:p/templates/:name/edit': '프로젝트 편집기',
+    '/p/:p/templates/builtin/:name/edit': '내장 편집기',
+  })
+}
+
+test('templates list shows shot-level usage', async () => {
+  fakeApi({ 'GET /projects/demo/templates': TEMPLATES, 'GET /projects/demo/outputs': [], 'GET /presets': PRESETS })
+  renderTemplates()
+  const frame = (await screen.findByText('project/frame-dark')).closest('article')!
+  expect(within(frame).getByText('쓰는 곳: appstore(home, list)')).toBeTruthy()
+  // 「편집」 은 쓰는 첫 조합으로 연다.
+  const edit = within(frame).getByRole('link', { name: 'project/frame-dark 편집' })
+  expect(edit.getAttribute('href')).toBe('/p/demo/templates/frame-dark/edit?profile=appstore&shot=home')
+  const banner = screen.getByText('builtin/banner-basic').closest('article')!
+  expect(within(banner).getByRole('link', { name: 'builtin/banner-basic 편집' }).getAttribute('href')).toBe(
+    '/p/demo/templates/builtin/banner-basic/edit?profile=readme-banner',
+  )
+  // 내장 템플릿은 지울 수 없다.
+  expect(within(banner).queryByRole('button', { name: /삭제/ })).toBeNull()
+})
+
+test('delete in-use template shows users', async () => {
+  const a = fakeApi({
+    'GET /projects/demo/templates': TEMPLATES,
+    'GET /projects/demo/outputs': [],
+    'GET /presets': PRESETS,
+    'DELETE /projects/demo/templates/frame-dark': () =>
+      json(
+        {
+          error: { code: 'template_in_use', message: '쓰는 곳이 있다' },
+          usedBy: [
+            { profile: 'appstore', shots: ['home', 'list'] },
+            { profile: 'og', shots: null },
+          ],
+        },
+        409,
+      ),
+  })
+  const user = userEvent.setup()
+  renderTemplates()
+  const frame = (await screen.findByText('project/frame-dark')).closest('article')!
+  await user.click(within(frame).getByRole('button', { name: 'project/frame-dark 삭제' }))
+  const dialog = screen.getByRole('dialog', { name: 'project/frame-dark 삭제' })
+  await user.click(within(dialog).getByRole('button', { name: '삭제' }))
+
+  await waitFor(() => expect(a.find('DELETE', '/projects/demo/templates/frame-dark')).toHaveLength(1))
+  expect(header(a.find('DELETE', '/projects/demo/templates/frame-dark')[0]!, 'If-Match')).toBe('"v3"')
+  const alert = await within(dialog).findByRole('alert')
+  expect(alert.textContent).toContain('쓰는 곳이 있어 지울 수 없어요')
+  // 서버가 알린 쓰는 곳을 그대로 보인다(목록의 것이 아니라).
+  expect(within(alert).getByText('appstore(home, list)')).toBeTruthy()
+  expect(within(alert).getByText('og')).toBeTruthy()
+})
+
+test('delete unused template removes it', async () => {
+  const a = fakeApi({
+    'GET /projects/demo/templates': TEMPLATES,
+    'GET /projects/demo/outputs': [],
+    'GET /presets': PRESETS,
+    'DELETE /projects/demo/templates/frame-dark': () => new Response(null, { status: 204 }),
+  })
+  const user = userEvent.setup()
+  renderTemplates()
+  const frame = (await screen.findByText('project/frame-dark')).closest('article')!
+  await user.click(within(frame).getByRole('button', { name: 'project/frame-dark 삭제' }))
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '삭제' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(a.find('DELETE', '/projects/demo/templates/frame-dark')).toHaveLength(1)
+  // 목록을 다시 부른다.
+  expect(a.find('GET', '/projects/demo/templates').length).toBeGreaterThan(1)
+})
+
+test('duplicate builtin puts a project copy under a new name', async () => {
+  const doc = { size: [1280, 320], layers: [{ type: 'rect', fill: '#000' }] }
+  const a = fakeApi({
+    'GET /projects/demo/templates': TEMPLATES,
+    'GET /projects/demo/outputs': [],
+    'GET /presets': PRESETS,
+    'GET /templates/builtin/banner-basic': doc,
+    'PUT /projects/demo/templates/banner': () => json({ version: 1, outputs: 0, queued: 0, unchanged: 0, failed: 0, removed: 0 }, 201),
+  })
+  const user = userEvent.setup()
+  renderTemplates()
+  const banner = (await screen.findByText('builtin/banner-basic')).closest('article')!
+  await user.click(within(banner).getByRole('button', { name: 'builtin/banner-basic 복제' }))
+  const dialog = screen.getByRole('dialog', { name: 'builtin/banner-basic 복제' })
+  const input = within(dialog).getByLabelText('템플릿 이름')
+  await user.clear(input)
+  await user.type(input, 'banner')
+  await user.click(within(dialog).getByRole('button', { name: '복제' }))
+
+  await waitFor(() => expect(a.find('PUT', '/projects/demo/templates/banner')).toHaveLength(1))
+  const [put] = a.find('PUT', '/projects/demo/templates/banner')
+  expect(header(put!, 'If-None-Match')).toBe('*')
+  expect(body(put!)).toEqual(doc)
+  expect(await screen.findByText('builtin/banner-basic 를 project/banner 로 복제했어요.')).toBeTruthy()
+})
+
+test('duplicate onto a taken name says so', async () => {
+  fakeApi({
+    'GET /projects/demo/templates': TEMPLATES,
+    'GET /projects/demo/outputs': [],
+    'GET /presets': PRESETS,
+    'GET /projects/demo/templates/frame-dark': { size: [10, 10], layers: [] },
+    'PUT /projects/demo/templates/frame-dark': () =>
+      json({ error: { code: 'precondition_failed', message: '이미 있다' }, version: 3 }, 412),
+  })
+  const user = userEvent.setup()
+  renderTemplates()
+  const frame = (await screen.findByText('project/frame-dark')).closest('article')!
+  await user.click(within(frame).getByRole('button', { name: 'project/frame-dark 복제' }))
+  const dialog = screen.getByRole('dialog')
+  const input = within(dialog).getByLabelText('템플릿 이름')
+  await user.clear(input)
+  await user.type(input, 'frame-dark')
+  await user.click(within(dialog).getByRole('button', { name: '복제' }))
+  expect((await within(dialog).findByRole('alert')).textContent).toBe('이미 있는 이름이에요.')
+})
+
+test('new template creates an empty doc of the preset size and opens the editor', async () => {
+  const a = fakeApi({
+    'GET /projects/demo/templates': TEMPLATES,
+    'GET /projects/demo/outputs': [],
+    'GET /presets': PRESETS,
+    'PUT /projects/demo/templates/hero': () => json({ version: 1, outputs: 0, queued: 0, unchanged: 0, failed: 0, removed: 0 }, 201),
+  })
+  const user = userEvent.setup()
+  renderWithEditor()
+  const form = await screen.findByRole('form', { name: '새 템플릿' })
+  await user.type(within(form).getByLabelText('템플릿 이름'), 'hero')
+  const size = within(form).getByLabelText('크기') as HTMLSelectElement
+  const option = within(size)
+    .getAllByRole('option')
+    .find((o) => o.textContent?.includes('2064×2752'))!
+  await user.selectOptions(size, option)
+  await user.click(within(form).getByRole('button', { name: '만들기' }))
+
+  await waitFor(() => expect(a.find('PUT', '/projects/demo/templates/hero')).toHaveLength(1))
+  const [put] = a.find('PUT', '/projects/demo/templates/hero')
+  expect(header(put!, 'If-None-Match')).toBe('*')
+  expect(body(put!)).toEqual({ size: [2064, 2752], layers: [] })
+  expect(await screen.findByText('프로젝트 편집기')).toBeTruthy()
 })

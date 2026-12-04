@@ -14,6 +14,8 @@ export const queryKeys = {
   sourceVersions: (p: string, slot: string) => ['projects', p, 'sources', slot, 'versions'] as const,
   /** 템플릿 문서. 내장(builtin/…)은 프로젝트와 무관하지만 키를 하나로 두려고 프로젝트 아래에 둔다. */
   templateDoc: (p: string, id: string) => ['projects', p, 'templates', id] as const,
+  /** 값은 { doc, version }(내장은 version null). 편집기가 저장 판을 알아야 해서 templateDoc 과 값의 모양이 달라 키를 나눈다. */
+  templateWithVersion: (p: string, id: string) => ['projects', p, 'templates', id, 'withVersion'] as const,
   /** 값은 ConfigResponse(본문만, ETag 없음)다. 설정 화면이 ETag 와 함께 쓰려면 configWithEtag 를 쓴다. */
   config: (p: string) => ['projects', p, 'config'] as const,
   /** 값은 { data: ConfigResponse, etag }. 같은 GET 이지만 값의 모양이 config 와 달라 키를 나눈다 — 저장·되돌리기 뒤 둘 다 무효로 한다. */
@@ -30,4 +32,19 @@ export const seg = encodeURIComponent
 export function templatePath(p: string, id: string): string {
   const [kind, name = ''] = id.split(/\/(.*)/s)
   return kind === 'builtin' ? `/templates/builtin/${seg(name)}` : `/projects/${seg(p)}/templates/${seg(name)}`
+}
+
+/** 편집기 경로. at 이 있으면 그 조합으로 연다(빠진 축은 편집기가 첫 값으로 채운다). */
+export function editorPath(p: string, id: string, at?: { profile: string; shot?: string | null }): string {
+  const [kind, name = ''] = id.split(/\/(.*)/s)
+  const base = kind === 'builtin' ? `/p/${seg(p)}/templates/builtin/${seg(name)}/edit` : `/p/${seg(p)}/templates/${seg(name)}/edit`
+  if (!at) return base
+  const search = new URLSearchParams({ profile: at.profile })
+  if (at.shot) search.set('shot', at.shot)
+  return `${base}?${search}`
+}
+
+/** 쓰는 곳을 `appstore(home, list), og` 처럼. */
+export function usageText(users: { profile: string; shots: string[] | null }[]): string {
+  return users.map((u) => (u.shots ? `${u.profile}(${u.shots.join(', ')})` : u.profile)).join(', ')
 }

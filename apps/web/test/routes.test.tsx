@@ -3,9 +3,9 @@ import { render, screen } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { MemoryRouter } from 'react-router'
+import { createMemoryRouter, RouterProvider } from 'react-router'
 
-import { AppRoutes } from '../src/app.tsx'
+import { routes } from '../src/app.tsx'
 import { fakeApi } from './fake-api.tsx'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -23,9 +23,7 @@ test('a lazy page renders inside the shell', async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/tokens']}>
-        <AppRoutes />
-      </MemoryRouter>
+      <RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/tokens'] })} />
     </QueryClientProvider>,
   )
   expect(await screen.findByRole('heading', { level: 1, name: '토큰' })).toBeTruthy()

@@ -306,3 +306,41 @@ test('first load failure shows the error page', async () => {
   expect((await screen.findByRole('alert')).textContent).toContain('서버 오류')
   expect(screen.queryByRole('region', { name: '프로필 목록' })).toBeNull()
 })
+
+test('shot with its own template shows that template slots and vars', async () => {
+  const promo = {
+    size: [1320, 2868],
+    layers: [
+      { type: 'image', slot: 'badge' },
+      { type: 'text', var: 'subtitle', x: 0, y: 0, font: 'Pretendard', size: 40 },
+    ],
+  }
+  api({
+    'GET /projects/demo/config': () =>
+      withEtag({
+        version: 3,
+        config: {
+          ...CONFIG.config,
+          profiles: {
+            appstore: { preset: 'appstore', shots: [{ id: 'home' }, { id: 'promo', template: 'project/promo' }] },
+          },
+        },
+      }),
+    'GET /projects/demo/templates/promo': promo,
+  })
+  const user = userEvent.setup()
+  renderConfig()
+  const form = await openProfile(user, 'appstore')
+
+  // 장의 칸은 그 장이 쓰는 템플릿(core templateFor)의 자리·변수다.
+  expect(await within(form).findByLabelText('promo · badge 자리')).toBeTruthy()
+  expect(within(form).getByLabelText('promo · subtitle · ko')).toBeTruthy()
+  expect(within(form).queryByLabelText('promo · screen 자리')).toBeNull()
+  expect(within(form).getByLabelText('home · screen 자리')).toBeTruthy()
+  expect(within(form).queryByLabelText('home · badge 자리')).toBeNull()
+  expect(within(form).queryByLabelText('home · subtitle · ko')).toBeNull()
+  // 프로필 칸(모든 장의 기본값)은 장들이 쓰는 템플릿을 모두 센다.
+  expect(within(form).getByLabelText('screen 자리의 원본')).toBeTruthy()
+  expect(within(form).getByLabelText('badge 자리의 원본')).toBeTruthy()
+  expect(within(form).getByLabelText('subtitle · en')).toBeTruthy()
+})

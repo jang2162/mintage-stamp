@@ -235,3 +235,26 @@ test('file picker is keyboard-reachable and its visible control shows focus', as
   const theme = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src/theme.css'), 'utf8')
   expect(theme).toMatch(/\.focus-ring-within:has\(:focus-visible\)\s*\{[^}]*outline:/)
 })
+
+test('sources counts slots of a template only a shot uses', async () => {
+  const a = fakeApi({
+    'GET /projects/demo/config': {
+      version: 1,
+      config: {
+        locales: ['en'],
+        defaultLocale: 'en',
+        profiles: {
+          appstore: { preset: 'appstore', template: 'project/frame', shots: [{ id: 'home' }, { id: 'promo', template: 'project/promo' }] },
+        },
+      },
+    },
+    'GET /projects/demo/sources': [],
+    'GET /presets': PRESETS,
+    'GET /projects/demo/templates/frame': imageTemplate('screen'),
+    'GET /projects/demo/templates/promo': imageTemplate('badge'),
+  })
+  renderSources()
+  expect(within(await screen.findByRole('row', { name: /^badge/ })).getByText('appstore')).toBeTruthy()
+  expect(screen.getByRole('row', { name: /^screen/ })).toBeTruthy()
+  expect(a.find('GET', '/projects/demo/templates/promo')).toHaveLength(1)
+})

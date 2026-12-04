@@ -1,9 +1,8 @@
 import {
-  profileTemplateId,
   requiredSourceSlots,
   SLOT_PATTERN,
+  templateFor,
   type ConfigResponse,
-  type Preset,
   type PresetInfo,
   type PresetRegistry,
   type ProjectConfig,
@@ -20,6 +19,7 @@ import { Dialog } from '../components/Dialog.tsx'
 import { Tag } from '../components/Tag.tsx'
 import { formatSize, formatTime, shortHash, typeLabel } from '../format.ts'
 import { queryKeys, seg, templatePath } from '../queries.ts'
+import { presetRegistry } from '../registry.ts'
 import { t } from '../strings.ts'
 
 /** 공통 판(언어 없이 올린 원본)의 locale. 서버와 같은 값이다. */
@@ -29,18 +29,16 @@ type UploadResult = SourceInfo & { created: boolean }
 
 type Row = { slot: string; profiles: string[]; byLocale: Map<string, SourceInfo> }
 
-function toRegistry(list: PresetInfo[]): PresetRegistry {
-  const byId = new Map<string, Preset>(list.map((p) => [p.id, p]))
-  return { get: (id) => byId.get(id), list: () => [...byId.values()] }
-}
-
-/** 설정의 프로필이 쓰는 템플릿 id(builtin/… 또는 project/…). 생성기가 읽는 자리를 알려면 이 문서들이 필요하다. */
+/** 설정의 조합(장)이 쓰는 템플릿 id(builtin/… 또는 project/…). 생성기가 읽는 자리를 알려면 이 문서들이 필요하다. */
 function usedTemplateIds(config: ProjectConfig, presets: PresetRegistry): string[] {
   const ids = new Set<string>()
   for (const profile of Object.values(config.profiles)) {
     const preset = presets.get(profile.preset)
-    const id = preset ? profileTemplateId(profile, preset) : null
-    if (id !== null) ids.add(id)
+    if (!preset) continue
+    for (const shot of profile.shots ?? [undefined]) {
+      const id = templateFor(profile, shot, preset)
+      if (id !== undefined) ids.add(id)
+    }
   }
   return [...ids].sort()
 }
@@ -95,7 +93,7 @@ export function Sources() {
     queryKey: queryKeys.presets,
     queryFn: () => request<PresetInfo[]>('GET', '/presets'),
   })
-  const registry = presetList.data ? toRegistry(presetList.data) : null
+  const registry = presetList.data ? presetRegistry(presetList.data) : null
   const templateIds = config.data && registry ? usedTemplateIds(config.data.config, registry) : []
   // 읽지 못한 템플릿(지워진 project/… 등)은 전개가 그 산출물의 오류로 알리므로 여기서는 자리 없이 지나간다.
   const templateDocs = useQueries({
