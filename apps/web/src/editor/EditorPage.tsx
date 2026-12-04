@@ -19,6 +19,7 @@ import { JsonPane } from '../config/JsonEditor.tsx'
 import { editorPath, queryKeys, seg, templatePath, usageText } from '../queries.ts'
 import { presetRegistry } from '../registry.ts'
 import { t, type StringKey } from '../strings.ts'
+import { Canvas } from './Canvas.tsx'
 import { comboDevices, comboLocales, comboUsers, fitCombo } from './combo.ts'
 import { setTemplateAt, useEditor, type Combo, type EditorInit, type SaveResult } from './state.ts'
 
@@ -328,7 +329,7 @@ function Editor(props: {
             )
           }
         />
-        <CanvasPlaceholder template={state.template} />
+        <Canvas project={project} editor={editor} registry={registry} readOnly={readOnly} />
         <section
           aria-label={t('editor.props')}
           className="box-border flex min-w-0 flex-[1_1_280px] flex-col gap-3.5 border-l border-divider bg-[#111827] p-4 md:max-w-[320px]"
@@ -503,27 +504,6 @@ function LayerList(props: {
 }
 
 const toggle = (list: number[], i: number) => (list.includes(i) ? list.filter((x) => x !== i) : [...list, i])
-
-/** 캔버스 자리. 템플릿 좌표계의 비율만 그린다. */
-function CanvasPlaceholder({ template }: { template: TemplateDoc }) {
-  const [w, h] = template.size ?? [0, 0]
-  return (
-    <section
-      aria-label={t('editor.canvas')}
-      // 시안의 점 격자 배경. 캔버스(Task 6)가 이 칸을 채운다.
-      className="box-border flex min-w-0 flex-[999_1_480px] items-center justify-center bg-bg bg-[radial-gradient(var(--color-divider)_1px,transparent_1px)] bg-size-[20px_20px] p-7"
-    >
-      <div
-        className="flex max-h-[60vh] max-w-full items-center justify-center rounded border border-dashed border-line-strong text-xs text-muted"
-        style={
-          w > 0 && h > 0 ? { aspectRatio: `${w} / ${h}`, height: h >= w ? '60vh' : 'auto', width: w > h ? '100%' : 'auto' } : undefined
-        }
-      >
-        {w > 0 && h > 0 ? t('editor.canvasSize', { w, h }) : t('templates.sizeUnknown')}
-      </div>
-    </section>
-  )
-}
 
 function DuplicateDialog(props: {
   project: string

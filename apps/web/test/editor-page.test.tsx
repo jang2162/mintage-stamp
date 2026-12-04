@@ -46,6 +46,8 @@ function api(extra: Record<string, unknown> = {}) {
     'GET /presets': PRESETS,
     'GET /projects/demo/templates/frame': () => withEtag(FRAME, 3),
     'GET /templates/builtin/appstore-frame': BUILTIN,
+    'GET /fonts': [],
+    'GET /projects/demo/sources': [],
     ...extra,
   })
 }

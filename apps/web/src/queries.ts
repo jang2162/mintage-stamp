@@ -5,6 +5,8 @@
 export const queryKeys = {
   projects: ['projects'] as const,
   presets: ['presets'] as const,
+  /** 서버 글꼴 목록(FontInfo[]). 프로젝트와 무관하다. */
+  fonts: ['fonts'] as const,
   /** 값은 { data: CustomPresetResponse, etag }. 목록 아래에 둬서 presets 를 무효로 하면 함께 새로 불린다. */
   customPreset: (name: string) => ['presets', 'custom', name] as const,
   /** 토큰 목록. 발급 때 받은 평문은 어떤 키에도 넣지 않는다. */
