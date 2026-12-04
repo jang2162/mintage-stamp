@@ -1,7 +1,6 @@
 import {
   missingInputs,
   SLOT_PATTERN,
-  templateVars,
   type AssetInfo,
   type ConfigResponse,
   type MissingCombo,
@@ -61,6 +60,11 @@ async function loadConfig(project: string): Promise<{ data: ConfigResponse; etag
 
 function errorText(err: unknown): string {
   return err instanceof ApiRequestError ? err.message : t('error.network')
+}
+
+/** 글자 레이어가 쓰는 변수 — 편집기에 문구 칸이 있는 것. 색 자리({{…}})에만 쓰이는 변수는 칸이 없어 설정 화면에서 채운다. */
+function textLayerVars(doc: TemplateDoc): string[] {
+  return doc.layers.flatMap((l) => (l.type === 'text' ? [l.var] : []))
 }
 
 /** 템플릿 편집기: 위 막대(조합·되돌리기·저장), 레이어·캔버스·속성 세 칸. 경로의 검색어가 처음 조합이다. */
@@ -458,7 +462,7 @@ function Editor(props: {
           </div>
         </div>
 
-        {used && missing && <MissingPanel project={project} items={missing} layerVars={templateVars(state.template)} onPick={jumpTo} />}
+        {used && missing && <MissingPanel project={project} items={missing} layerVars={textLayerVars(state.template)} onPick={jumpTo} />}
 
         {confirming && (
           <Dialog title={t('editor.confirmTitle')} onClose={() => setConfirming(false)}>

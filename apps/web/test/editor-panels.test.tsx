@@ -358,6 +358,24 @@ test('missing var no layer uses links to config page', async () => {
   expect(links[0]!.textContent).toContain('subtitle')
 })
 
+test('missing color var links to config page', async () => {
+  // bg 는 색 자리({{bg}})에만 쓰인다 — 글자 레이어가 없어 편집기에서 채울 칸이 없으니 설정 화면으로 보낸다.
+  const doc: TemplateDoc = { ...FRAME, layers: [{ type: 'rect', fill: '{{bg}}', name: '배경' }, ...FRAME.layers.slice(1)] }
+  api({
+    extra: {
+      'GET /projects/demo/templates/frame': () => withEtag(doc, 3),
+      'GET /projects/demo/sources': [
+        { slot: 'screen', locale: '*', hash: 'a'.repeat(64), version: 1, contentType: 'image/png', updatedAt: '' },
+      ],
+    },
+  })
+  renderEditor('/p/demo/templates/frame/edit?profile=appstore&shot=home&locale=ko')
+  const panel = await screen.findByRole('region', { name: '비어 있는 조합' })
+  const links = await within(panel).findAllByRole('link', { name: /설정에서 채우기/ })
+  expect(links[0]!.getAttribute('href')).toBe('/p/demo/config')
+  expect(links[0]!.textContent).toContain('bg')
+})
+
 test('save confirm lists users and missing count', async () => {
   const a = api({ config: configOf({ shots: [{ id: 'home' }, { id: 'list', vars: { title: { ko: '목록' } } }] }) })
   const user = userEvent.setup()
