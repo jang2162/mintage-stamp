@@ -18,7 +18,7 @@ async function generateTemplate(out: ExpandedOutput, ctx: GenerateContext): Prom
   if (!doc) throw new Error(`알 수 없는 템플릿입니다: ${out.templateId}`)
   const images: Record<string, Uint8Array> = {}
   for (const [slot, hash] of Object.entries(out.images)) images[slot] = await ctx.loadBlob(hash)
-  const rendered = await renderTemplate({
+  const { png: rendered } = await renderTemplate({
     doc,
     width: out.output.width,
     height: out.output.height,

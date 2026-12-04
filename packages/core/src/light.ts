@@ -12,8 +12,22 @@ export { formatPresetTable } from './presets/table.ts'
 export { CUSTOM_PRESET_PREFIX, parsePresetDef } from './presets/custom.ts'
 export type { PresetDef } from './presets/custom.ts'
 export type { Preset, PresetRegistry } from './presets/types.ts'
-export { templateSlots, templateVars } from './template/schema.ts'
-export type { TemplateDoc } from './template/schema.ts'
+export { templateAssets, templateSlots, templateVars } from './template/schema.ts'
+export type {
+  DeviceFrameLayer,
+  Fill,
+  FontRef,
+  ImageLayer,
+  Layer,
+  LayerCommon,
+  LinearGradient,
+  RectLayer,
+  TemplateDoc,
+  TextLayer,
+} from './template/schema.ts'
+export { deviceScreenStyle, layerStyle } from './template/style.ts'
+export type { Style, StyleContext } from './template/style.ts'
+export { resolveFontNames } from './font-names.ts'
 export { outputKeyId } from './output-key.ts'
 export { presetSlots, profileTemplateId, requiredSourceSlots } from './source-slots.ts'
 export type { OutputKey } from './output-key.ts'

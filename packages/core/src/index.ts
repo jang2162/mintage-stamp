@@ -20,14 +20,29 @@ export type { PresetDef } from './presets/custom.ts'
 export type { DeviceSpec, OutputSpec, Preset, PresetKind, PresetRegistry } from './presets/types.ts'
 
 export { builtinTemplates } from './template/builtin.ts'
-export { parseTemplate, TemplateError, templateSlots, templateVars } from './template/schema.ts'
-export type { FontRef, Layer, TemplateDoc, TemplateIssue } from './template/schema.ts'
+export { parseTemplate, TemplateError, templateAssets, templateSlots, templateVars } from './template/schema.ts'
+export type {
+  DeviceFrameLayer,
+  Fill,
+  FontRef,
+  ImageLayer,
+  Layer,
+  LayerCommon,
+  LinearGradient,
+  RectLayer,
+  TemplateDoc,
+  TemplateIssue,
+  TextLayer,
+} from './template/schema.ts'
+export { deviceScreenStyle, layerStyle } from './template/style.ts'
+export type { Style, StyleContext } from './template/style.ts'
 
+export { resolveFontNames } from './font-names.ts'
 export { FontError, FontSet, loadBundledFonts, MissingGlyphError, parseFontFile } from './fonts.ts'
 export type { FontFace } from './fonts.ts'
 
 export { RenderError, renderTemplate } from './render/template.ts'
-export type { MissingInputs, RenderInput } from './render/template.ts'
+export type { MissingInputs, RenderInput, RenderResult } from './render/template.ts'
 export { finishImage, pngChunkTypes } from './render/finish.ts'
 
 export { generateOutput } from './generate/index.ts'

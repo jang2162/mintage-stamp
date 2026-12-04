@@ -2,17 +2,13 @@ import { readFile } from 'node:fs/promises'
 
 import * as fontkit from 'fontkit'
 
+import { FontError, resolveFontNames } from './font-names.ts'
 import { sha256Hex } from './hash.ts'
 import type { FontRef } from './template/schema.ts'
 
-export type FontFace = { name: string; weight: number; style: 'normal' | 'italic'; data: Uint8Array; hash: string }
+export { FontError } from './font-names.ts'
 
-export class FontError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = 'FontError'
-  }
-}
+export type FontFace = { name: string; weight: number; style: 'normal' | 'italic'; data: Uint8Array; hash: string }
 
 export class MissingGlyphError extends Error {
   readonly chars: string[]
@@ -77,11 +73,7 @@ export class FontSet {
   }
 
   resolve(ref: FontRef, locale: string): string[] {
-    if (typeof ref === 'string') return [ref]
-    if (Array.isArray(ref)) return [...ref]
-    const picked = ref[locale] ?? ref['*']
-    if (picked === undefined) throw new FontError(`언어 ${locale} 에 쓸 글꼴이 없습니다`)
-    return typeof picked === 'string' ? [picked] : [...picked]
+    return resolveFontNames(ref, locale)
   }
 
   #fontsNamed(name: string): fontkit.Font[] {

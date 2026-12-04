@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 
 /** 렌더 결과를 바꾸는 코어 변경마다 올린다. */
-export const RENDERER_VERSION = '1'
+export const RENDERER_VERSION = '2'
 
 export function sha256Hex(data: Uint8Array | string): string {
   return createHash('sha256').update(data).digest('hex')

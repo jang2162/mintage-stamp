@@ -7,7 +7,8 @@ import { builtinPresets } from '../src/presets/data.ts'
 import { RenderError, renderTemplate } from '../src/render/template.ts'
 import type { RenderInput } from '../src/render/template.ts'
 import { builtinTemplates } from '../src/template/builtin.ts'
-import type { TemplateDoc } from '../src/template/schema.ts'
+import { layerStyle } from '../src/template/style.ts'
+import type { LinearGradient, TemplateDoc } from '../src/template/schema.ts'
 
 const fixture = (p: string) => new Uint8Array(readFileSync(new URL(`./fixtures/${p}`, import.meta.url)))
 
@@ -19,6 +20,12 @@ const images = {
 }
 
 const fonts = new FontSet(await loadBundledFonts())
+
+async function rgba(png: Uint8Array, x: number, y: number): Promise<[number, number, number, number]> {
+  const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  const i = (y * info.width + x) * info.channels
+  return [data[i]!, data[i + 1]!, data[i + 2]!, data[i + 3]!]
+}
 
 async function pixel(png: Uint8Array, x: number, y: number): Promise<[number, number, number]> {
   const { data, info } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true })
@@ -50,7 +57,7 @@ const banner = (over: Partial<RenderInput> = {}): RenderInput => ({
 
 describe('renderTemplate', () => {
   it('renders banner at requested size', async () => {
-    const png = await renderTemplate(banner())
+    const { png } = await renderTemplate(banner())
     const meta = await sharp(png).metadata()
     expect([meta.format, meta.width, meta.height]).toEqual(['png', 1280, 320])
   })
@@ -64,7 +71,7 @@ describe('renderTemplate', () => {
         { type: 'image', slot: 'logo', x: 20, y: 20, w: 120, h: 120, fit: 'contain' },
       ],
     }
-    const png = await renderTemplate(banner({ doc, images: { logo: images.logoPng }, vars: {} }))
+    const { png } = await renderTemplate(banner({ doc, images: { logo: images.logoPng }, vars: {} }))
     const meta = await sharp(png).metadata()
     expect([meta.width, meta.height]).toEqual([1280, 320])
     // 문서 좌표 x=320 은 출력에서 x=640 이다.
@@ -81,7 +88,7 @@ describe('renderTemplate', () => {
       ],
     })
     const render = (fit: 'cover' | 'contain') =>
-      renderTemplate(banner({ doc: doc(fit), width: 400, height: 400, images: { wide: images.wide }, vars: {} }))
+      renderTemplate(banner({ doc: doc(fit), width: 400, height: 400, images: { wide: images.wide }, vars: {} })).then((r) => r.png)
 
     it('cover crops to fill the slot', async () => {
       const png = await render('cover')
@@ -104,7 +111,7 @@ describe('renderTemplate', () => {
   })
 
   it('banner title takes brand.foreground', async () => {
-    const png = await renderTemplate(
+    const { png } = await renderTemplate(
       banner({
         vars: { title: 'MMMMMMMM', 'brand.background': '#000000', 'brand.foreground': '#ffffff' },
         images: { logo: images.logoPng },
@@ -154,8 +161,8 @@ describe('renderTemplate', () => {
   })
 
   it('same input same bytes, without time or text chunks', async () => {
-    const a = await renderTemplate(banner())
-    const b = await renderTemplate(banner())
+    const { png: a } = await renderTemplate(banner())
+    const { png: b } = await renderTemplate(banner())
     expect(Buffer.compare(a, b)).toBe(0)
     const chunks = pngChunks(a)
     expect(chunks[0]).toBe('IHDR')
@@ -164,7 +171,7 @@ describe('renderTemplate', () => {
 
   it.each(['iphone-6.9', 'ipad-13'])('appstore-frame centers the device frame on %s', async (id) => {
     const device = builtinPresets.get('appstore')!.devices![id]!
-    const png = await renderTemplate({
+    const { png } = await renderTemplate({
       doc: builtinTemplates['builtin/appstore-frame']!,
       width: device.width,
       height: device.height,
@@ -191,5 +198,107 @@ describe('renderTemplate', () => {
     expect(Math.abs(left - (info.width - 1 - right))).toBeLessThanOrEqual(1)
     // 화면 이미지가 프레임 안에 들어 있다.
     expect(await pixel(png, Math.round(info.width / 2), y)).toEqual([0x00, 0xc8, 0x53])
+  })
+
+  const square = (layers: TemplateDoc['layers'], over: Partial<RenderInput> = {}) =>
+    renderTemplate(banner({ doc: { size: [400, 400], layers }, width: 400, height: 400, images: {}, vars: {}, ...over }))
+
+  it('rotated rect pixel lands where layerStyle says', async () => {
+    const rect = { type: 'rect', x: 100, y: 150, w: 200, h: 100, fill: '#ff0000', rotate: 30 } as const
+    const style = layerStyle(rect, { scale: { x: 1, y: 1 }, out: { w: 400, h: 400 }, vars: {}, fontFamilies: () => [] })
+    expect(style.transformOrigin).toBe('center')
+    const deg = Number(/^rotate\((-?[\d.]+)deg\)$/.exec(String(style.transform))![1])
+    const { png } = await square([{ type: 'rect', fill: '#ffffff' }, rect])
+    // 중심(200,200)을 기준으로 오른쪽 아래 꼭짓점(+100,+50)을 시계 방향으로 돌린 자리.
+    const rad = (deg * Math.PI) / 180
+    const corner = (k: number): [number, number] => {
+      const [dx, dy] = [100 * k, 50 * k]
+      return [Math.round(200 + dx * Math.cos(rad) - dy * Math.sin(rad)), Math.round(200 + dx * Math.sin(rad) + dy * Math.cos(rad))]
+    }
+    expect(await pixel(png, ...corner(0.94))).toEqual([255, 0, 0])
+    expect(await pixel(png, ...corner(1.06))).toEqual([255, 255, 255])
+    // 돌리지 않았다면 칠해졌을 꼭짓점 근처(296,246)는 비어 있다.
+    expect(await pixel(png, 296, 246)).toEqual([255, 255, 255])
+  })
+
+  it('gradient renders both end colors', async () => {
+    const fill: LinearGradient = {
+      type: 'linear',
+      angle: 90,
+      stops: [
+        { offset: 0, color: '#ff0000' },
+        { offset: 1, color: '#0000ff' },
+      ],
+    }
+    const { png } = await square([{ type: 'rect', fill }])
+    const [l, r] = [await pixel(png, 1, 200), await pixel(png, 398, 200)]
+    expect(l[0]).toBeGreaterThan(240)
+    expect(l[2]).toBeLessThan(15)
+    expect(r[2]).toBeGreaterThan(240)
+    expect(r[0]).toBeLessThan(15)
+  })
+
+  it('opacity halves alpha', async () => {
+    const { png } = await square([{ type: 'rect', fill: '#000000', opacity: 0.5 }])
+    const [, , , a] = await rgba(png, 200, 200)
+    expect(Math.abs(a - 128)).toBeLessThanOrEqual(2)
+  })
+
+  it('asset image renders', async () => {
+    const hash = 'a'.repeat(64)
+    const { png } = await square(
+      [
+        { type: 'rect', fill: '#ffffff' },
+        { type: 'image', asset: hash, x: 100, y: 100, w: 200, h: 200, fit: 'cover' },
+      ],
+      {
+        assets: { [hash]: { bytes: images.wide, contentType: 'image/png' } },
+      },
+    )
+    expect(await pixel(png, 200, 200)).toEqual([255, 0, 0])
+    expect(await pixel(png, 50, 50)).toEqual([255, 255, 255])
+  })
+
+  it('missing asset fails even in preview', async () => {
+    const layers = [{ type: 'image', asset: 'b'.repeat(64) }] as const
+    await expect(square([...layers])).rejects.toBeInstanceOf(RenderError)
+    await expect(square([...layers], { preview: true })).rejects.toBeInstanceOf(RenderError)
+  })
+
+  it('preview draws placeholder and reports missing', async () => {
+    const { png, missing } = await renderTemplate(banner({ images: {}, vars: {}, preview: true }))
+    expect(missing).toEqual({ slots: ['logo'], vars: ['brand.background', 'brand.foreground', 'title'] })
+    // banner-basic 의 logo 자리(문서 60,60~240,240 → 출력 64,64~256,256)는 회색 자리표시다.
+    expect(await pixel(png, 160, 160)).toEqual([0x47, 0x55, 0x69])
+  })
+
+  it('preview draws placeholder inside device frame', async () => {
+    const device = builtinPresets.get('appstore')!.devices!['iphone-6.9']!
+    const { png, missing } = await renderTemplate({
+      doc: builtinTemplates['builtin/appstore-frame']!,
+      width: device.width,
+      height: device.height,
+      images: {},
+      vars: {},
+      locale: 'en',
+      fonts,
+      device,
+      preview: true,
+    })
+    expect(missing).toEqual({ slots: ['screen'], vars: ['title'] })
+    const y = Math.round((device.height * (560 + 1050)) / 2796)
+    expect(await pixel(png, Math.round(device.width / 2), y)).toEqual([0x47, 0x55, 0x69])
+  })
+
+  it('non-preview still throws on missing var', async () => {
+    const error = await renderTemplate(
+      banner({ vars: { 'brand.background': '#ffffff', 'brand.foreground': '#111111' }, preview: false }),
+    ).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(RenderError)
+    expect((error as RenderError).missing).toEqual({ slots: [], vars: ['title'] })
+  })
+
+  it('complete input reports nothing missing', async () => {
+    expect((await renderTemplate(banner())).missing).toEqual({ slots: [], vars: [] })
   })
 })

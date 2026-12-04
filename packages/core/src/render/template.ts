@@ -5,8 +5,10 @@ import sharp from 'sharp'
 
 import type { FontSet } from '../fonts.ts'
 import type { DeviceSpec } from '../presets/types.ts'
-import { templateSlots, templateVars } from '../template/schema.ts'
+import { templateAssets, templateSlots, templateVars } from '../template/schema.ts'
 import type { Layer, TemplateDoc } from '../template/schema.ts'
+import { deviceScreenStyle, layerStyle } from '../template/style.ts'
+import type { Style, StyleContext } from '../template/style.ts'
 
 export type RenderInput = {
   doc: TemplateDoc
@@ -17,9 +19,15 @@ export type RenderInput = {
   locale: string
   fonts: FontSet
   device?: DeviceSpec
+  /** 템플릿에 박힌 그림. 키는 sha256. */
+  assets?: Record<string, { bytes: Uint8Array; contentType: string }>
+  /** 편집기 미리보기: 빠진 원본은 회색 자리표시, 빠진 문구는 빈 글자로 그리고 missing 으로 알린다. */
+  preview?: boolean
 }
 
 export type MissingInputs = { slots: string[]; vars: string[] }
+
+export type RenderResult = { png: Uint8Array; missing: MissingInputs }
 
 export class RenderError extends Error {
   readonly missing: MissingInputs
@@ -38,11 +46,7 @@ const el = (type: string, style: Record<string, unknown>, extra: Record<string, 
   props: { style, ...extra },
 })
 
-const PLACEHOLDER = /\{\{\s*([^{}\s]+)\s*\}\}/g
-
-function fill(value: string, vars: Record<string, string>): string {
-  return value.replace(PLACEHOLDER, (_, name: string) => vars[name]!)
-}
+const PLACEHOLDER_COLOR = '#475569'
 
 function isSvg(data: Uint8Array): boolean {
   const head = new TextDecoder().decode(data.subarray(0, 512)).trimStart()
@@ -55,116 +59,75 @@ async function dataUri(data: Uint8Array): Promise<string> {
   return `data:image/png;base64,${png.toString('base64')}`
 }
 
-type Scale = { sx: number; sy: number; s: number }
+/** 그림 자리: data URI 가 있으면 img, 없으면(미리보기의 빠진 원본) 같은 상자를 회색으로 칠한 div. */
+function picture(style: Style, uri: string | undefined): Node {
+  if (uri !== undefined) return el('img', style, { src: uri })
+  const { objectFit: _, ...box } = style
+  return el('div', { ...box, backgroundColor: PLACEHOLDER_COLOR })
+}
 
-async function layerNode(layer: Layer, input: RenderInput, k: Scale, uris: Map<string, string>): Promise<Node> {
-  const { sx, sy, s } = k
+function layerNode(
+  layer: Layer,
+  input: RenderInput,
+  ctx: StyleContext,
+  slotUris: Map<string, string>,
+  assetUris: Map<string, string>,
+): Node {
   switch (layer.type) {
     case 'rect':
-      return el('div', {
-        position: 'absolute',
-        left: (layer.x ?? 0) * sx,
-        top: (layer.y ?? 0) * sy,
-        width: layer.w === undefined ? input.width - (layer.x ?? 0) * sx : layer.w * sx,
-        height: layer.h === undefined ? input.height - (layer.y ?? 0) * sy : layer.h * sy,
-        backgroundColor: fill(layer.fill, input.vars),
-        borderRadius: (layer.radius ?? 0) * s,
-      })
+      return el('div', layerStyle(layer, ctx))
     case 'image':
-      return el(
-        'img',
-        {
-          position: 'absolute',
-          left: (layer.x ?? 0) * sx,
-          top: (layer.y ?? 0) * sy,
-          width: layer.w === undefined ? input.width - (layer.x ?? 0) * sx : layer.w * sx,
-          height: layer.h === undefined ? input.height - (layer.y ?? 0) * sy : layer.h * sy,
-          objectFit: layer.fit ?? 'contain',
-          borderRadius: (layer.radius ?? 0) * s,
-        },
-        { src: uris.get(layer.slot) },
-      )
+      return picture(layerStyle(layer, ctx), layer.slot !== undefined ? slotUris.get(layer.slot) : assetUris.get(layer.asset))
     case 'text': {
-      const value = input.vars[layer.var]!
-      const families = input.fonts.resolve(layer.font, input.locale)
-      input.fonts.assertCovers(value, families)
-      const left = layer.x * sx
-      return el(
-        'div',
-        {
-          position: 'absolute',
-          display: 'block',
-          left,
-          top: layer.y * sy,
-          width: layer.w === undefined ? input.width - left : layer.w * sx,
-          fontFamily: families.join(', '),
-          fontSize: layer.size * s,
-          fontWeight: layer.weight ?? 400,
-          color: fill(layer.color ?? '#000000', input.vars),
-          textAlign: layer.align ?? 'left',
-          lineHeight: layer.lineHeight ?? 1.2,
-          ...(layer.maxLines === undefined ? {} : { lineClamp: layer.maxLines }),
-        },
-        { children: value },
-      )
+      const value = input.vars[layer.var] ?? ''
+      input.fonts.assertCovers(value, ctx.fontFamilies(layer))
+      return el('div', layerStyle(layer, ctx), { children: value })
     }
-    case 'device-frame': {
-      const device = input.device
-      if (!device) throw new RenderError('device-frame 레이어를 그리려면 기기(device)가 필요합니다')
-      // 프레임 바깥 상자는 기기 화면 비율을 따른다. 프레임 값(radius·bezel)은 화면 픽셀 단위라 같은 배율로 줄인다.
-      const height = layer.h * sy
-      const width = (height * device.width) / device.height
-      const f = height / device.height
-      const { radius, bezel, color } = device.frame
-      return el(
-        'div',
-        {
-          position: 'absolute',
-          display: 'flex',
-          left: layer.x * sx,
-          top: layer.y * sy,
-          width,
-          height,
-          boxSizing: 'border-box',
-          padding: bezel * f,
-          backgroundColor: color,
-          borderRadius: radius * f,
-        },
-        {
-          children: [
-            el(
-              'img',
-              { width: '100%', height: '100%', objectFit: 'cover', borderRadius: Math.max(0, radius - bezel) * f },
-              { src: uris.get(layer.slot) },
-            ),
-          ],
-        },
-      )
-    }
+    case 'device-frame':
+      return el('div', layerStyle(layer, ctx), { children: [picture(deviceScreenStyle(layer, ctx), slotUris.get(layer.slot))] })
   }
 }
 
-export async function renderTemplate(input: RenderInput): Promise<Uint8Array> {
+export async function renderTemplate(input: RenderInput): Promise<RenderResult> {
   const { doc, width, height } = input
   const missing: MissingInputs = {
     slots: templateSlots(doc).filter((s) => input.images[s] === undefined),
     vars: templateVars(doc).filter((v) => input.vars[v] === undefined),
   }
-  if (missing.slots.length > 0 || missing.vars.length > 0) {
+  if (!input.preview && (missing.slots.length > 0 || missing.vars.length > 0)) {
     const names = [...missing.slots.map((s) => `이미지 ${s}`), ...missing.vars.map((v) => `변수 ${v}`)]
     throw new RenderError(`렌더에 필요한 값이 없습니다: ${names.join(', ')}`, missing)
   }
+  // 자산은 템플릿 저장 때 있는지 확인한 값이라 빠졌으면 미리보기여도 서버 쪽 결함이다. 자리표시로 덮지 않는다.
+  const missingAssets = templateAssets(doc).filter((a) => input.assets?.[a] === undefined)
+  if (missingAssets.length > 0) throw new RenderError(`템플릿이 쓰는 자산이 없습니다: ${missingAssets.join(', ')}`)
+  if (doc.layers.some((l) => l.type === 'device-frame') && !input.device) {
+    throw new RenderError('device-frame 레이어를 그리려면 기기(device)가 필요합니다')
+  }
 
   const [docW, docH] = doc.size ?? [width, height]
-  const sx = width / docW
-  const sy = height / docH
-  const scale: Scale = { sx, sy, s: Math.min(sx, sy) }
+  const ctx: StyleContext = {
+    scale: { x: width / docW, y: height / docH },
+    out: { w: width, h: height },
+    vars: input.vars,
+    ...(input.device
+      ? {
+          deviceAspect: input.device.width / input.device.height,
+          deviceFrame: { height: input.device.height, ...input.device.frame },
+        }
+      : {}),
+    fontFamilies: (layer) => input.fonts.resolve(layer.font, input.locale),
+  }
 
-  const uris = new Map<string, string>()
-  for (const slot of templateSlots(doc)) uris.set(slot, await dataUri(input.images[slot]!))
+  const slotUris = new Map<string, string>()
+  for (const slot of templateSlots(doc)) {
+    const data = input.images[slot]
+    if (data !== undefined) slotUris.set(slot, await dataUri(data))
+  }
+  const assetUris = new Map<string, string>()
+  for (const hash of templateAssets(doc)) assetUris.set(hash, await dataUri(input.assets![hash]!.bytes))
 
-  const children: Node[] = []
-  for (const layer of doc.layers) children.push(await layerNode(layer, input, scale, uris))
+  const children = doc.layers.map((layer) => layerNode(layer, input, ctx, slotUris, assetUris))
 
   const root = el('div', { display: 'flex', position: 'relative', width, height }, { children })
   const svg = await satori(root, {
@@ -173,5 +136,5 @@ export async function renderTemplate(input: RenderInput): Promise<Uint8Array> {
     fonts: input.fonts.faces().map((f) => ({ name: f.name, data: Buffer.from(f.data), weight: f.weight as FontWeight, style: f.style })),
   })
   const png = new Resvg(svg, { fitTo: { mode: 'width', value: width }, font: { loadSystemFonts: false } }).render().asPng()
-  return new Uint8Array(png)
+  return { png: new Uint8Array(png), missing }
 }

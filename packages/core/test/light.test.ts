@@ -30,6 +30,13 @@ describe('@mintage/core/light', () => {
     expect(specs.filter((s) => HEAVY.some((h) => s === h || s.startsWith(h)))).toEqual([])
   })
 
+  it('light does not import fontkit', () => {
+    const entry = resolve(dirname(fileURLToPath(import.meta.url)), '../src/light.ts')
+    expect([...externalSpecifiers(entry)].filter((s) => s.startsWith('fontkit'))).toEqual([])
+    expect(typeof light.layerStyle).toBe('function')
+    expect(light.resolveFontNames({ ko: 'A', '*': 'B' }, 'en')).toEqual(['B'])
+  })
+
   it('exposes the lightweight surface', () => {
     expect(Object.keys(light).sort()).toEqual(
       [
@@ -42,6 +49,8 @@ describe('@mintage/core/light', () => {
         'builtinPresets',
         'formatPresetTable',
         'groupOutputsByProfile',
+        'deviceScreenStyle',
+        'layerStyle',
         'outputKeyId',
         'parsePresetDef',
         'parseProjectConfig',
@@ -50,10 +59,12 @@ describe('@mintage/core/light', () => {
         'profileAxes',
         'profileTemplateId',
         'requiredSourceSlots',
+        'resolveFontNames',
         'resolveOutputPath',
         'sha256Hex',
         'suggestOutputPath',
         'suggestOutputs',
+        'templateAssets',
         'templateSlots',
         'templateVars',
       ].sort(),
