@@ -121,6 +121,35 @@ test('all-projects token is issued without a project', async () => {
   expect(JSON.parse(api.find('POST', '/tokens')[0].init.body as string)).toEqual({ name: 'laptop', scope: 'push' })
 })
 
+test('copied notice resets for a newly issued token', async () => {
+  let n = 0
+  fakeApi({
+    ...ROUTES,
+    'POST /tokens': () => {
+      n += 1
+      return json({ id: `new-${n}`, name: `ci-${n}`, scope: 'read', project: null, token: `${SECRET}-${n}` }, 201)
+    },
+  })
+  const user = userEvent.setup()
+  renderRoute('/tokens', '/tokens', <Tokens />)
+  const form = await screen.findByRole('form', { name: '새 토큰' })
+  const issue = async (name: string) => {
+    await user.clear(within(form).getByLabelText('이름'))
+    await user.type(within(form).getByLabelText('이름'), name)
+    await user.click(within(form).getByRole('button', { name: '발급' }))
+  }
+
+  await issue('ci-1')
+  const first = (await screen.findByText(`${SECRET}-1`)).closest('section')!
+  await user.click(within(first).getByRole('button', { name: '복사' }))
+  expect(await within(first).findByText('복사했어요.')).toBeTruthy()
+
+  // 두 번째 토큰은 아직 복사하지 않았다. 앞 토큰의 「복사했어요」 가 남으면 안 된다.
+  await issue('ci-2')
+  const second = (await screen.findByText(`${SECRET}-2`)).closest('section')!
+  expect(within(second).queryByText('복사했어요.')).toBeNull()
+})
+
 test('revoke asks confirmation', async () => {
   const api = fakeApi({ ...ROUTES, 'DELETE /tokens/t2': () => new Response(null, { status: 204 }) })
   const user = userEvent.setup()

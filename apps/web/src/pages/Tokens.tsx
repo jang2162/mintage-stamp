@@ -34,7 +34,8 @@ export function Tokens() {
       </header>
 
       <IssueForm onIssued={setIssued} />
-      {issued && <Secret issued={issued} />}
+      {/* 토큰마다 새로 그려 앞 토큰의 「복사했어요」 가 새 토큰에 남지 않게 한다. */}
+      {issued && <Secret key={issued.id} issued={issued} />}
 
       {tokens.isPending && <p className="m-0 text-muted">{t('page.loading')}</p>}
       {tokens.isError && (
