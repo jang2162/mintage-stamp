@@ -21,6 +21,7 @@ It is for developers and coding agents who maintain app or project branding in a
 - Localize outputs per language with the `locales` setting.
 - Pull results into fixed paths and track them in `mintage-lock.json`, so `mintage status` shows what is out of date.
 - Manage projects, sources, configuration, outputs and tokens from the server's web admin.
+- Edit templates on a canvas in the browser and compare every change with the server's real render.
 - Let coding agents drive everything through the server's `/llms.txt`.
 
 ## Installation
@@ -120,7 +121,35 @@ To pull a project's outputs into another repository:
 
 Open the server's address in a browser to use the web admin. Sign in with the server's admin token (`MINTAGE_ADMIN_TOKEN`). The browser keeps only a session cookie, never the token.
 
-From the web admin you can create projects, upload sources, edit profiles, watch outputs render, issue `read` or `push` tokens for a project, and copy a ready `mintage.json` from the **레포 연결** (Connect a repo) page. The screens are in Korean.
+From the web admin you can create projects, upload sources, edit profiles and templates, watch outputs render, issue `read` or `push` tokens for a project, and copy a ready `mintage.json` from the **레포 연결** (Connect a repo) page. The screens are in Korean.
+
+### Template editor
+
+The editor shows one combination of profile, shot, locale and device at a time. Open it in either of these ways:
+
+- On the **템플릿** (Templates) page, select a template.
+- On the **설정 · 프로필** (Configuration) page, select **템플릿 편집** (Edit template) next to a profile or a shot.
+
+A built-in template is read-only. Select **복제해서 편집** (Duplicate and edit) to copy it into the project. When you save, the shot (or the profile, if it has no shots) switches to the copy.
+
+In the editor you can do the following:
+
+- Move, resize and rotate layers on the canvas. Hold Shift to keep the ratio while resizing, or to rotate in 15° steps.
+- Add text, images, rectangles and device frames. An image shows a source slot or an uploaded asset. A rectangle takes a solid color or a linear gradient.
+- Drop an image file on the canvas to add it where you dropped it.
+- Type the text for the current shot and locale in the properties panel.
+- Fill an empty combination from the **비어 있는 조합** (Missing combinations) list. Select an entry to jump to the text field or the capture upload it needs.
+
+The canvas is an approximation. The **서버 렌더** (Server render) preview is the exact file the server will produce. It refreshes 0.5 seconds after your last change.
+
+Select **저장** (Save) to save the template and the project configuration together. Each one is checked by version, so an edit made elsewhere in the meantime is never overwritten without asking you.
+
+| Key | Action |
+| --- | --- |
+| Arrow keys | Move the selected layers 1 px (10 px with Shift) |
+| Delete | Delete the selected layers |
+| Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z | Undo, redo (up to 100 steps) |
+| Cmd/Ctrl+D | Duplicate the selected layers |
 
 ## Commands
 
