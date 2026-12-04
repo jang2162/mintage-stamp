@@ -396,6 +396,23 @@ test('reorder by buttons is keyboard reachable', async () => {
   expect(names()).toEqual(['사각형 · 배경', '글자 · title', '기기 프레임 · screen'])
 })
 
+test('opening the rename field alone is not an unsaved change', async () => {
+  api()
+  const user = userEvent.setup()
+  renderEditor('/p/demo/templates/frame/edit?profile=appstore&shot=home')
+  await pickLayer(user, /title/)
+  const layers = screen.getByRole('region', { name: '레이어' })
+  const save = screen.getByRole('button', { name: '저장' })
+  expect((save as HTMLButtonElement).disabled).toBe(true)
+  await user.click(within(layers).getByRole('button', { name: '이름 바꾸기' }))
+  const name = within(layers).getByLabelText('레이어 이름')
+  expect((save as HTMLButtonElement).disabled).toBe(true)
+  await user.type(name, 'x')
+  expect((save as HTMLButtonElement).disabled).toBe(false)
+  await user.type(name, '{Backspace}')
+  expect((save as HTMLButtonElement).disabled).toBe(true)
+})
+
 test('layer list renames, locks, duplicates and adds layers', async () => {
   const a = api()
   const user = userEvent.setup()

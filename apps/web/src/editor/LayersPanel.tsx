@@ -255,7 +255,7 @@ function RenameField({ initial, onDone }: { initial: string; onDone: (name: stri
     done.current = true
     onDone(name)
   }
-  usePendingEdit(true, () => finish(value.trim()))
+  usePendingEdit(value.trim() !== initial.trim(), () => finish(value.trim()))
   return (
     <input
       aria-label={t('editor.layerName')}
