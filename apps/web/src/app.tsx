@@ -1,20 +1,22 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { lazy, useEffect, useState } from 'react'
 import { BrowserRouter, Link, Route, Routes, useNavigate } from 'react-router'
 
 import { ApiRequestError, setLoginRedirect } from './api.ts'
 import { Shell } from './layout/Shell.tsx'
-import { Config } from './pages/Config.tsx'
-import { Connect } from './pages/Connect.tsx'
 import { Login } from './pages/Login.tsx'
-import { Outputs } from './pages/Outputs.tsx'
-import { Overview } from './pages/Overview.tsx'
-import { Presets } from './pages/Presets.tsx'
-import { Projects } from './pages/Projects.tsx'
-import { Sources } from './pages/Sources.tsx'
-import { Templates } from './pages/Templates.tsx'
-import { Tokens } from './pages/Tokens.tsx'
 import { t } from './strings.ts'
+
+// 로그인 뒤 화면은 처음 열 때 받는다. 한 청크에 모두 담으면 빌드가 크기 경고를 낸다. 대기 화면은 Shell 의 Suspense 가 그린다.
+const Config = lazy(() => import('./pages/Config.tsx').then((m) => ({ default: m.Config })))
+const Connect = lazy(() => import('./pages/Connect.tsx').then((m) => ({ default: m.Connect })))
+const Outputs = lazy(() => import('./pages/Outputs.tsx').then((m) => ({ default: m.Outputs })))
+const Overview = lazy(() => import('./pages/Overview.tsx').then((m) => ({ default: m.Overview })))
+const Presets = lazy(() => import('./pages/Presets.tsx').then((m) => ({ default: m.Presets })))
+const Projects = lazy(() => import('./pages/Projects.tsx').then((m) => ({ default: m.Projects })))
+const Sources = lazy(() => import('./pages/Sources.tsx').then((m) => ({ default: m.Sources })))
+const Templates = lazy(() => import('./pages/Templates.tsx').then((m) => ({ default: m.Templates })))
+const Tokens = lazy(() => import('./pages/Tokens.tsx').then((m) => ({ default: m.Tokens })))
 
 export function createQueryClient(): QueryClient {
   return new QueryClient({

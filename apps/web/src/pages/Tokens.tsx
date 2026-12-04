@@ -191,7 +191,7 @@ function Secret({ issued }: { issued: Issued }) {
 
 function TokenTable({ tokens, onRevoke }: { tokens: TokenInfo[]; onRevoke: (token: TokenInfo) => void }) {
   return (
-    <div className="card overflow-x-auto">
+    <div className="card relative overflow-x-auto">
       <table className="w-full border-collapse text-left text-[13px]">
         <thead className="text-muted">
           <tr>

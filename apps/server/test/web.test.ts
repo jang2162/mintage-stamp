@@ -76,6 +76,17 @@ describe('web static', () => {
     expect(body).toContain('<link rel="alternate" type="text/markdown" href="/llms.txt">')
   })
 
+  it('vite-built index keeps a single llms link', async () => {
+    // Vite 는 index.html 의 `<link … />` 를 그대로 둔다. 모양이 달라도 이미 있으면 더 넣지 않는다.
+    const dir = mkdtempSync(join(tmpdir(), 'mintage-web-'))
+    writeFileSync(
+      join(dir, 'index.html'),
+      '<html><head><link rel="alternate" type="text/markdown" href="/llms.txt" />\n</head><body></body></html>',
+    )
+    const body = await (await make(dir).request('/', { headers: { accept: 'text/html' } })).text()
+    expect(body.match(/href="\/llms\.txt"/g)).toHaveLength(1)
+  })
+
   it('root text accept still gets guide', async () => {
     const res = await app.request('/', { headers: { accept: 'text/markdown' } })
     expect((await res.text()).startsWith('# mintage-stamp')).toBe(true)

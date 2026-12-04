@@ -142,7 +142,7 @@ export function Sources() {
 
       {ready && cfg && (
         <div className="flex flex-wrap items-start gap-5">
-          <section className="card box-border min-w-0 flex-[3_1_600px] overflow-x-auto p-5">
+          <section className="card relative box-border min-w-0 flex-[3_1_600px] overflow-x-auto p-5">
             {rows.length === 0 ? (
               <p className="m-0 text-muted">{t('sources.empty')}</p>
             ) : (

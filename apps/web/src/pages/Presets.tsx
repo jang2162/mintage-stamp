@@ -174,7 +174,7 @@ function PresetTable({
 }) {
   if (presets.length === 0) return <p className="m-0 flex-[2_1_520px] text-muted">{t('presets.empty')}</p>
   return (
-    <div className="card min-w-0 flex-[2_1_520px] overflow-x-auto">
+    <div className="card relative min-w-0 flex-[2_1_520px] overflow-x-auto">
       <table aria-label={t('presets.table')} className="w-full border-collapse text-left text-[13px]">
         <thead className="text-muted">
           <tr>

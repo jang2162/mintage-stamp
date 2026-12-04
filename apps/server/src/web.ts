@@ -27,6 +27,8 @@ const TYPES: Record<string, string> = {
 }
 
 const ALTERNATE = '<link rel="alternate" type="text/markdown" href="/llms.txt">'
+// 속성 순서·`/>` 처럼 모양이 달라도 llms.txt 를 가리키는 alternate 링크면 있는 것으로 본다.
+const HAS_ALTERNATE = /<link\b[^>]*\brel="alternate"[^>]*\bhref="\/llms\.txt"/
 const IMMUTABLE = 'public, max-age=31536000, immutable'
 
 /** 인코딩을 한 번 풀기 전후 어느 쪽이든 NUL·역슬래시·`..` 조각이 있으면 index 로 속이지 않고 404 로 보낸다. */
@@ -65,7 +67,7 @@ async function resolveInside(root: string, realRoot: string, urlPath: string): P
 export async function serveIndex(webDir: string, c: Context<AppEnv>, extra: Record<string, string> = {}): Promise<Response> {
   let html = await readFile(resolve(webDir, 'index.html'), 'utf8')
   // 에이전트가 HTML 에서도 llms.txt 를 찾게, 빌드 결과에 링크가 없으면 넣는다.
-  if (!html.includes(ALTERNATE) && html.includes('</head>')) html = html.replace('</head>', `${ALTERNATE}\n</head>`)
+  if (!HAS_ALTERNATE.test(html) && html.includes('</head>')) html = html.replace('</head>', `${ALTERNATE}\n</head>`)
   return c.body(html, 200, {
     ...SECURITY_HEADERS,
     'content-type': TYPES['.html']!,

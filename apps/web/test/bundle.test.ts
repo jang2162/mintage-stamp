@@ -61,3 +61,9 @@ test('the bundle check catches a heavy import', () => {
   const index = resolve(coreLight, '../index.ts')
   expect([...runtimePackages([index])].filter((p) => HEAVY.test(p)).length).toBeGreaterThan(0)
 })
+
+test('build never inlines assets as data: urls', async () => {
+  // 서버 CSP 의 font-src 는 'self' 만이다. Vite 기본값은 4KB 미만 글꼴을 data: 로 CSS 에 넣어 브라우저가 막는다.
+  const { default: config } = await import('../vite.config.ts')
+  expect((config as { build?: { assetsInlineLimit?: number } }).build?.assetsInlineLimit).toBe(0)
+})

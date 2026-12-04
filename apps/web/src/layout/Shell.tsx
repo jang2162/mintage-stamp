@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { Suspense, useEffect } from 'react'
 import { Outlet, useNavigate } from 'react-router'
 
 import { onUnauthorized, request } from '../api.ts'
@@ -46,7 +46,9 @@ export function Shell() {
     <div className="flex min-h-screen flex-col md:flex-row">
       <Nav onLogout={() => void logout()} />
       <main className="box-border flex min-w-0 flex-1 flex-col gap-6 px-4 py-6 md:px-10 md:py-8">
-        <Outlet />
+        <Suspense fallback={<p className="text-muted">{t('page.loading')}</p>}>
+          <Outlet />
+        </Suspense>
       </main>
     </div>
   )

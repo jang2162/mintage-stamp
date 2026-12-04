@@ -7,6 +7,8 @@ const target = `http://127.0.0.1:${process.env.MINTAGE_DEV_API_PORT ?? 8080}`
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // 서버 CSP(font-src 'self')가 data: 글꼴을 막는다. 작은 자산도 파일로 낸다.
+  build: { assetsInlineLimit: 0 },
   server: {
     proxy: {
       '/api': target,

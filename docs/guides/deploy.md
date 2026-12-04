@@ -9,7 +9,7 @@ mintage-stamp 서버를 Docker 로 올리는 방법이다. 이미지는 저장�
 | 파일 | 하는 일 |
 | --- | --- |
 | `compose.yaml` | 서비스 `mintage` 하나. 환경 변수·데이터 볼륨·포트를 정한다 |
-| `Dockerfile` | `node:24.21.0-bookworm-slim` 위에서 서버를 타입 제거로 그대로 실행하는 이미지 |
+| `Dockerfile` | `node:24.21.0-bookworm-slim` 위에서 서버를 타입 제거로 그대로 실행하는 이미지. 웹 관리 화면(`apps/web`)은 빌드 단계에서 Vite 로 빌드해 `/app/web` 에 담는다 |
 | `.env.example` | compose 가 채우는 키 목록. `.env` 로 복사해 값을 넣는다 |
 
 `.env` 는 compose 파일 안의 `${…}` 를 채우는 데만 쓰인다. 컨테이너가 받는 값은 `compose.yaml` 의 `environment:` 에 적힌 것뿐이다.
@@ -26,6 +26,8 @@ mintage-stamp 서버를 Docker 로 올리는 방법이다. 이미지는 저장�
 | `MINTAGE_TRUST_PROXY` | 선택(`0`) | `1` 이면 웹 로그인 실패 제한(IP 별 1분 10회)이 `X-Forwarded-For` 의 맨 오른쪽 값을 클라이언트 IP 로 쓴다. 리버스 프록시 뒤에서만 켠다 — 프록시 없이 켜면 클라이언트가 그 헤더로 IP 를 바꿔 제한을 피한다. `0` 이면 소켓 주소 | `1` |
 
 `MINTAGE_DATA_DIR` 는 compose 가 `/data` 로 고정해 넘긴다. `.env` 에 넣지 않는다.
+
+`MINTAGE_WEB_DIR` 는 이미지가 `/app/web`(빌드한 웹 앱)으로 정해 둔다. `.env`·compose 에 넣지 않는다. 이 값이 없으면 서버는 API 와 `/llms.txt` 만 낸다 — 이미지 밖에서 `pnpm dev:server` 로 띄울 때가 그렇다(`.env.example` 끝의 주석).
 
 TLS 를 끝내는 리버스 프록시 뒤에서는 `MINTAGE_PUBLIC_URL` 을 브라우저가 여는 `https://` 주소와 글자 그대로(스킴·호스트·포트) 맞춘다. 서버가 받는 요청 주소는 프록시가 넘긴 `http://…` 라서, 웹 화면의 쓰기 요청은 `Origin` 이 `MINTAGE_PUBLIC_URL` 과 같을 때만 통과한다. 다르면 로그인은 되는데 모든 쓰기가 403 `csrf` 로 거부된다.
 
@@ -69,11 +71,27 @@ curl -s "$MINTAGE_PUBLIC_URL/llms.txt" | head -5
 curl -sI "$MINTAGE_PUBLIC_URL/llms.txt" | grep -i content-type   # text/plain; charset=utf-8
 ```
 
+브라우저로 `$MINTAGE_PUBLIC_URL` 을 열면 웹 관리 화면이 뜬다. `/` 는 `Accept` 로 갈린다 — 브라우저(`text/html`)와 `Accept` 가 없거나 `*/*` 인 요청은 웹 앱을 받고, `text/markdown`·`text/plain` 을 더 원하는 요청은 `/llms.txt` 와 같은 안내를 받는다.
+
+```bash
+curl -s -H 'Accept: text/markdown' "$MINTAGE_PUBLIC_URL/" | head -1   # # mintage-stamp
+```
+
 이미지에는 `HEALTHCHECK` 가 들어 있다. `docker compose ps` 의 상태가 `healthy` 가 되면 기동이 끝난 것이다.
+
+## 웹 관리 화면
+
+웹 화면에는 관리 토큰(`MINTAGE_ADMIN_TOKEN`)으로만 로그인한다. 프로젝트·원본·설정·산출물·템플릿·프리셋·토큰을 모두 다룬다. 브라우저에는 토큰이 남지 않고 `HttpOnly` 세션 쿠키 `mintage_session` 만 남는다.
+
+- 「30일 동안 로그인 유지」를 고르면 30일, 아니면 브라우저를 닫을 때까지(서버 쪽 만료 12시간) 유지된다.
+- `MINTAGE_PUBLIC_URL` 이 `https://` 면 쿠키에 `Secure` 가 붙는다.
+- 로그인 실패가 한 IP 에서 1분에 10회를 넘으면 그 1분 동안 429 로 막는다. 리버스 프록시 뒤라면 `MINTAGE_TRUST_PROXY=1` 로 켜야 프록시 주소 하나가 막히지 않는다(환경 변수 표).
+- 관리 토큰을 바꿔 다시 띄우면 모든 웹 세션이 지워진다 — 다시 로그인한다.
+- 프록시 뒤에서는 `MINTAGE_PUBLIC_URL` 이 필수 조건을 하나 더 갖는다: 브라우저가 여는 주소와 글자 그대로 같아야 쓰기가 통과한다(환경 변수 표 아래 문단).
 
 ## 첫 토큰 발급
 
-관리 토큰은 서버 운영자만 쓴다. 프로젝트의 CI 나 에이전트에는 관리 토큰으로 `push`(원본·매니페스트·템플릿 쓰기) 나 `read`(읽기만) 토큰을 발급해 준다.
+관리 토큰은 서버 운영자만 쓴다. 프로젝트의 CI 나 에이전트에는 관리 토큰으로 `push`(원본·매니페스트·템플릿 쓰기) 나 `read`(읽기만) 토큰을 발급해 준다. 웹 화면의 「토큰」 에서 발급해도 되고, 아래처럼 API 로 해도 된다.
 
 ```bash
 curl -s -X POST "$MINTAGE_PUBLIC_URL/api/v1/tokens" \

@@ -1,6 +1,7 @@
 # 빌드 맥락에는 매니페스트와 실행에 필요한 소스만 보낸다.
 **/node_modules
 **/*.tsbuildinfo
+**/dist
 **/test
 .git
 .env
@@ -17,3 +18,4 @@
 .codex
 docs
 temp
+.build

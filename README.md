@@ -4,6 +4,8 @@
 
 <p align="center">A self-hosted service and CLI that turn one set of brand sources into every icon, favicon and store image your project needs</p>
 
+<p align="center"><img src="docs/manual/images/web-admin-outputs.png" width="700" alt="The web admin's Outputs page listing a finished logo bundle with its seven PNG sizes"></p>
+
 ## Overview
 
 Every channel wants its own size of the same brand asset: favicons, app icons, GitHub social previews, Open Graph images and App Store screenshots. Whenever the logo or a screenshot changes, someone has to remake all of them by hand.
@@ -18,6 +20,7 @@ It is for developers and coding agents who maintain app or project branding in a
 - Re-render only the outputs whose inputs changed, after any source, template or configuration edit.
 - Localize outputs per language with the `locales` setting.
 - Pull results into fixed paths and track them in `mintage-lock.json`, so `mintage status` shows what is out of date.
+- Manage projects, sources, configuration, outputs and tokens from the server's web admin.
 - Let coding agents drive everything through the server's `/llms.txt`.
 
 ## Installation
@@ -112,6 +115,12 @@ To pull a project's outputs into another repository:
 4. Run `mintage sync`.
 
 `mintage.json` never holds a token. In CI, set `MINTAGE_TOKEN` from your secret store. A `read` token is enough to run `mintage pull`. `mintage sync` uploads sources, so it needs a `push` token.
+
+## Web admin
+
+Open the server's address in a browser to use the web admin. Sign in with the server's admin token (`MINTAGE_ADMIN_TOKEN`). The browser keeps only a session cookie, never the token.
+
+From the web admin you can create projects, upload sources, edit profiles, watch outputs render, issue `read` or `push` tokens for a project, and copy a ready `mintage.json` from the **레포 연결** (Connect a repo) page. The screens are in Korean.
 
 ## Commands
 
