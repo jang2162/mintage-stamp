@@ -28,7 +28,7 @@ const TYPES: Record<string, string> = {
 
 const ALTERNATE = '<link rel="alternate" type="text/markdown" href="/llms.txt">'
 // 속성 순서·`/>` 처럼 모양이 달라도 llms.txt 를 가리키는 alternate 링크면 있는 것으로 본다.
-const HAS_ALTERNATE = /<link\b[^>]*\brel="alternate"[^>]*\bhref="\/llms\.txt"/
+const HAS_ALTERNATE = /<link\b(?=[^>]*\brel="alternate")[^>]*\bhref="\/llms\.txt"/
 const IMMUTABLE = 'public, max-age=31536000, immutable'
 
 /** 인코딩을 한 번 풀기 전후 어느 쪽이든 NUL·역슬래시·`..` 조각이 있으면 index 로 속이지 않고 404 로 보낸다. */

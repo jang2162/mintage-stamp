@@ -87,6 +87,16 @@ describe('web static', () => {
     expect(body.match(/href="\/llms\.txt"/g)).toHaveLength(1)
   })
 
+  it('an existing llms link counts whatever its attribute order', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mintage-web-'))
+    writeFileSync(
+      join(dir, 'index.html'),
+      '<html><head><link href="/llms.txt" type="text/markdown" rel="alternate">\n</head><body></body></html>',
+    )
+    const body = await (await make(dir).request('/', { headers: { accept: 'text/html' } })).text()
+    expect(body.match(/href="\/llms\.txt"/g)).toHaveLength(1)
+  })
+
   it('root text accept still gets guide', async () => {
     const res = await app.request('/', { headers: { accept: 'text/markdown' } })
     expect((await res.text()).startsWith('# mintage-stamp')).toBe(true)
