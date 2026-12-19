@@ -21,6 +21,11 @@ test('index.html icons exist in public', () => {
   for (const [, , href] of links) expect(existsSync(join(web, 'public', href)), href).toBe(true)
 })
 
+test('index.html body points agents at llms.txt without running scripts', () => {
+  const html = readFileSync(join(web, 'index.html'), 'utf8')
+  expect(html.slice(html.indexOf('<body>')).replace(/<!--[^]*?-->|<[^>]*>/g, '')).toContain('/llms.txt')
+})
+
 test('the image build copies public', () => {
   // 빠지면 빌드는 성공하고 서버가 아이콘 주소에 index.html 을 200 으로 돌려줘 조용히 깨진다.
   expect(readFileSync(resolve(web, '../../Dockerfile'), 'utf8')).toMatch(/^COPY apps\/web\/public apps\/web\/public$/m)

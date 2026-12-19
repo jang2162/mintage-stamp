@@ -111,7 +111,7 @@
 
 - 빌드한 웹(`apps/web/dist`)을 서버가 정적으로 낸다. 위치는 환경 변수 `MINTAGE_WEB_DIR`(이미지 안 기본값을 둔다). 없으면 웹 없이 API 만 뜬다(테스트·개발).
 - 라우팅: `/api/…`, `/llms.txt` 는 지금 그대로. 그 밖의 `GET` 은 파일이 있으면 그 파일, 없으면 `index.html`(앱 라우팅).
-- **`/` 의 내용 협상:** 지금의 `prefersText()` 규칙(q 값 비교 — text/markdown·text/plain 을 더 원하면 텍스트, 그 밖과 `Accept` 없음·`*/*` 는 HTML)을 그대로 쓴다. 바뀌는 것은 HTML 쪽 내용뿐이다: 지금의 HTML 안내 페이지 대신 웹 앱 `index.html` 을 낸다. 웹 앱 `index.html` 에 지금 안내 페이지와 같은 `<link rel="alternate" type="text/markdown" href="/llms.txt">` 와 `Link` 헤더를 두고, 로그인 화면에 안내 한 줄을 둔다(웹 스택 지침 `docs/guideline/web/00-llms-txt.md`). 기존 llms 테스트는 「HTML 이면 웹 앱이고 llms 링크가 있다」 로 고친다.
+- **`/` 의 내용 협상:** 지금의 `prefersText()` 규칙(q 값 비교 — text/markdown·text/plain 을 더 원하면 텍스트, 그 밖과 `Accept` 없음·`*/*` 는 HTML)을 그대로 쓴다. 바뀌는 것은 HTML 쪽 내용뿐이다: 지금의 HTML 안내 페이지 대신 웹 앱 `index.html` 을 낸다. 웹 앱 `index.html` 에 지금 안내 페이지와 같은 `<link rel="alternate" type="text/markdown" href="/llms.txt">` 와 `Link` 헤더를 두고, 로그인 화면과 `index.html` 본문(앱이 그려지기 전)에 안내 한 줄을 둔다(웹 스택 지침 `docs/guideline/web/00-llms-txt.md`). 기존 llms 테스트는 「HTML 이면 웹 앱이고 llms 링크가 있다」 로 고친다.
 - 보안 헤더: 웹 응답에 `Content-Security-Policy`(스크립트·스타일은 자기 출처만, 이미지는 자기 출처와 `blob:`/`data:`, 글꼴은 자기 출처 — 글꼴 파일은 웹 빌드에 넣는다, 외부 CDN 없음), `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`.
 - Docker: 이미지 빌드가 `apps/web` 을 빌드해 함께 담는다. 컨테이너·포트·볼륨은 그대로(배포 가이드 `docs/guides/deploy.md` 를 함께 고친다).
 
