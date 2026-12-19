@@ -20,7 +20,7 @@ export class ApiClient {
     if (health.api !== API_LEVEL) {
       const hint =
         health.api > API_LEVEL
-          ? 'the server is newer; upgrade the CLI (npm i -g mintage-stamp@latest)'
+          ? 'the server is newer; upgrade the mintage-stamp package in this repository'
           : 'the server is older; upgrade the server'
       throw new CliError(2, `API level mismatch: server ${health.api}, CLI ${API_LEVEL}`, hint)
     }

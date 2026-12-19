@@ -118,7 +118,7 @@ describe('ApiClient', () => {
       const fake = (async () => Response.json({ ok: true, version: '9.0.0', api: API_LEVEL + 1, core: 'x', renderer: 'x' })) as typeof fetch
       const e = await rejection(new ApiClient('http://fake.invalid', null, fake).checkApi())
       expect(e.code).toBe(2)
-      expect(e.hint).toContain('mintage-stamp')
+      expect(e.hint).toBe('the server is newer; upgrade the mintage-stamp package in this repository')
 
       const old = (async () => Response.json({ ok: true, version: '0.0.1', api: 0, core: 'x', renderer: 'x' })) as typeof fetch
       const e2 = await rejection(new ApiClient('http://fake.invalid', null, old).checkApi())
