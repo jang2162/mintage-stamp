@@ -81,7 +81,7 @@ const STEPS: { title: StringKey; hint?: StringKey; code: (origin: string, projec
   { title: 'connect.step4', hint: 'connect.step4Hint', code: () => 'pnpm exec mintage sync' },
 ]
 
-const CODE = 'm-0 overflow-x-auto rounded-lg border border-line bg-[#0b1120] px-3 py-2.5 font-mono text-[13px] whitespace-pre'
+const CODE = 'm-0 overflow-x-auto rounded-lg border border-line bg-code px-3 py-2.5 font-mono text-[13px] whitespace-pre'
 
 function CliSteps({ project }: { project: string }) {
   const headingId = useId()
@@ -96,7 +96,7 @@ function CliSteps({ project }: { project: string }) {
           <li key={s.title} className="flex gap-3.5">
             <span
               aria-hidden="true"
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ok-bg text-[13px] font-semibold text-link"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[13px] font-semibold text-link"
             >
               {i + 1}
             </span>

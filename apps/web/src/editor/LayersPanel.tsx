@@ -90,7 +90,7 @@ export function LayersPanel(props: {
   return (
     <section
       aria-label={t('editor.layers')}
-      className="box-border flex min-w-0 flex-[1_1_220px] flex-col gap-1 border-r border-divider bg-[#111827] px-2.5 py-3.5 md:max-w-[250px]"
+      className="box-border flex min-w-0 flex-[1_1_220px] flex-col gap-1 border-r border-divider bg-sunken px-2.5 py-3.5 md:max-w-[250px]"
     >
       <div className="flex items-center justify-between px-1.5 pb-2">
         <h2 className="m-0 text-sm font-semibold">{t('editor.layers')}</h2>
@@ -140,7 +140,7 @@ export function LayersPanel(props: {
                 type="button"
                 aria-pressed={selection.includes(i)}
                 onClick={(e) => select(e.shiftKey ? toggle(selection, i) : [i])}
-                className={`nav-link flex w-full cursor-pointer items-center gap-2.5 border-0 bg-transparent text-left font-[inherit] ${selection.includes(i) ? 'bg-panel text-fg shadow-[inset_0_0_0_1px_var(--color-accent)]' : ''}`}
+                className="nav-link flex w-full cursor-pointer items-center gap-2.5 border-0 text-left font-[inherit]"
               >
                 <Icon>{ICONS[layer.type]}</Icon>
                 <span className="min-w-0 flex-1 truncate">{layerLabel(layer)}</span>

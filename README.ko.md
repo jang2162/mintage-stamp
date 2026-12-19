@@ -7,7 +7,7 @@
 
 <p align="center">브랜드 원본 한 벌로 프로젝트에 필요한 아이콘·파비콘·스토어 이미지를 모두 만드는 자체 호스팅 서비스와 CLI</p>
 
-<p align="center"><img src="docs/manual/images/web-admin-outputs.png" width="700" alt="웹 관리 화면의 산출물 페이지에 로고 묶음과 PNG 일곱 가지 크기가 완료로 보인다"></p>
+<p align="center"><img src="docs/manual/images/web-admin-outputs.png" width="700" alt="웹 관리 화면의 산출물 페이지에 영어·한국어 Open Graph 이미지와 소셜 미리보기가 완료로 보인다"></p>
 
 ## 소개
 

@@ -27,7 +27,7 @@ export function MissingPanel({
   onPick: (item: MissingCombo) => void
 }) {
   return (
-    <section aria-label={t('editor.missing')} className="flex flex-col gap-2 rounded-xl border border-divider bg-[#111827] p-4">
+    <section aria-label={t('editor.missing')} className="flex flex-col gap-2 rounded-xl border border-divider bg-sunken p-4">
       <h2 className="m-0 text-sm font-semibold">
         {t('editor.missing')} <span className="font-normal text-muted">({items.length})</span>
       </h2>

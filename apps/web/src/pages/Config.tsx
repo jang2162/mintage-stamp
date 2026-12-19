@@ -210,7 +210,7 @@ export function Config() {
       <LeaveGuard dirty={dirty} body={t('config.leaveBody')} />
 
       {notice && (
-        <p role="status" className="m-0 rounded-lg bg-ok-bg px-3 py-2 text-link">
+        <p role="status" className="m-0 rounded-lg bg-ok-bg px-3 py-2 text-ok">
           {notice}
         </p>
       )}
@@ -219,7 +219,7 @@ export function Config() {
         <div
           role="alert"
           aria-label={t('config.conflictLabel')}
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[#b45309] bg-[#451a03] px-4 py-3 text-[13px] text-wait"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-notice-line bg-notice-bg px-4 py-3 text-[13px] text-wait"
         >
           <span>{t('config.conflict', { v: conflict })}</span>
           <button type="button" className="btn" onClick={() => void reload()} disabled={config.isFetching}>
@@ -290,7 +290,7 @@ export function Config() {
                     type="button"
                     aria-pressed={name === current}
                     onClick={() => setSelected(name)}
-                    className={`nav-link cursor-pointer justify-between border-0 bg-transparent text-left font-[inherit] ${name === current ? 'bg-panel text-fg shadow-[inset_0_0_0_1px_var(--color-line)]' : ''}`}
+                    className="nav-link cursor-pointer justify-between border-0 text-left font-[inherit]"
                   >
                     <span className="font-mono break-all">{name}</span>
                     {bad && <Tag tone="bad">{t('config.hasIssue')}</Tag>}
@@ -330,7 +330,7 @@ export function Config() {
           ) : (
             <ul className="m-0 flex list-none flex-col gap-1.5 p-0 font-mono text-xs">
               {changes.map((line) => (
-                <li key={line} className={line.startsWith('+') ? 'text-link' : line.startsWith('-') ? 'text-danger' : 'text-wait'}>
+                <li key={line} className={line.startsWith('+') ? 'text-ok' : line.startsWith('-') ? 'text-danger' : 'text-wait'}>
                   {line}
                 </li>
               ))}

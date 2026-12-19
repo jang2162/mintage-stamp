@@ -103,7 +103,7 @@ export function Presets() {
             key={f.key}
             type="button"
             aria-pressed={filter === f.key}
-            className={`btn min-h-9 rounded-full px-3.5 text-[13px] ${filter === f.key ? 'border-accent text-link' : ''}`}
+            className="btn min-h-9 rounded-full px-3.5 text-[13px]"
             onClick={() => setFilter(f.key)}
           >
             {t(f.label, { n: f.n })}
@@ -127,7 +127,7 @@ export function Presets() {
           />
           <section aria-label={t('presets.panel')} className="card box-border flex min-w-0 flex-[1_1_340px] flex-col gap-3.5 p-5">
             {notice && (
-              <p role="status" className="m-0 rounded-lg bg-ok-bg px-3 py-2 text-link">
+              <p role="status" className="m-0 rounded-lg bg-ok-bg px-3 py-2 text-ok">
                 {notice}
               </p>
             )}
@@ -699,7 +699,7 @@ function PresetForm(props: {
         <div
           role="alert"
           aria-label={t('presets.conflictLabel')}
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[#b45309] bg-[#451a03] px-4 py-3 text-[13px] text-wait"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-notice-line bg-notice-bg px-4 py-3 text-[13px] text-wait"
         >
           <span>{createConflict ? t('presets.nameTaken', { name: form.name.trim() }) : t('presets.conflict', { v: conflict })}</span>
           {!createConflict && (

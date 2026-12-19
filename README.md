@@ -6,7 +6,7 @@
 
 <p align="center">A self-hosted service and CLI that turn one set of brand sources into every icon, favicon and store image your project needs</p>
 
-<p align="center"><img src="docs/manual/images/web-admin-outputs.png" width="700" alt="The web admin's Outputs page listing a finished logo bundle with its seven PNG sizes"></p>
+<p align="center"><img src="docs/manual/images/web-admin-outputs.png" width="700" alt="The web admin's Outputs page showing finished Open Graph and social preview images in English and Korean"></p>
 
 ## Overview
 

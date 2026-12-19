@@ -418,7 +418,7 @@ function Editor(props: {
               type="button"
               role="tab"
               aria-selected={tab === k}
-              className={`btn flex-1 justify-center ${tab === k ? 'shadow-[inset_0_0_0_1px_var(--color-accent)]' : ''}`}
+              className="btn flex-1 justify-center"
               onClick={() => setTab(k)}
             >
               {t(k === 'canvas' ? 'editor.tabCanvas' : 'editor.tabPreview')}
@@ -442,7 +442,7 @@ function Editor(props: {
             narrowHidden={tab !== 'canvas'}
             onDropFile={(file, at) => void addAsset(file, at)}
           />
-          <div className="box-border flex min-w-0 flex-[1_1_280px] flex-col gap-3.5 border-l border-divider bg-[#111827] p-4 md:max-w-[320px]">
+          <div className="box-border flex min-w-0 flex-[1_1_280px] flex-col gap-3.5 border-l border-divider bg-sunken p-4 md:max-w-[320px]">
             <PropsPanel
               project={project}
               editor={editor}
@@ -567,7 +567,7 @@ function ConflictBanner({ kind, version, onCompare }: { kind: Kind; version: num
     <div
       role="alert"
       aria-label={t('editor.conflictLabel', { what })}
-      className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[#b45309] bg-[#451a03] px-4 py-3 text-[13px] text-wait"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-notice-line bg-notice-bg px-4 py-3 text-[13px] text-wait"
     >
       <span>{version === null ? t('editor.conflictUnknown', { what }) : t('editor.conflict', { what, v: version })}</span>
       <button type="button" className="btn" onClick={onCompare}>

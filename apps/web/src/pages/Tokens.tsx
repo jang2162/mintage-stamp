@@ -164,7 +164,10 @@ function Secret({ issued }: { issued: Issued }) {
   }
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-2.5 rounded-[10px] border border-[#b45309] bg-[#451a03] px-4 py-3.5">
+    <section
+      aria-labelledby={headingId}
+      className="flex flex-col gap-2.5 rounded-[10px] border border-notice-line bg-notice-bg px-4 py-3.5"
+    >
       <h2 id={headingId} className="m-0 text-sm font-semibold text-wait">
         {t('tokens.once')}
       </h2>

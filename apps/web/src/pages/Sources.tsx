@@ -256,8 +256,8 @@ function Cell(props: { project: string; row: Row; locale: string; defaultLocale:
       aria-label={label}
       aria-pressed={selected}
       onClick={onSelect}
-      className={`box-border flex min-h-[120px] w-full cursor-pointer flex-col gap-2 rounded-lg border bg-bg p-2.5 text-left font-[inherit] text-fg ${
-        selected ? 'border-accent' : source ? 'border-line' : 'border-dashed border-line'
+      className={`box-border flex min-h-[120px] w-full cursor-pointer flex-col gap-2 rounded-lg border p-2.5 text-left font-[inherit] text-fg ${
+        selected ? 'border-accent bg-accent-soft' : source ? 'border-line-strong bg-bg' : 'border-dashed border-line-strong bg-bg'
       }`}
     >
       {source ? (

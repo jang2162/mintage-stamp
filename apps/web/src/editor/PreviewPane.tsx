@@ -118,7 +118,7 @@ export function PreviewPane(props: {
           {view.state === 'loading' ? t('editor.previewLoading') : ''}
         </span>
       </div>
-      <div className="flex min-h-[160px] items-center justify-center rounded-lg border border-line bg-[#0F172A] p-2 text-center text-xs text-muted">
+      <div className="flex min-h-[160px] items-center justify-center rounded-lg border border-line bg-bg p-2 text-center text-xs text-muted">
         {url ? (
           <img src={url} alt={t('editor.preview')} className="max-h-[480px] max-w-full object-contain" />
         ) : payload === null ? (

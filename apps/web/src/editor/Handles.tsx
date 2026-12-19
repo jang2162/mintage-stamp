@@ -103,7 +103,7 @@ export function Handles(props: {
         <div
           key={index}
           data-outline={index}
-          className="absolute box-border outline-2 outline-accent outline-solid"
+          className="absolute box-border outline-2 outline-accent-line outline-solid"
           style={{
             left: box.x * px.x,
             top: box.y * px.y,
@@ -120,7 +120,7 @@ export function Handles(props: {
                   <span
                     key={name}
                     data-handle={name}
-                    className="pointer-events-auto absolute box-border size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-[2px] border border-accent bg-fg"
+                    className="pointer-events-auto absolute box-border size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-[2px] border border-accent-line bg-fg"
                     style={{ left: `${((dir.dx + 1) / 2) * 100}%`, top: `${((dir.dy + 1) / 2) * 100}%`, cursor: cursorFor(name, rotate) }}
                     onPointerDown={(e) => {
                       if (e.button !== 0) return
@@ -131,10 +131,10 @@ export function Handles(props: {
                   />
                 )
               })}
-              <span className="absolute bottom-full left-1/2 h-5 w-px -translate-x-1/2 bg-accent" />
+              <span className="absolute bottom-full left-1/2 h-5 w-px -translate-x-1/2 bg-accent-line" />
               <span
                 data-handle="rotate"
-                className="pointer-events-auto absolute bottom-full left-1/2 mb-5 size-3 -translate-x-1/2 translate-y-1/2 cursor-grab rounded-full border border-accent bg-fg"
+                className="pointer-events-auto absolute bottom-full left-1/2 mb-5 size-3 -translate-x-1/2 translate-y-1/2 cursor-grab rounded-full border border-accent-line bg-fg"
                 onPointerDown={(e) => {
                   if (e.button !== 0) return
                   e.stopPropagation()
@@ -163,7 +163,7 @@ export function Handles(props: {
         <span
           key={`${g.axis}${g.at}`}
           data-guide={g.axis}
-          className="absolute bg-[#f472b6]"
+          className="absolute bg-guide"
           style={
             g.axis === 'x'
               ? { left: g.at * px.x, top: 0, width: 1, height: frame.h }

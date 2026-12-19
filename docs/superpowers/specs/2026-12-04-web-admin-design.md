@@ -87,7 +87,7 @@
 
 ## 웹 화면
 
-시안: `https://claude.ai/artifact/3tXYT5LgYdVYpwj4J3y6Dv`(편집기 장은 ③). 시안의 색·글꼴·배치를 따른다 — 어두운 바탕(`#0F172A`), 초록 강조(`#22C55E`), IBM Plex Sans KR + JetBrains Mono.
+시안: `https://claude.ai/artifact/3tXYT5LgYdVYpwj4J3y6Dv`(편집기 장은 ③). 시안의 색·글꼴·배치를 따른다 — 어두운 바탕(`#0F172A`), IBM Plex Sans KR + JetBrains Mono. 강조색은 시안의 초록이 아니라 로고의 청록이고, 색 값의 정본은 `apps/web/src/theme.css` 다.
 
 | 화면 | 경로 | 하는 일 |
 | --- | --- | --- |
