@@ -1,4 +1,4 @@
-# 배포는 docs/guides/deploy.md. 값은 이 파일 옆의 .env(compose 보간용)로 넣는다 — 키 목록은 .env.example.
+# 배포 절차는 docs/manual/ko/how-to/deploy-server.md(영어 원본은 docs/manual/en/). 값은 이 파일 옆의 .env(compose 보간용)로 넣는다 — 키 목록은 .env.example.
 services:
   mintage:
     build: .
