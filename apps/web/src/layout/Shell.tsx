@@ -27,11 +27,11 @@ export function Shell() {
   async function logout() {
     try {
       await request('DELETE', '/session')
-    } finally {
+    } catch {
       // 로그아웃이 실패해도 화면의 데이터는 버린다. 서버 쪽 세션은 만료가 끊는다.
-      queryClient.clear()
-      navigate('/login', { replace: true })
     }
+    queryClient.clear()
+    navigate('/login', { replace: true })
   }
 
   if (session.isError) {

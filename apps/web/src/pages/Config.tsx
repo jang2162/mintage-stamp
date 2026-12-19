@@ -66,10 +66,13 @@ export function Config() {
 
   const server = config.data
   const base = draft?.base ?? server
-  const doc = draft?.doc ?? server?.data.config
+  // 초안의 문서는 null 일 수 있다(JSON 보기에서 `null` 을 친 때). `??` 로 고르면 서버 문서를 대신 저장한다.
+  const doc = draft ? draft.doc : server?.data.config
   const changes = base && doc !== undefined ? changeLines(base.data.config, doc) : []
   const dirty = draft !== null && formatJson(draft.doc) !== formatJson(draft.base.data.config)
-  const jsonError = jsonText !== null && !parseJson(jsonText).ok
+  // 고치기 전의 JSON 보기는 늘 서버 문서를 보인다 — 그사이 판이 바뀌어도 옛 글자가 새 판 위에 저장되지 않는다.
+  const jsonShown = jsonText !== null && !draft && server ? formatJson(server.data.config) : jsonText
+  const jsonError = jsonShown !== null && !parseJson(jsonShown).ok
 
   function edit(next: unknown) {
     if (!base) return
@@ -81,6 +84,8 @@ export function Config() {
     setJsonText(text)
     const parsed = parseJson(text)
     if (parsed.ok) edit(parsed.value)
+    // 아직 읽지 못하는 글자라도 치기 시작한 판을 바탕으로 잡아 둔다.
+    else if (!draft) edit(doc)
   }
 
   function invalidate() {
@@ -192,9 +197,9 @@ export function Config() {
             type="button"
             className="btn"
             disabled={jsonError}
-            onClick={() => setJsonText(jsonText === null ? formatJson(doc) : null)}
+            onClick={() => setJsonText(jsonShown === null ? formatJson(doc) : null)}
           >
-            {jsonText === null ? t('config.showJson') : t('config.showForm')}
+            {jsonShown === null ? t('config.showJson') : t('config.showForm')}
           </button>
           <button
             type="button"
@@ -261,7 +266,7 @@ export function Config() {
         </div>
       )}
 
-      {jsonText === null && (
+      {jsonShown === null && (
         <LocalesCard
           locales={locales}
           defaultLocale={defaultLocale}
@@ -272,7 +277,7 @@ export function Config() {
       )}
 
       <div className="flex flex-wrap items-start gap-5">
-        {jsonText === null ? (
+        {jsonShown === null ? (
           <>
             <section aria-label={t('config.profiles')} className="card box-border flex min-w-0 flex-[1_1_200px] flex-col gap-1 p-3.5">
               <div className="flex items-center justify-between px-2 pt-1 pb-2.5">
@@ -317,7 +322,7 @@ export function Config() {
             )}
           </>
         ) : (
-          <JsonEditor text={jsonText} onChange={onJsonChange} />
+          <JsonEditor text={jsonShown} onChange={onJsonChange} />
         )}
 
         <aside

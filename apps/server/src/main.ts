@@ -1,4 +1,4 @@
-import { accessSync, constants, mkdirSync } from 'node:fs'
+import { accessSync, constants, existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { serve } from '@hono/node-server'
 import { createApp } from './app.ts'
@@ -21,6 +21,10 @@ export async function start(
   opts: { port?: number; generate?: JobQueueDeps['generate'] } = {},
 ): Promise<Running> {
   const config = loadConfig(env)
+  // 그냥 띄우면 화면을 열 때마다 500 이 난다.
+  if (config.webDir && !existsSync(join(config.webDir, 'index.html'))) {
+    throw new ConfigError('MINTAGE_WEB_DIR', `${config.webDir} 에 index.html 이 없다(pnpm build:web 으로 빌드했는지 본다)`)
+  }
   mkdirSync(config.dataDir, { recursive: true })
   // 바인드 마운트한 호스트 디렉터리를 컨테이너 사용자가 못 쓰면 SQLite 는 「unable to open database file」 만 남긴다.
   try {

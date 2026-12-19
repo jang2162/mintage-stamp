@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -28,4 +28,23 @@ test('a lazy page renders inside the shell', async () => {
   )
   expect(await screen.findByRole('heading', { level: 1, name: '토큰' })).toBeTruthy()
   expect(screen.getByRole('button', { name: '로그아웃' })).toBeTruthy()
+})
+
+test('logout goes to the login page even when the request fails', async () => {
+  // 실패가 처리되지 않은 거부로 새면 vitest 가 실행을 실패로 끝낸다.
+  fakeApi({
+    'GET /session': { authenticated: true },
+    'GET /tokens': [],
+    'GET /projects': [],
+    'DELETE /session': () => Promise.reject(new TypeError('offline')),
+  })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const router = createMemoryRouter(routes, { initialEntries: ['/tokens'] })
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: '로그아웃' }))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
 })

@@ -43,6 +43,7 @@ export function renderRoute(path: string, pattern: string, page: ReactNode, extr
   )
   return {
     router,
+    client,
     ...render(
       <QueryClientProvider client={client}>
         <RouterProvider router={router} />

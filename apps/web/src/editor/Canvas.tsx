@@ -244,7 +244,9 @@ export function Canvas(props: {
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return
       e.preventDefault()
-      setZoom(clampZoom(zoomRef.current * Math.exp(-e.deltaY * 0.01)))
+      // 마우스 휠은 한 칸이 deltaY 100 안팎이라 그대로 쓰면 2.7배씩 뛴다. 단추 한 번만큼으로 묶는다. 핀치는 값이 작아 그대로다.
+      const factor = Math.min(ZOOM_STEP, Math.max(1 / ZOOM_STEP, Math.exp(-e.deltaY * 0.01)))
+      setZoom(clampZoom(zoomRef.current * factor))
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)

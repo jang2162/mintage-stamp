@@ -14,7 +14,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 
 import { ApiRequestError, request } from '../api.ts'
 import { Dialog } from '../components/Dialog.tsx'
-import { formatTime } from '../format.ts'
+import { copyName, formatTime } from '../format.ts'
 import { editorPath, queryKeys, seg, templatePath, usageText } from '../queries.ts'
 import { t } from '../strings.ts'
 import { outputFileUrl, previewFile, useOutputs } from './Outputs.tsx'
@@ -123,6 +123,7 @@ export function Templates() {
         <DuplicateDialog
           project={p}
           template={action.template}
+          taken={own.map((x) => x.name)}
           onClose={() => setAction(null)}
           onDone={(name) => {
             setAction(null)
@@ -294,8 +295,14 @@ function NameDialog(props: {
 }
 
 /** 내장·프로젝트 템플릿을 새 이름으로 이 프로젝트에 넣는다. 문서는 지금 판을 읽어 그대로 보낸다. */
-function DuplicateDialog(props: { project: string; template: TemplateInfo; onClose: () => void; onDone: (name: string) => void }) {
-  const { project, template, onClose, onDone } = props
+function DuplicateDialog(props: {
+  project: string
+  template: TemplateInfo
+  taken: string[]
+  onClose: () => void
+  onDone: (name: string) => void
+}) {
+  const { project, template, taken, onClose, onDone } = props
   const queryClient = useQueryClient()
   const id = templateId(template)
   const duplicate = useMutation({
@@ -316,7 +323,7 @@ function DuplicateDialog(props: { project: string; template: TemplateInfo; onClo
       submit={t('templates.duplicate')}
       pending={duplicate.isPending}
       problem={duplicate.isError ? createErrorText(duplicate.error) : null}
-      initial={`${template.name}-copy`}
+      initial={copyName(template.name, taken)}
       onSubmit={(name) => duplicate.mutate(name)}
       onClose={onClose}
     />

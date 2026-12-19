@@ -117,7 +117,7 @@ describe('font files', () => {
     const res = await env.send('GET', `/api/v1/fonts/${bundled.hash}/file`, { token })
     expect(res.status).toBe(200)
     expect(res.headers.get('content-type')).toBe('font/otf')
-    expect(res.headers.get('cache-control')).toBe('public, max-age=31536000, immutable')
+    expect(res.headers.get('cache-control')).toBe('private, max-age=31536000, immutable')
     expect(sha256(new Uint8Array(await res.arrayBuffer()))).toBe(bundled.hash)
   })
 

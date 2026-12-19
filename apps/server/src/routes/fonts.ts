@@ -52,7 +52,7 @@ export function fontRoutes(): Hono<AppEnv> {
     return c.json([...(await bundledFonts()).map((f) => info(f, true)), ...uploaded.map((f) => info(f, false))])
   })
 
-  // 편집기가 화면에서 같은 글꼴로 그리려고 받는다. 해시 주소라 바뀌지 않고, 글꼴 목록처럼 프로젝트와 무관한 공용 자원이다.
+  // 편집기가 화면에서 같은 글꼴로 그리려고 받는다. 해시 주소라 바뀌지 않는다. 인증이 필요한 응답이라 공용 캐시에는 남기지 않는다(private).
   app.get('/api/v1/fonts/:hash/file', requireScope('read', 'global-read'), async (c) => {
     const hash = c.req.param('hash')
     if (!SHA256.test(hash)) return apiError(c, 400, 'invalid_request', `글꼴 해시가 올바르지 않다: ${hash}`)
@@ -64,7 +64,7 @@ export function fontRoutes(): Hono<AppEnv> {
     if (!bytes) return apiError(c, 404, 'not_found', `글꼴 파일이 없다: ${hash}`)
     return c.body(bytes as Uint8Array<ArrayBuffer>, 200, {
       'content-type': fontContentType(bytes),
-      'cache-control': 'public, max-age=31536000, immutable',
+      'cache-control': 'private, max-age=31536000, immutable',
       etag: `"${hash}"`,
     })
   })

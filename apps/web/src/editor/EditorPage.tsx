@@ -10,6 +10,7 @@ import {
   type ProjectConfig,
   type SourceInfo,
   type TemplateDoc,
+  type TemplateInfo,
 } from '@mintage/core/light'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useId, useMemo, useState, useSyncExternalStore, type FormEvent } from 'react'
@@ -18,6 +19,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { ApiRequestError, request, requestWithEtag } from '../api.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { LeaveGuard } from '../components/LeaveGuard.tsx'
+import { copyName } from '../format.ts'
 import { Tag } from '../components/Tag.tsx'
 import { JsonPane } from '../config/JsonEditor.tsx'
 import { editorPath, queryKeys, seg, templatePath, usageText } from '../queries.ts'
@@ -611,7 +613,13 @@ function DuplicateDialog(props: {
 }) {
   const { project, id, name, template, combo, onDone, onDecline } = props
   const inputId = useId()
-  const [newName, setNewName] = useState(`${name}-copy`)
+  const [typed, setTyped] = useState<string | null>(null)
+  // 저장하지 않고 떠난 복제본이 남아 있으면 같은 기본 이름이 거부된다. 목록을 받으면 빈 이름으로 바꾼다(사람이 친 뒤에는 그대로).
+  const templates = useQuery({
+    queryKey: queryKeys.templates(project),
+    queryFn: () => request<TemplateInfo[]>('GET', `/projects/${seg(project)}/templates`),
+  })
+  const newName = typed ?? copyName(name, templates.data?.filter((x) => !x.builtin).map((x) => x.name) ?? [])
   const [problem, setProblem] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
 
@@ -648,7 +656,7 @@ function DuplicateDialog(props: {
             id={inputId}
             className="field font-mono"
             value={newName}
-            onChange={(e) => setNewName(e.target.value)}
+            onChange={(e) => setTyped(e.target.value)}
             aria-invalid={problem !== null}
           />
           {problem && (

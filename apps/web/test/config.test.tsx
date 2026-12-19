@@ -1,5 +1,5 @@
 import { builtinPresets, type ConfigResponse, type ConfigVersionInfo, type PresetInfo, type TemplateInfo } from '@mintage/core/light'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { Config } from '../src/pages/Config.tsx'
@@ -405,4 +405,52 @@ test('leaving with an unsaved config draft asks, a clean one does not', async ()
   const unload = new Event('beforeunload', { cancelable: true })
   window.dispatchEvent(unload)
   expect(unload.defaultPrevented).toBe(true)
+})
+
+test('json view saves null as null, not the server document', async () => {
+  const a = api({
+    'PUT /projects/demo/config': () =>
+      json(
+        { error: { code: 'invalid_config', message: '설정이 올바르지 않습니다', issues: [{ path: '', message: '객체여야 합니다' }] } },
+        422,
+      ),
+  })
+  const user = userEvent.setup()
+  renderConfig()
+  await user.click(await screen.findByRole('button', { name: 'JSON 으로 보기' }))
+  fireEvent.change(screen.getByLabelText('설정 JSON'), { target: { value: 'null' } })
+  await user.click(screen.getByRole('button', { name: 'v4 로 저장' }))
+  await waitFor(() => expect(a.find('PUT', '/projects/demo/config')).toHaveLength(1))
+  expect(body(a.find('PUT', '/projects/demo/config')[0]!)).toBeNull()
+})
+
+test('json view follows a newer server version until it is edited', async () => {
+  let current: ConfigResponse = CONFIG
+  const a = api({
+    'GET /projects/demo/config': () => withEtag(current),
+    'PUT /projects/demo/config': () => json({ error: { code: 'version_conflict', message: '설정 판이 바뀌었습니다' }, version: 5 }, 412),
+  })
+  const user = userEvent.setup()
+  const { client } = renderConfig()
+  await user.click(await screen.findByRole('button', { name: 'JSON 으로 보기' }))
+  const text = () => (screen.getByLabelText('설정 JSON') as HTMLTextAreaElement).value
+  const bump = async (version: number) => {
+    current = { version, config: { ...CONFIG.config, profiles: { ...CONFIG.config.profiles, [`v${version}`]: { preset: 'favicon' } } } }
+    await act(() => client.invalidateQueries())
+  }
+
+  // 고치기 전에는 새 판의 글자를 보인다.
+  await bump(4)
+  await waitFor(() => expect(text()).toContain('"v4"'))
+
+  // 깨진 글자라도 치기 시작했으면 그때의 판(v4)이 바탕이다. 그 뒤의 판을 모르고 덮어쓰지 않는다.
+  const typed = text()
+  fireEvent.change(screen.getByLabelText('설정 JSON'), { target: { value: `${typed},` } })
+  await bump(5)
+  expect(text()).toBe(`${typed},`)
+  fireEvent.change(screen.getByLabelText('설정 JSON'), { target: { value: typed.replace('"ko"', '"ja"') } })
+  await user.click(screen.getByRole('button', { name: 'v5 로 저장' }))
+  await waitFor(() => expect(a.find('PUT', '/projects/demo/config')).toHaveLength(1))
+  expect(header(a.find('PUT', '/projects/demo/config')[0]!, 'If-Match')).toBe('"v4"')
+  expect(await screen.findByRole('alert', { name: '판 충돌' })).toBeTruthy()
 })

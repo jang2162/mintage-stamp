@@ -269,3 +269,13 @@ test('new template creates an empty doc of the preset size and opens the editor'
   expect(body(put!)).toEqual({ size: [2064, 2752], layers: [] })
   expect(await screen.findByText('프로젝트 편집기')).toBeTruthy()
 })
+
+test('duplicate suggests a name that is still free', async () => {
+  const copies = ['frame-dark-copy', 'frame-dark-copy-2'].map((name) => ({ ...TEMPLATES.find((x) => x.name === 'frame-dark')!, name }))
+  fakeApi({ 'GET /projects/demo/templates': [...TEMPLATES, ...copies], 'GET /projects/demo/outputs': [], 'GET /presets': PRESETS })
+  const user = userEvent.setup()
+  renderTemplates()
+  const frame = (await screen.findByText('project/frame-dark')).closest('article')!
+  await user.click(within(frame).getByRole('button', { name: 'project/frame-dark 복제' }))
+  expect((within(screen.getByRole('dialog')).getByLabelText('템플릿 이름') as HTMLInputElement).value).toBe('frame-dark-copy-3')
+})

@@ -22,3 +22,11 @@ export function typeLabel(contentType: string): string {
   const sub = contentType.split('/')[1] ?? contentType
   return sub.split('+')[0]!.toUpperCase()
 }
+
+/** 복제본의 기본 이름: `<이름>-copy`, 이미 있으면 `-copy-2`, `-copy-3` … */
+export function copyName(name: string, taken: readonly string[]): string {
+  const first = `${name}-copy`
+  let next = first
+  for (let n = 2; taken.includes(next); n++) next = `${first}-${n}`
+  return next
+}

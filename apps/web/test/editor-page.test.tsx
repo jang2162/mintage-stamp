@@ -314,3 +314,15 @@ test('a failed reload after save keeps the editor and its unsaved edits', async 
   expect(screen.getByText('저장 안 된 변경')).toBeTruthy()
   expect(a.find('PUT', '/projects/demo/config')).toHaveLength(1)
 })
+
+test('duplicate from the editor suggests a name that is still free', async () => {
+  api({
+    'GET /projects/demo/templates': [
+      { name: 'appstore-frame-copy', builtin: false, size: [1, 1], updatedAt: null, version: 1, usedBy: [] },
+    ],
+  })
+  renderEditor('/p/demo/templates/builtin/appstore-frame/edit?profile=appstore&shot=list&locale=ko')
+  const dialog = await screen.findByRole('dialog', { name: '복제해서 편집할까요?' })
+  const input = within(dialog).getByLabelText('새 템플릿 이름') as HTMLInputElement
+  await waitFor(() => expect(input.value).toBe('appstore-frame-copy-2'))
+})

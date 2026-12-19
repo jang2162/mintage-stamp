@@ -347,3 +347,17 @@ test('shift click adds to the selection and empty canvas clears it', async () =>
   click(document.querySelector('[data-frame]')!)
   expect(screen.getByTestId('selection').textContent).toBe('[]')
 })
+
+test('one mouse wheel notch zooms by one step, a pinch stays fine-grained', async () => {
+  setup()
+  const region = await screen.findByRole('region', { name: '캔버스' })
+  fireEvent.click(screen.getByRole('button', { name: '100%' }))
+  const zoom = () => Number(/(\d+)%$/.exec(region.querySelector('span.font-mono')!.textContent!)![1])
+  expect(zoom()).toBe(100)
+  fireEvent.wheel(layerEl(0), { deltaY: -100, ctrlKey: true })
+  expect(zoom()).toBe(125)
+  fireEvent.wheel(layerEl(0), { deltaY: 100, ctrlKey: true })
+  expect(zoom()).toBe(100)
+  fireEvent.wheel(layerEl(0), { deltaY: -5, ctrlKey: true })
+  expect(zoom()).toBe(105)
+})

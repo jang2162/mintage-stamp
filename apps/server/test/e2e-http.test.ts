@@ -62,6 +62,14 @@ afterAll(async () => {
   await server?.close()
 })
 
+describe('startup', () => {
+  it('refuses a web dir without index.html', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mintage-noweb-'))
+    const env = { MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: 'https://stamp.example.com', MINTAGE_DATA_DIR: dir, MINTAGE_WEB_DIR: dir }
+    await expect(start(env, { port: 0 }).then((s) => s.close())).rejects.toThrow(/MINTAGE_WEB_DIR/)
+  })
+})
+
 describe('HTTP end to end', () => {
   it('health and llms.txt are open', async () => {
     const health = await fetch(new URL('/api/v1/health', server.url))

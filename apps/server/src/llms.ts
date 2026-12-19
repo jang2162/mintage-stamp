@@ -48,7 +48,7 @@ CLI 는 커밋하지 않는다. 받은 파일과 \`mintage-lock.json\` 은 사�
 - \`GET /api/v1/tokens\`: admin, 모든 프로젝트. 폐기하지 않은 토큰 목록 \`[{ id, name, scope, project, createdAt, lastUsedAt }]\`(해시·평문은 없다). \`project\` 가 null 이면 모든 프로젝트 토큰, \`lastUsedAt\` 은 인증을 통과한 마지막 시각(분 단위로 갱신, 쓴 적이 없으면 null).
 - \`POST /api/v1/tokens\`: admin, 모든 프로젝트. 토큰 발급(범위 read|push, 선택 \`project\`). 없는 프로젝트면 404. 201 과 \`{ id, name, scope, project, token }\`.
 - \`DELETE /api/v1/tokens/:id\`: admin, 모든 프로젝트. 토큰 폐기. 204.
-- \`GET /api/v1/fonts/:hash/file\`: read. 글꼴 목록의 \`hash\` 로 글꼴 파일 바이트를 받는다(번들 글꼴 포함). \`content-type\` 은 파일 형식(\`font/otf\`·\`font/ttf\`·\`font/woff\`), \`Cache-Control: public, max-age=31536000, immutable\`. 해시가 64자 16진수가 아니면 400, 없으면 404.
+- \`GET /api/v1/fonts/:hash/file\`: read. 글꼴 목록의 \`hash\` 로 글꼴 파일 바이트를 받는다(번들 글꼴 포함). \`content-type\` 은 파일 형식(\`font/otf\`·\`font/ttf\`·\`font/woff\`·\`font/woff2\`·\`font/collection\`, 모르는 형식이면 \`application/octet-stream\`), \`Cache-Control: private, max-age=31536000, immutable\`. 해시가 64자 16진수가 아니면 400, 없으면 404.
 - \`GET /api/v1/fonts\`: read. 글꼴 목록 \`[{ name, weight, style, hash, builtin }]\`. 렌더러에 든 번들 글꼴(Pretendard, \`builtin: true\`) 다음 올린 글꼴(\`builtin: false\`)이고, \`hash\` 는 번들 글꼴이면 null 일 수 있다.
 - \`PUT /api/v1/fonts/:name\`: admin, 모든 프로젝트. 글꼴 올리기(ttf/otf/woff, woff2 는 안 된다). 쿼리 \`?weight=400&style=normal\` 은 생략하면 파일의 값을 쓴다.
 - \`GET /api/v1/projects\`: read, 모든 프로젝트. 프로젝트 요약 목록(이름순) \`[{ name, configVersion, outputs: { done, pending, failed }, sourceSlots, updatedAt }]\`. \`sourceSlots\` 는 원본이 있는 자리 수, \`updatedAt\` 은 설정 판·원본·산출물 중 가장 늦은 시각.
