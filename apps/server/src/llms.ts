@@ -11,7 +11,7 @@ export function llmsText(publicUrl: string): string {
 ## 준비
 
 - 서비스 주소: ${publicUrl}
-- CLI 설치: \`pnpm add -D mintage-stamp\`
+- CLI 설치: 패키지 \`mintage-stamp\` 는 아직 npm 에 없다. npm 레지스트리에서 이 이름으로 설치하지 않는다(있더라도 이 프로젝트의 것이 아니다). 저장소 https://github.com/jang2162/mintage-stamp 를 받아 \`pnpm install\` 을 하고 \`apps/cli\` 에서 \`pnpm pack\` 을 돌리면 \`mintage-stamp-<판>.tgz\` 가 생긴다. 쓰는 프로젝트에서 \`pnpm add -D <그 파일 경로>\` 로 설치한다.
 - 로그인: \`mintage login\` 에 주소(${publicUrl})와 토큰을 넣는다.
 - 토큰은 관리자가 \`POST ${publicUrl}/api/v1/tokens\` 로 발급한다(범위 \`read\` 또는 \`push\`, 본문 \`{"name": "...", "scope": "push", "project": "<프로젝트>"}\`, \`project\` 를 빼면 모든 프로젝트 토큰). 응답의 \`token\` 은 그때 한 번만 보인다.
 - 토큰 범위: \`read\`(조회), \`push\`(read + 원본·프로젝트 설정·템플릿 쓰기), \`admin\`(push + 글꼴·토큰·사용자 프리셋 관리·프로젝트 지우기, 관리자 토큰 하나).

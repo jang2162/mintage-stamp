@@ -86,6 +86,12 @@ describe('llms.txt', () => {
     expect(t).toMatch(/종료 중/)
   })
 
+  it('llms does not send agents to an npm name that is not published yet', () => {
+    const t = llmsText(URL_A)
+    expect(t).not.toContain('`pnpm add -D mintage-stamp`')
+    expect(t).toContain('아직 npm 에 없다')
+  })
+
   it('llms usage matches the cli commands', () => {
     const t = llmsText(URL_A)
     const usage = t.slice(t.indexOf('## 주요 사용법'), t.indexOf('## API'))

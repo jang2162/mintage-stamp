@@ -448,6 +448,8 @@ const ko = {
   'connect.noToken': '토큰은 레포에 넣지 않아요.',
   'connect.cli': 'CLI 로 연결',
   'connect.step1': 'CLI 설치',
+  'connect.step1Hint':
+    'mintage-stamp 는 아직 npm 에 없어요. npm 에서 이름으로 설치하지 말고, 저장소에서 만든 패키지 파일(.tgz)로 설치해요. 만드는 법은 저장소 README 의 설치 절에 있어요.',
   'connect.step2': '이 머신에서 로그인',
   'connect.step2Hint': '토큰을 물어봐요. 토큰은 이 머신의 자격 파일에만 저장돼요.',
   'connect.issueToken': '토큰 발급하기',
