@@ -1,7 +1,7 @@
 # Orca 가 새 워크트리를 만들 때 도는 스크립트. 주 체크아웃의 이 파일만 읽힌다.
 setupAgentStartupPolicy: wait-for-setup
 scripts:
-  # 런타임 → 의존성(prepare 가 lefthook install · guideline apply 를 부른다) → codegraph 인덱스 순서다.
+  # 런타임 → 의존성(prepare 가 lefthook install · guideline apply 를 부른다) → 로컬 환경 파일 → codegraph 인덱스 순서다.
   setup: |
     set -e
     if command -v mise >/dev/null; then
@@ -12,4 +12,8 @@ scripts:
       echo 'mise 가 없어 런타임 버전을 맞추지 못했다'
     fi
     pnpm install --frozen-lockfile
+    # pnpm dev:server 가 읽는 파일이다. gitignore 라 새 워크트리로 따라오지 않는다.
+    if [ -f "$ORCA_ROOT_PATH/.env.local" ]; then
+      cp "$ORCA_ROOT_PATH/.env.local" "$ORCA_WORKTREE_PATH/.env.local"
+    fi
     npx -y @colbymchenry/codegraph init || echo "codegraph init 실패: 인덱스 없이 진행"
