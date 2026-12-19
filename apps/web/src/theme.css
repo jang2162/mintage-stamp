@@ -8,6 +8,8 @@
   --color-line-strong: #475569;
   --color-divider: #1e293b;
   --color-accent: #22c55e;
+  /* 로고 마크 전용. 어두운 배경용 규격 색이라 강조색과 다르다. */
+  --color-brand: #2cc7a8;
   --color-fg: #f8fafc;
   --color-soft: #cbd5e1;
   --color-muted: #94a3b8;

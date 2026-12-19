@@ -1,5 +1,7 @@
 <p align="center"><b>English</b> | <a href="README.ko.md">한국어</a></p>
 
+<p align="center"><img src="docs/manual/images/logo.svg" width="96" alt="Mintage logo"></p>
+
 <h1 align="center">mintage-stamp</h1>
 
 <p align="center">A self-hosted service and CLI that turn one set of brand sources into every icon, favicon and store image your project needs</p>

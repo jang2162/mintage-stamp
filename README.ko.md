@@ -1,6 +1,8 @@
 <!-- source: README.md @ v0.1.0 -->
 <p align="center"><a href="README.md">English</a> | <b>한국어</b></p>
 
+<p align="center"><img src="docs/manual/images/logo.svg" width="96" alt="Mintage 로고"></p>
+
 <h1 align="center">mintage-stamp</h1>
 
 <p align="center">브랜드 원본 한 벌로 프로젝트에 필요한 아이콘·파비콘·스토어 이미지를 모두 만드는 자체 호스팅 서비스와 CLI</p>

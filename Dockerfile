@@ -21,6 +21,7 @@ COPY apps/web/package.json apps/web/
 RUN pnpm install --frozen-lockfile --filter @mintage/web...
 COPY packages/core/src packages/core/src
 COPY apps/web/index.html apps/web/vite.config.ts apps/web/
+COPY apps/web/public apps/web/public
 COPY apps/web/src apps/web/src
 RUN pnpm --filter @mintage/web build
 
