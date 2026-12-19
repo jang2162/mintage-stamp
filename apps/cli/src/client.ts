@@ -28,7 +28,7 @@ export class ApiClient {
   }
 
   async getJson<T>(path: string): Promise<T> {
-    return (await this.#send('GET', path)).json() as Promise<T>
+    return this.#json<T>(path, await this.#send('GET', path))
   }
 
   /** 404 면 null. 그 밖의 실패는 다른 호출과 같이 CliError 다. */
@@ -36,17 +36,17 @@ export class ApiClient {
     const res = await this.#request('GET', path)
     if (res.status === 404) return null
     if (!res.ok) throw await this.#failure('GET', path, res)
-    return res.json() as Promise<T>
+    return this.#json<T>(path, res)
   }
 
   async putJson<T>(path: string, body: unknown): Promise<T> {
     const res = await this.#send('PUT', path, JSON.stringify(body), 'application/json')
-    return res.json() as Promise<T>
+    return this.#json<T>(path, res)
   }
 
   async putBytes<T>(path: string, bytes: Uint8Array, contentType: string): Promise<T> {
     // fetch 는 SharedArrayBuffer 를 받지 않으므로 ArrayBuffer 위의 사본으로 보낸다.
-    return (await this.#send('PUT', path, new Uint8Array(bytes), contentType)).json() as Promise<T>
+    return this.#json<T>(path, await this.#send('PUT', path, new Uint8Array(bytes), contentType))
   }
 
   async getText(path: string): Promise<string> {
@@ -90,6 +90,20 @@ export class ApiClient {
 
   async getBytes(path: string): Promise<Uint8Array> {
     return new Uint8Array(await (await this.#send('GET', path)).arrayBuffer())
+  }
+
+  /** 성공 응답의 본문을 JSON 으로 읽는다. 아니면 주소가 다른 웹 서버를 가리키는 것이 가장 흔하다. */
+  async #json<T>(path: string, res: Response): Promise<T> {
+    const text = await res.text()
+    try {
+      return JSON.parse(text) as T
+    } catch {
+      throw new CliError(
+        1,
+        `${this.server}${path} answered with a body that is not JSON`,
+        'check that the address is a mintage-stamp server',
+      )
+    }
   }
 
   async #send(method: string, path: string, body?: BodyInit, contentType?: string): Promise<Response> {

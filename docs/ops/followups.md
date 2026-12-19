@@ -9,12 +9,7 @@
 - [ ] `npm publish` — 패키지 `mintage-stamp` 0.1.0. 외부 공개라 사람이 한다.
 - [ ] GitHub 릴리스 점검 — About, CHANGELOG, npm 에서 설치해 보기, 라이트/다크 화면(`docs/guideline/public-docs/07-release-check.md`).
 - [ ] 배포 가이드 영어판 — 영어 README 가 한국어 `docs/guides/deploy.md` 를 가리킨다(판정 R38).
-- [ ] **`MINTAGE_TOKEN` 의 전달 범위를 정한다.** 지금은 `MINTAGE_TOKEN` 이 있으면 `mintage.json` 의 `server` 가 가리키는 어떤 호스트에도 그 토큰을 보낸다. CI 에서 `mintage.json` 을 바꾸는 PR 로 토큰을 빼낼 수 있는 경로다. 스펙이 정한 우선순위의 결과라 리뷰어가 판정하지 않았다. 최소한 README 의 Configuration 절에 경고 한 줄, 더 나아가 토큰을 허용된 origin 에만 보내는 설정을 검토한다.
-
-## 첫 0.1.x 에서 먼저 고칠 것
-
-- [ ] 서버가 200 인데 본문이 JSON 이 아니면 `unexpected: Unexpected token '<'` 가 난다(T2#1, `apps/cli/src/client.ts`). 잘못된 `--server` 의 가장 흔한 모습이다 — 「JSON 이 아닌 응답: 주소가 mintage 서버인지 확인」 으로 바꾼다.
-- [ ] 내려받은 바이트의 sha256 불일치 경로에 테스트가 없다(T6#3). 「서버 해시와 같을 때만 쓴다」 전역 제약을 지키는 유일한 줄이다.
+- [ ] **`MINTAGE_TOKEN` 의 전달 범위를 정한다.** 지금은 `MINTAGE_TOKEN` 이 있으면 `mintage.json` 의 `server` 가 가리키는 어떤 호스트에도 그 토큰을 보낸다. CI 에서 `mintage.json` 을 바꾸는 PR 로 토큰을 빼낼 수 있는 경로다. 스펙이 정한 우선순위의 결과라 리뷰어가 판정하지 않았다. README 의 CI 안내에는 경고를 적었다. 토큰을 허용된 origin 에만 보내는 설정을 둘지 정한다.
 
 ## 웹 관리 화면(계획 5)에서 미룬 것
 

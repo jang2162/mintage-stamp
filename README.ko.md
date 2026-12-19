@@ -120,6 +120,9 @@ pnpm exec mintage --version
 
 `mintage.json` 에는 토큰을 적지 않습니다. CI 에서는 비밀 저장소의 값을 `MINTAGE_TOKEN` 으로 설정하세요. `mintage pull` 은 `read` 토큰이면 충분합니다. `mintage sync` 는 원본을 올리므로 `push` 토큰이 필요합니다.
 
+> [!WARNING]
+> CLI 는 `mintage.json` 의 `server` 가 가리키는 호스트로 `MINTAGE_TOKEN` 을 보냅니다. 이 파일을 고친 PR 이 토큰을 다른 곳으로 보낼 수 있으니, 검토하지 않은 PR 의 CI 실행에는 이 비밀 값을 넘기지 말고 프로젝트 하나로 제한한 토큰을 쓰세요.
+
 ## 웹 관리 화면
 
 브라우저로 서버 주소를 열면 웹 관리 화면이 뜹니다. 서버의 관리 토큰(`MINTAGE_ADMIN_TOKEN`)으로 로그인하세요. 브라우저에는 토큰이 아니라 세션 쿠키만 남습니다.

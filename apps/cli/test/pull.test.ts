@@ -455,6 +455,28 @@ describe('pull', { timeout: 30_000 }, () => {
     expect(readText(b.dir, 'mintage-lock.json')).toBe(lockBText)
   })
 
+  it('bytes that do not match the server hash are never written', async () => {
+    const { dir } = await pushed('pull-corrupt')
+    expect((await run(dir, server, ['pull'])).code).toBe(0)
+    const before = { file: hashOf(dir, BANNER), lock: readLock(dir)!.files[BANNER] }
+    await editConfig(server, 'pull-corrupt', (c) => {
+      const banner = (c.profiles as Profiles)['readme-banner']!
+      banner.vars = { ...(banner.vars as object), title: 'Tote Notes 2' }
+    })
+    await waitJobs(server, 'pull-corrupt')
+    const corrupt: typeof fetch = async (input, init) => {
+      const res = await fetch(input, init)
+      if (!String(input).includes('/blobs/')) return res
+      const bytes = new Uint8Array(await res.arrayBuffer())
+      return new Response(bytes.slice(0, -1), { status: res.status, headers: res.headers })
+    }
+    const r = await run(dir, server, ['pull'], corrupt)
+    expect(r.code).toBe(1)
+    expect(r.err).toContain(`hash mismatch for ${BANNER}`)
+    expect(hashOf(dir, BANNER)).toBe(before.file)
+    expect(readLock(dir)!.files[BANNER]).toEqual(before.lock)
+  })
+
   it('deleted file is restored and reported', async () => {
     const { dir } = await pushed('pull-restored')
     expect((await run(dir, server, ['pull'])).code).toBe(0)

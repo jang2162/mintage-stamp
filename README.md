@@ -119,6 +119,9 @@ To pull a project's outputs into another repository:
 
 `mintage.json` never holds a token. In CI, set `MINTAGE_TOKEN` from your secret store. A `read` token is enough to run `mintage pull`. `mintage sync` uploads sources, so it needs a `push` token.
 
+> [!WARNING]
+> The CLI sends `MINTAGE_TOKEN` to whichever host `server` in `mintage.json` names. A pull request that edits that file can send the token elsewhere, so don't expose the secret to CI runs of pull requests you haven't reviewed, and use a token limited to one project.
+
 ## Web admin
 
 Open the server's address in a browser to use the web admin. Sign in with the server's admin token (`MINTAGE_ADMIN_TOKEN`). The browser keeps only a session cookie, never the token.

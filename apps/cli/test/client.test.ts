@@ -56,6 +56,26 @@ describe('ApiClient', () => {
       expect(e.message).toContain(`cannot reach ${url}`)
     })
 
+    it('a 200 that is not JSON points at the address', async () => {
+      const html: typeof fetch = async () => new Response('<!doctype html><title>hi</title>', { headers: { 'content-type': 'text/html' } })
+      const client = new ApiClient('https://wrong.example.com', 'ms_secret', html)
+      const calls = [
+        () => client.checkApi(),
+        () => client.getJson('/api/v1/presets'),
+        () => client.getJsonOrNull('/api/v1/presets/x'),
+        () => client.putJson('/api/v1/projects/p', {}),
+        () => client.putBytes('/api/v1/projects/p/sources/logo', new Uint8Array([1]), 'image/png'),
+      ]
+      for (const call of calls) {
+        const e = await rejection(call())
+        expect(e.code).toBe(1)
+        expect(e.message).toContain('https://wrong.example.com')
+        expect(e.message).toContain('not JSON')
+        expect(e.hint).toContain('mintage-stamp server')
+        expect(e.message + e.hint).not.toContain('ms_secret')
+      }
+    })
+
     it('wrong token exits 2 with a login hint', async () => {
       const e = await rejection(new ApiClient(server.url, 'ms_wrong').getJson('/api/v1/presets'))
       expect(e.code).toBe(2)
