@@ -141,7 +141,7 @@ describe('missingInputs', () => {
   })
 
   it('missingInputs lists declared vars the template does not use when they lack the locale', () => {
-    // 전개는 선언된 언어별 변수가 그 언어 값이 없으면 템플릿이 쓰지 않아도 실패한다(R15) — 빈 조합 목록도 같아야 한다.
+    // 전개는 선언된 언어별 변수가 그 언어 값이 없으면 템플릿이 쓰지 않아도 실패한다 — 빈 조합 목록도 같아야 한다.
     const config: ProjectConfig = {
       locales: ['ko', 'en'],
       defaultLocale: 'ko',

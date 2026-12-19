@@ -58,7 +58,7 @@ const toggle = (list: number[], i: number) => (list.includes(i) ? list.filter((x
 
 /**
  * 레이어 목록. 위가 앞이라 문서 순서를 뒤집어 보인다. 끌어서 순서를 바꾸고, 키보드로는 앞으로/뒤로 버튼을 쓴다.
- * 잠긴 레이어도 여기서는 고를 수 있다(캔버스에서는 못 고른다 — R83).
+ * 잠긴 레이어도 여기서는 고를 수 있다(캔버스에서는 못 고른다).
  */
 export function LayersPanel(props: {
   editor: Editor

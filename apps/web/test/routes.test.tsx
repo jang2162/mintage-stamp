@@ -13,7 +13,7 @@ afterEach(() => vi.unstubAllGlobals())
 const appSource = resolve(dirname(fileURLToPath(import.meta.url)), '../src/app.tsx')
 
 test('pages behind the shell are split into lazy chunks', () => {
-  // 정적으로 가져오면 모든 화면이 첫 청크에 들어가 빌드가 크기 경고를 낸다(R68). 로그인만 첫 화면이라 그대로 둔다.
+  // 정적으로 가져오면 모든 화면이 첫 청크에 들어가 빌드가 크기 경고를 낸다. 로그인만 첫 화면이라 그대로 둔다.
   const statics = [...readFileSync(appSource, 'utf8').matchAll(/^import .* from '\.\/pages\/(\w+)\.tsx'/gm)].map((m) => m[1])
   expect(statics).toEqual(['Login'])
 })

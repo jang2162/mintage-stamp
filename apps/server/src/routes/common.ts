@@ -46,6 +46,7 @@ export const bodyJson = (c: Context): Promise<unknown> => c.req.json().catch(() 
 
 /**
  * 재조정에 넘길 의존성. 설정 검증도 같은 presets 를 써야 하므로 설정 라우트도 이것을 받는다.
+ * 폰트 해시를 비동기로 구하므로 트랜잭션을 열기 전에 부른다. 받은 뒤의 쓰기는 모두 동기라 다른 요청이 끼지 않는다.
  * presets 는 이 시점의 내장 + 사용자 프리셋이다. 프리셋을 읽고 나서 판을 확인하는 트랜잭션이면 그 안에서 presetRegistry 로 다시 읽는다.
  */
 export async function reconcileDeps(c: Context<AppEnv>): Promise<ReconcileDeps & { queue: JobQueue }> {
@@ -64,7 +65,6 @@ export async function writeAndReconcile<T>(
   project: string,
   write: () => { value: T; changed: boolean },
 ): Promise<{ value: T; changed: boolean; counts?: ManifestPushResponse; reconcileError?: unknown }> {
-  // 폰트 해시는 비동기라 트랜잭션 밖에서 먼저 구한다.
   const deps = await reconcileDeps(c)
   const w = inTransaction(deps.db, write)
   if (!w.changed) return w

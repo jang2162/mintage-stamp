@@ -150,7 +150,7 @@ function comboSearch(combo: Combo): URLSearchParams {
   return s
 }
 
-/** held: 설정에 바뀐 것이 있었는데 템플릿이 실패해 보내지 않았다(R79) — 「바뀐 것 없음」 이 아니라 「보류」 로 알린다. */
+/** held: 설정에 바뀐 것이 있었는데 템플릿이 실패해 보내지 않았다 — 「바뀐 것 없음」 이 아니라 「보류」 로 알린다. */
 function resultText(r: SaveResult, held: boolean): string | null {
   const outcome = (o: SaveResult['template'], kind: Kind) =>
     kind === 'config' && held && o === 'skipped' ? t('editor.outcome.held') : t(`editor.outcome.${o}` as StringKey)

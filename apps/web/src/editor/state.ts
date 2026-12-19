@@ -223,7 +223,7 @@ export function useEditor({ project, name, init }: { project: string; name: stri
               : s,
         )
       }
-      // 템플릿이 저장되지 않았으면 설정도 보내지 않는다(R79) — 설정이 방금 복제하거나 고친 템플릿을 가리킬 수 있다.
+      // 템플릿이 저장되지 않았으면 설정도 보내지 않는다 — 설정이 방금 복제하거나 고친 템플릿을 가리킬 수 있다.
       // 설정은 'skipped' 로 알리고 편집은 남으므로 템플릿을 푼 뒤 다시 저장하면 함께 간다.
       const templateFailed = result.template === 'conflict' || result.template === 'error'
       const now = ref.current

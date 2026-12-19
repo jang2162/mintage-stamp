@@ -305,7 +305,7 @@ test('preview carries the unsaved capture mapping', async () => {
   )
   await waitFor(() => expect(a.find('PUT', '/projects/demo/sources/screen-home')).toHaveLength(1))
 
-  // 매핑은 아직 저장하지 않았지만 미리보기는 그 매핑으로 그려 달라고 한다(R85).
+  // 매핑은 아직 저장하지 않았지만 미리보기는 그 매핑으로 그려 달라고 한다.
   const carried = () =>
     a.find('POST', '/projects/demo/render').filter((c) => {
       const sent = body(c) as { sources?: Record<string, string> }

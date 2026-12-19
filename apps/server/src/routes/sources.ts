@@ -80,7 +80,6 @@ export function sourceRoutes(): Hono<AppEnv> {
     const project = c.req.param('p')
     const slot = c.req.param('slot')
     if (!SLOT_PATTERN.test(slot)) return badSlot(c, slot)
-    // 폰트 해시는 비동기라 트랜잭션 밖에서 먼저 구한다.
     const deps = await reconcileDeps(c)
     const counts = inTransaction(deps.db, (): ManifestPushResponse | null => {
       if (sources.removeSlot(deps.db, project, slot) === 0) return null

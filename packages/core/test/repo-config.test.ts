@@ -42,7 +42,7 @@ describe('parseRepoConfig', () => {
     expect(issuesOf(variant((m) => (m.project = 'Bad_Name')))[0]!.path).toBe('project')
   })
 
-  it('source keys follow SLOT_PATTERN (R21)', () => {
+  it('source keys follow SLOT_PATTERN', () => {
     expect(issuesOf(variant((m) => (m.sources['my logo'] = 'brand/logo.svg'))).map((i) => i.path)).toEqual(['sources.my logo'])
   })
 

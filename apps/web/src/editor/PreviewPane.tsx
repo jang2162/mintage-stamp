@@ -11,7 +11,7 @@ export const PREVIEW_DELAY_MS = 500
 
 export type Missing = { slots: string[]; vars: string[] }
 
-/** `slot:<a>,var:<b>` 를 푼다. 이름은 퍼센트 인코딩돼 있다(R78) — `,`·`:` 가 든 이름도 인코딩돼 와서 모양이 깨지지 않는다. */
+/** `slot:<a>,var:<b>` 를 푼다. 이름은 퍼센트 인코딩돼 있다 — `,`·`:` 가 든 이름도 인코딩돼 와서 모양이 깨지지 않는다. */
 export function parseMissing(header: string | null): Missing {
   const missing: Missing = { slots: [], vars: [] }
   if (!header) return missing
@@ -48,7 +48,7 @@ export function PreviewPane(props: {
   vars: Record<string, string>
   /**
    * 그 조합의 원본 매핑(자리 → 원본 이름, 저장 안 한 초안 기준). 서버는 저장된 매핑 대신 이것으로 원본을 찾는다 —
-   * 장의 캡처를 새 이름으로 올리고 아직 저장하지 않았어도 미리보기가 새 캡처를 그린다(R85).
+   * 장의 캡처를 새 이름으로 올리고 아직 저장하지 않았어도 미리보기가 새 캡처를 그린다.
    */
   sources?: Record<string, string>
   /** 좁은 화면에서 캔버스 탭을 보는 동안 숨긴다. */

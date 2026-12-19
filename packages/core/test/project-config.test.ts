@@ -78,7 +78,7 @@ describe('parseProjectConfig', () => {
     ).toBeTruthy()
   })
 
-  it('project template names follow SLOT_PATTERN (R21)', () => {
+  it('project template names follow SLOT_PATTERN', () => {
     const tmpl = issuesOf(
       variant((m) => (m.profiles['readme-banner'].template = 'project/bad name')),
       { templateNames: ['bad name'] },

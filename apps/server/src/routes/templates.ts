@@ -78,7 +78,6 @@ async function save(c: Context<AppEnv>, project: string, name: string, pre: Prec
     if (e instanceof TemplateError) return { ok: false, issues: e.issues }
     throw e
   }
-  // 폰트 해시는 비동기라 트랜잭션 밖에서 먼저 구한다. 그 뒤로는 동기라 다른 요청이 끼지 않는다.
   const deps = await reconcileDeps(c)
   const hash = deps.blobs.put(new TextEncoder().encode(canonicalJson(json)))
   const result = inTransaction(deps.db, (): SaveResult => {

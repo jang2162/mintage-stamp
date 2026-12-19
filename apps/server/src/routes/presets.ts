@@ -91,7 +91,6 @@ export function presetRoutes(): Hono<AppEnv> {
     if (json === undefined) {
       return apiError(c, 422, 'invalid_preset', '본문이 JSON 이 아니다', [{ path: '', message: 'JSON 을 읽을 수 없습니다' }])
     }
-    // 폰트 해시는 비동기라 트랜잭션 밖에서 먼저 구한다. 그 뒤로는 동기라 다른 요청이 끼지 않는다.
     const deps = await reconcileDeps(c)
     const { db } = deps
     const id = presets.customId(name)

@@ -375,7 +375,7 @@ export function Canvas(props: {
 
   function onLayerDown(hit: number, e: ReactPointerEvent) {
     if (e.button !== 0) return
-    // 잠긴 레이어는 캔버스에서 고르지 않는다(R83). 그 아래 잠기지 않은 레이어로 넘기고, 없으면 빈 곳을 누른 것과 같다.
+    // 잠긴 레이어는 캔버스에서 고르지 않는다. 그 아래 잠기지 않은 레이어로 넘기고, 없으면 빈 곳을 누른 것과 같다.
     // 잠긴 레이어는 레이어 목록에서 고른다.
     const i = template.layers[hit]?.locked ? unlockedBelow(hit, e) : hit
     if (i === null) return

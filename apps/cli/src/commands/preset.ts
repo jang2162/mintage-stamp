@@ -30,7 +30,7 @@ async function connect(io: Io, flag: string | undefined): Promise<ApiClient> {
 
 const customPath = (name: string) => `/api/v1/presets/custom/${encodeURIComponent(name)}`
 
-/** 412 본문의 최상위 version(R48). 0 이나 없으면 null. */
+/** 412 본문의 최상위 version. 0 이나 없으면 null. */
 function currentVersion(body: unknown): number | null {
   return isRecord(body) && Number.isInteger(body.version) && (body.version as number) > 0 ? (body.version as number) : null
 }

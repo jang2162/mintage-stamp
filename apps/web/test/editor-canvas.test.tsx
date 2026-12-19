@@ -137,7 +137,7 @@ test('keys ignored while typing in a field', async () => {
 test('locked layer click falls through to the next unlocked layer', async () => {
   setup()
   const locked = await waitFor(() => layerEl(2))
-  // 잠긴 사각형 아래 (10,10) 화면 점에는 배경(0)이 있다 — 캔버스에서 잠긴 레이어는 고르지 않고 그 아래를 고른다(R83).
+  // 잠긴 사각형 아래 (10,10) 화면 점에는 배경(0)이 있다 — 캔버스에서 잠긴 레이어는 고르지 않고 그 아래를 고른다.
   click(locked)
   expect(screen.getByTestId('selection').textContent).toBe('[0]')
 })

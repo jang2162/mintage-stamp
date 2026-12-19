@@ -27,7 +27,7 @@ const repoConfigSchema = z.strictObject({
 })
 
 /**
- * CLI 가 그 경로의 파일을 읽고 쓰고 지우는 레포 기준 경로다(R26). 레포 밖을 가리킬 수 있는 꼴이면 이유를, 아니면 undefined.
+ * CLI 가 그 경로의 파일을 읽고 쓰고 지우는 레포 기준 경로다. 레포 밖을 가리킬 수 있는 꼴이면 이유를, 아니면 undefined.
  * 운영체제마다 달리 읽히는 꼴(\ 구분자, 드라이브 문자)도 막는다.
  */
 export function repoPathProblem(path: string): string | undefined {

@@ -27,7 +27,6 @@ type SaveResult =
  * ifMatch 는 「"v<판>"」 그대로 비교한다 — 형식이 다르면 판이 맞지 않는 것으로 본다.
  */
 async function save(c: Context<AppEnv>, project: string, ifMatch: string, json: unknown): Promise<SaveResult> {
-  // 폰트 해시는 비동기라 트랜잭션 밖에서 먼저 구한다. 그 뒤로는 동기라 다른 요청이 끼지 않는다.
   const deps = await reconcileDeps(c)
   const result = inTransaction(deps.db, (): SaveResult => {
     // 트랜잭션 밖에서 읽은 프리셋은 그 사이 프리셋 저장으로 낡았을 수 있다. 검증과 재조정은 지금 것을 쓴다.

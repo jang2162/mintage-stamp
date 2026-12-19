@@ -171,7 +171,7 @@ describe('sources', () => {
     expect(list[0]).toMatchObject({ slot: 'logo', version: 2, contentType: 'image/svg+xml' })
   })
 
-  it('upload survives a reconcile failure (R22)', async () => {
+  it('upload survives a reconcile failure', async () => {
     const { app, db } = await withProject()
     expect((await putConfig(app, exampleConfig())).status).toBe(200)
     // 저장된 설정을 읽을 수 없게 만든다(새 core 가 옛 설정을 거부하는 경우).
@@ -198,7 +198,7 @@ describe('sources', () => {
 })
 
 describe('config', () => {
-  it('custom size out of range is 422 (R16)', async () => {
+  it('custom size out of range is 422', async () => {
     const { app } = await withProject()
     const m = exampleConfig()
     m.profiles.hero = { preset: 'custom', size: [8193, 400] }
