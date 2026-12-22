@@ -16,4 +16,4 @@ scripts:
     if [ -f "$ORCA_ROOT_PATH/.env.local" ]; then
       cp "$ORCA_ROOT_PATH/.env.local" "$ORCA_WORKTREE_PATH/.env.local"
     fi
-    npx -y @colbymchenry/codegraph init || echo "codegraph init 실패: 인덱스 없이 진행"
+    pnpm dlx @colbymchenry/codegraph init || echo "codegraph init 실패: 인덱스 없이 진행"
