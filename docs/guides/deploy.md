@@ -10,7 +10,7 @@
 | `Dockerfile` | `node:24.21.0-bookworm-slim` 위에서 서버를 타입 제거로 그대로 실행하는 이미지. 웹 관리 화면(`apps/web`)은 빌드 단계에서 Vite 로 빌드해 `/app/web` 에 담는다 |
 | `.env.example` | compose 가 채우는 키 목록. `.env` 로 복사해 값을 넣는다 |
 
-`.env` 는 compose 파일 안의 `${…}` 를 채우는 데만 쓰인다. 컨테이너가 받는 값은 `compose.yaml` 의 `environment:` 에 적힌 것뿐이다.
+`.env` 는 compose 파일 안의 `${…}` 를 채우는 데만 쓰인다. 그 값은 `compose.yaml` 의 `environment:` 에 적은 키만 컨테이너로 간다. 이 밖에 컨테이너는 `Dockerfile` 의 `ENV` 가 정한 값을 받는다.
 
 ## 환경 변수를 바꾸면 함께 고치는 곳
 
@@ -18,11 +18,13 @@
 
 - `apps/server/src/config.ts`(읽기와 검증), `compose.yaml` 의 `environment:`, `.env.example`
 - 사용자 문서 `docs/manual/en/configuration.md` 의 「Server settings」 와 번역본 `docs/manual/ko/configuration.md` 의 「서버 설정」
+- 그 키를 쓰는 나머지 자리. `git grep -n <키>` 로 찾는다 — 필수 키의 표와 프록시 설정은 `docs/manual/*/how-to/deploy-server.md` 에, 오류별 해결은 `docs/manual/*/troubleshooting.md` 에도 있다. `docs/superpowers/` 는 이력이라 고치지 않는다
 
-아래 둘은 `.env` 로 받지 않는다.
+아래는 `.env` 로 받지 않는다.
 
 - `MINTAGE_DATA_DIR` — compose 가 `/data` 로 고정해 넘긴다.
 - `MINTAGE_WEB_DIR` — 이미지가 `/app/web`(빌드한 웹 앱)으로 정해 둔다. 이 값이 없으면 서버는 API 와 `/llms.txt` 만 낸다 — 이미지 밖에서 `pnpm dev:server` 로 띄울 때가 그렇다(`.env.example` 끝의 주석).
+- `PORT` — 이미지가 `8080` 으로 정해 두고, `compose.yaml` 의 포트 매핑도 컨테이너 쪽을 `8080` 으로 고정한다. 호스트에 여는 포트는 `MINTAGE_PORT` 로 바꾼다.
 
 ## 프록시 뒤에서 걸리는 조건
 
@@ -61,10 +63,18 @@ curl -s -H 'Accept: text/markdown' "$MINTAGE_PUBLIC_URL/" | head -1   # # mintag
 
 ## 0.1.0 이전에 만든 개발용 데이터
 
-0.1.0 전의 개발 빌드로 만든 데이터 디렉터리는 지우고 새로 시작한다. 배포 전이라 마이그레이션을 두지 않았다. 그 무렵의 `mintage.sqlite` 도 스키마 판(`PRAGMA user_version`)이 1 이지만 `outputs.files_fingerprint` 열이 없어, 서버가 뜬 뒤 산출물을 읽고 쓸 때 실패한다.
+`apps/server/src/schema.sql` 에 있는 표나 열이 빠진 `mintage.sqlite` 만 지우고 새로 시작한다. 이런 데이터베이스도 스키마 판(`PRAGMA user_version`)이 1 이라 판 검사에 걸리지 않고, 빠진 표나 열(예: `outputs.files_fingerprint`)을 처음 읽고 쓸 때 실패한다. 마이그레이션은 없다. `apps/server/src/db.ts` 의 `SCHEMA_VERSION` 이 1 이 아니면 이 절의 기준은 맞지 않으므로 지우지 않는다.
+
+지우면 프로젝트·원본·설정·토큰이 모두 사라진다. 먼저 스키마를 뽑아 `schema.sql` 과 견주고, 빠진 것이 없으면 지우지 않는다.
+
+```bash
+docker compose run --rm mintage node -e "for (const r of new (require('node:sqlite').DatabaseSync)('/data/mintage.sqlite', { readOnly: true }).prepare('SELECT sql FROM sqlite_master WHERE sql IS NOT NULL').all()) console.log(r.sql)"
+```
+
+빠진 것이 있을 때만 지운다.
 
 ```bash
 docker compose down
-sudo rm -rf "$DATA_HOST_DIR"/mintage.sqlite* "$DATA_HOST_DIR"/blobs
+sudo rm -rf "${DATA_HOST_DIR:?}"/mintage.sqlite* "${DATA_HOST_DIR:?}"/blobs
 docker compose up -d
 ```
