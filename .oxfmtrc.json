@@ -11,6 +11,7 @@
     "guideline.json",
     "docs/guideline/**",
     ".ruler/**",
-    ".guideline/**"
+    ".guideline/**",
+    "apps/web/src/brand.css"
   ]
 }

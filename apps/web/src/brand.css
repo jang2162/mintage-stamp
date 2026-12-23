@@ -2,42 +2,42 @@
 @layer ui.tokens, ui.theme, ui.reset, ui.components, ui.utilities;
 
 @layer ui.theme {
-  :root,
-  [data-ui-theme] {
-    color-scheme: dark;
-    --ui-bg: #0f172a;
-    --ui-sunken: #091023;
-    --ui-card: #1b2335;
-    --ui-popover: #232c3e;
-    --ui-track: #2e374c;
-    --ui-border: #353f55;
-    --ui-hover: rgb(232 235 242 / 0.07);
-    --ui-press: rgb(232 235 242 / 0.12);
-    --ui-accent: #2cc7a8;
-    --ui-on-accent: #001c15;
-    --ui-accent-hover: #40d4b5;
-    --ui-accent-press: #51e1c1;
-    --ui-accent-soft: #11473b;
-    --ui-fg: #e8ebf2;
-    --ui-muted: #a5afc4;
-    --ui-control: #6f7a93;
-    --ui-accent-text: #49d9b9;
-    --ui-focus: #49d9b9;
-    --ui-danger-soft: #462623;
-    --ui-danger-text: #ffa098;
-    --ui-warn-soft: #3e2d10;
-    --ui-warn-text: #e0b771;
-    --ui-success-soft: #1c3723;
-    --ui-success-text: #75d78d;
-    --ui-info-soft: #163347;
-    --ui-info-text: #76c7ff;
-    --ui-danger-fill: #c92f33;
-    --ui-danger-fill-hover: #ba1d27;
-    --ui-danger-fill-press: #ac011a;
-    --ui-on-danger: #ffffff;
-    --ui-disabled-bg: #293041;
-    --ui-disabled-fg: #7d869a;
-    --ui-scrim: rgb(0 0 0 / 0.6);
-    --ui-shadow-overlay: 0 8px 28px rgb(0 0 0 / 0.45);
-  }
+	:root,
+	[data-ui-theme] {
+		color-scheme: dark;
+		--ui-bg: #0f172a;
+		--ui-sunken: #091023;
+		--ui-card: #1b2335;
+		--ui-popover: #232c3e;
+		--ui-track: #2e374c;
+		--ui-border: #353f55;
+		--ui-hover: rgb(232 235 242 / 0.07);
+		--ui-press: rgb(232 235 242 / 0.12);
+		--ui-accent: #2cc7a8;
+		--ui-on-accent: #001c15;
+		--ui-accent-hover: #40d4b5;
+		--ui-accent-press: #51e1c1;
+		--ui-accent-soft: #11473b;
+		--ui-fg: #e8ebf2;
+		--ui-muted: #a5afc4;
+		--ui-control: #6f7a93;
+		--ui-accent-text: #49d9b9;
+		--ui-focus: #49d9b9;
+		--ui-danger-soft: #462623;
+		--ui-danger-text: #ffa098;
+		--ui-warn-soft: #3e2d10;
+		--ui-warn-text: #e0b771;
+		--ui-success-soft: #1c3723;
+		--ui-success-text: #75d78d;
+		--ui-info-soft: #163347;
+		--ui-info-text: #76c7ff;
+		--ui-danger-fill: #c92f33;
+		--ui-danger-fill-hover: #ba1d27;
+		--ui-danger-fill-press: #ac011a;
+		--ui-on-danger: #ffffff;
+		--ui-disabled-bg: #293041;
+		--ui-disabled-fg: #7d869a;
+		--ui-scrim: rgb(0 0 0 / 0.6);
+		--ui-shadow-overlay: 0 8px 28px rgb(0 0 0 / 0.45);
+	}
 }
