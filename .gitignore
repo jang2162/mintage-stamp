@@ -12,6 +12,7 @@
 /.ruler/browser/browseros-neo/99-reference.md
 /.ruler/codegraph/99-reference.md
 /.ruler/container-deploy/99-reference.md
+/.ruler/develma-ui/99-reference.md
 /.ruler/guideline.md
 /.ruler/lefthook/99-reference.md
 /.ruler/mise/99-reference.md
@@ -64,6 +65,11 @@
 /docs/guideline/container-deploy/01-environment.md
 /docs/guideline/container-deploy/02-override.md
 /docs/guideline/container-deploy/03-komodo.md
+/docs/guideline/develma-ui/00-screens.md
+/docs/guideline/develma-ui/01-setup-upgrade.md
+/docs/guideline/develma-ui/02-missing.md
+/docs/guideline/develma-ui/03-verify.md
+/docs/guideline/develma-ui/SETUP.md
 /docs/guideline/lefthook/00-toolchain.md
 /docs/guideline/lefthook/01-pre-push.md
 /docs/guideline/lefthook/02-post-checkout.md

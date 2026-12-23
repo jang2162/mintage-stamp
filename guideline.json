@@ -19,6 +19,7 @@
         "rules/browser/browseros-neo",
         "rules/codegraph",
         "rules/container-deploy",
+        "rules/develma-ui",
         "rules/lefthook",
         "rules/mise",
         "rules/oxc",

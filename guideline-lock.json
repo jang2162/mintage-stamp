@@ -1,7 +1,7 @@
 {
   "version": 3,
   "revisions": {
-    "default": 47
+    "default": 48
   },
   "sources": {
     "default:mcp/codegraph": "8ac143155467a0e5d254026b1543abed9100c46229b0172102d16ef1d746e041",
@@ -46,6 +46,11 @@
     "default:rules/container-deploy/01-environment.md": "bd541a8db17a098e85cfb5f64753f667f98f57896c06b84f30382adbe82bca2a",
     "default:rules/container-deploy/02-override.md": "fd7eaed6176a1b4251bd07f06cdb9e97391517576c17064073e68366c39c4e2d",
     "default:rules/container-deploy/03-komodo.md": "3fc49024d15d381183274d7a0c7930cf9b9ec56c3f4d76fdb7854d26bee39399",
+    "default:rules/develma-ui/00-screens.md": "d278364c26c55e19bff196060ef24e90c4c7f935b60f87d83165145dca3668cd",
+    "default:rules/develma-ui/01-setup-upgrade.md": "69058d2865d7e6a8bebdaf9c8f50ee51c36903d54034e2ebddffccb05619c9b7",
+    "default:rules/develma-ui/02-missing.md": "04abcce8394d48174f22bb4af0f0056636bf88c45ab8c81553dbe11e5e2123d2",
+    "default:rules/develma-ui/03-verify.md": "772b9839f039c7b74d9e2e46fdf7311c6212eae522cabbda0e2da650c113aa10",
+    "default:rules/develma-ui/SETUP.md": "523bd0f54eff6cb6ab96ccfb29df7759086bae55f1dc1996d7298771d164e567",
     "default:rules/lefthook/00-toolchain.md": "b223b18adf7298ad28212e27db517bc9735a47de62fe66d8a735bc36a8cd46c8",
     "default:rules/lefthook/01-pre-push.md": "361009804ad9d897de28aaf2fcbf982ab2d2bb6c1c87f27329cc8977aff0e565",
     "default:rules/lefthook/02-post-checkout.md": "169934a65474ff98bd9e2923034e7dc2568cff496632ac34ab439a56c44347b9",
@@ -390,6 +395,41 @@
         "default:rules/container-deploy/03-komodo.md"
       ],
       "hash": "3fc49024d15d381183274d7a0c7930cf9b9ec56c3f4d76fdb7854d26bee39399"
+    },
+    {
+      "path": ".guideline/rules/develma-ui/00-screens.md",
+      "items": [
+        "default:rules/develma-ui/00-screens.md"
+      ],
+      "hash": "d278364c26c55e19bff196060ef24e90c4c7f935b60f87d83165145dca3668cd"
+    },
+    {
+      "path": ".guideline/rules/develma-ui/01-setup-upgrade.md",
+      "items": [
+        "default:rules/develma-ui/01-setup-upgrade.md"
+      ],
+      "hash": "69058d2865d7e6a8bebdaf9c8f50ee51c36903d54034e2ebddffccb05619c9b7"
+    },
+    {
+      "path": ".guideline/rules/develma-ui/02-missing.md",
+      "items": [
+        "default:rules/develma-ui/02-missing.md"
+      ],
+      "hash": "04abcce8394d48174f22bb4af0f0056636bf88c45ab8c81553dbe11e5e2123d2"
+    },
+    {
+      "path": ".guideline/rules/develma-ui/03-verify.md",
+      "items": [
+        "default:rules/develma-ui/03-verify.md"
+      ],
+      "hash": "772b9839f039c7b74d9e2e46fdf7311c6212eae522cabbda0e2da650c113aa10"
+    },
+    {
+      "path": ".guideline/rules/develma-ui/SETUP.md",
+      "items": [
+        "default:rules/develma-ui/SETUP.md"
+      ],
+      "hash": "523bd0f54eff6cb6ab96ccfb29df7759086bae55f1dc1996d7298771d164e567"
     },
     {
       "path": ".guideline/rules/lefthook/00-toolchain.md",
