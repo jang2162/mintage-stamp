@@ -11,7 +11,7 @@ export function Logo({ size }: { size: 'sm' | 'lg' }) {
         <rect x="10" y="25" width="44" height="13" rx="4" fill="currentColor" />
         <path d="M13 57V46l19 7 19-7v11" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
-      <span className={`font-mono font-semibold ${size === 'lg' ? 'text-lg' : 'text-[15px]'}`}>{t('app.name')}</span>
+      <span className={`font-mono font-semibold ${size === 'lg' ? 'text-title' : ''}`}>{t('app.name')}</span>
     </div>
   )
 }

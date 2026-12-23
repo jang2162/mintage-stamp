@@ -1,3 +1,4 @@
+import { Button, Checkbox, Field, Heading, IconButton, NativeSelect, SystemIcon, Textarea, TextInput } from '@develma/ui'
 import {
   setShotSource,
   setTextValue,
@@ -12,9 +13,10 @@ import {
   type TemplateDoc,
 } from '@mintage/core/light'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react'
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react'
 
 import { ApiRequestError, request } from '../api.ts'
+import { FileButton, IMAGE_TYPES } from '../components/FileButton.tsx'
 import { queryKeys, seg } from '../queries.ts'
 import { t } from '../strings.ts'
 import { comboVars } from './combo.ts'
@@ -24,6 +26,9 @@ import { usePendingEdit } from './pending.ts'
 
 /** 고른 레이어에서 포커스를 옮길 입력. 비어 있는 조합 패널이 그 조합으로 옮긴 뒤 요청한다. */
 export type FocusTarget = 'text' | 'capture'
+
+/** 읽기 전용이면 모든 칸이 막힌다. 감싼 fieldset 은 눌리지 않게만 하고 막힌 모양은 부품이 자기 값으로 그린다. */
+const ReadOnlyContext = createContext(false)
 
 const WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900] as const
 
@@ -47,15 +52,17 @@ export function PropsPanel(props: {
 
   return (
     <section aria-label={t('editor.props')} className="flex flex-col gap-3.5">
-      <h2 className="m-0 text-sm font-semibold">
+      <Heading level={2} size="title">
         {layer ? t('editor.propsOf', { kind: t(`editor.layer.${layer.type}`) }) : t('editor.props')}
-      </h2>
+      </Heading>
       {layer && index !== null ? (
-        <LayerProps key={index} {...props} index={index} layer={layer} readOnly={readOnly} />
+        <ReadOnlyContext value={readOnly}>
+          <LayerProps key={index} {...props} index={index} layer={layer} readOnly={readOnly} />
+        </ReadOnlyContext>
       ) : selection.length > 1 ? (
-        <p className="m-0 text-[13px] text-muted">{t('editor.multiPicked', { n: selection.length })}</p>
+        <p className="m-0 text-ui-muted">{t('editor.multiPicked', { n: selection.length })}</p>
       ) : (
-        <p className="m-0 text-[13px] text-muted">{t('editor.pickLayer')}</p>
+        <p className="m-0 text-ui-muted">{t('editor.pickLayer')}</p>
       )}
     </section>
   )
@@ -88,15 +95,14 @@ function LayerProps(props: {
           onCommit={(v) => set('opacity', v === undefined ? undefined : Math.min(1, Math.max(0, v)))}
         />
       </div>
-      <label className="flex items-center gap-2 text-xs text-soft">
-        <input type="checkbox" checked={layer.locked === true} onChange={(e) => set('locked', e.target.checked ? true : undefined)} />
+      <Checkbox isDisabled={readOnly} isSelected={layer.locked === true} onChange={(on) => set('locked', on ? true : undefined)}>
         {t('editor.prop.locked')}
-      </label>
+      </Checkbox>
       {layer.type === 'text' && <TextProps {...props} layer={layer} change={change} set={set} />}
       {layer.type === 'rect' && <RectProps layer={layer} change={change} set={set} />}
       {layer.type === 'image' && <ImageProps {...props} layer={layer} change={change} set={set} />}
       {layer.type === 'device-frame' && (
-        <TextField label={t('editor.prop.slot')} value={layer.slot} mono onCommit={(v) => v && set('slot', v)} />
+        <TextField label={t('editor.prop.slot')} value={layer.slot} onCommit={(v) => v && set('slot', v)} />
       )}
       {(layer.type === 'device-frame' || (layer.type === 'image' && layer.slot !== undefined)) && <Capture {...props} slot={layer.slot!} />}
     </fieldset>
@@ -111,7 +117,7 @@ function Geometry({ layer, set }: { layer: Layer; set: SetField }) {
   const box = layer as { x?: number; y?: number; w?: number; h?: number }
   const autoXY = layer.type === 'rect' || layer.type === 'image'
   return (
-    <div className="grid grid-cols-4 gap-2">
+    <div className="grid grid-cols-2 gap-2">
       <NumField label={t('editor.prop.x')} value={box.x} optional={autoXY} onCommit={(v) => set('x', v)} />
       <NumField label={t('editor.prop.y')} value={box.y} optional={autoXY} onCommit={(v) => set('y', v)} />
       {layer.type !== 'device-frame' && <NumField label={t('editor.prop.w')} value={box.w} optional onCommit={(v) => set('w', v)} />}
@@ -131,6 +137,7 @@ function TextProps(props: {
   onFocused: () => void
 }) {
   const { editor, layer, set, focus, onFocused } = props
+  const readOnly = useContext(ReadOnlyContext)
   const { config, combo } = editor.state
   const fonts = useQuery({ queryKey: queryKeys.fonts, queryFn: () => request<FontInfo[]>('GET', '/fonts') })
   const names = [...new Set((fonts.data ?? []).map((f) => f.name))]
@@ -177,11 +184,11 @@ function TextProps(props: {
         inputRef={textRef}
         label={t('editor.prop.text')}
         value={value ?? ''}
-        disabled={!combo.profile}
+        disabled={!combo.profile || readOnly}
         onChange={commitText}
       />
-      <div className="-mt-2 flex flex-col gap-1 text-xs text-muted">
-        {value === undefined && <span className="text-wait">{t('editor.prop.textMissing')}</span>}
+      <div className="-mt-2 flex flex-col gap-1 text-sub text-ui-muted">
+        {value === undefined && <span className="text-ui-warn-text">{t('editor.prop.textMissing')}</span>}
         {combo.profile && <span>{t('editor.prop.textWhere', { where, locale: combo.locale })}</span>}
         {sharing.length > 0 && (
           <>
@@ -191,7 +198,7 @@ function TextProps(props: {
         )}
         {own && <span>{t('editor.prop.textOwn')}</span>}
       </div>
-      <TextField label={t('editor.prop.var')} value={layer.var} mono onCommit={(v) => v && set('var', v)} />
+      <TextField label={t('editor.prop.var')} value={layer.var} onCommit={(v) => v && set('var', v)} />
       <Select
         label={t('editor.prop.font')}
         value={typeof font === 'string' ? font : ''}
@@ -205,7 +212,9 @@ function TextProps(props: {
           ...names.map((n) => ({ value: n, text: n })),
         ]}
       />
-      {typeof font === 'object' && !Array.isArray(font) && <p className="-mt-2 m-0 text-xs text-muted">{t('editor.prop.fontByLocale')}</p>}
+      {typeof font === 'object' && !Array.isArray(font) && (
+        <p className="-mt-2 m-0 text-sub text-ui-muted">{t('editor.prop.fontByLocale')}</p>
+      )}
       <div className="grid grid-cols-2 gap-2">
         <NumField label={t('editor.prop.size')} value={layer.size} onCommit={(v) => v !== undefined && v > 0 && set('size', v)} />
         <Select
@@ -214,7 +223,7 @@ function TextProps(props: {
           onChange={(v) => set('weight', v ? Number(v) : undefined)}
           options={[{ value: '', text: t('editor.prop.default') }, ...WEIGHTS.map((w) => ({ value: String(w), text: String(w) }))]}
         />
-        <TextField label={t('editor.prop.color')} value={layer.color ?? ''} mono onCommit={(v) => set('color', v || undefined)} />
+        <TextField label={t('editor.prop.color')} value={layer.color ?? ''} onCommit={(v) => set('color', v || undefined)} />
         <Select
           label={t('editor.prop.align')}
           value={layer.align ?? ''}
@@ -246,6 +255,7 @@ function TextProps(props: {
 const round2 = (n: number) => Math.round(n * 100) / 100
 
 function RectProps({ layer, change, set }: { layer: RectLayer; change: Change; set: SetField }) {
+  const readOnly = useContext(ReadOnlyContext)
   const fill = layer.fill
   const setFill = (next: RectLayer['fill']) => change((l) => ({ ...(l as RectLayer), fill: next }))
   const setGradient = (fn: (g: LinearGradient) => LinearGradient) =>
@@ -278,7 +288,7 @@ function RectProps({ layer, change, set }: { layer: RectLayer; change: Change; s
         ]}
       />
       {typeof fill === 'string' ? (
-        <TextField label={t('editor.prop.color')} value={fill} mono onCommit={(v) => v && setFill(v)} />
+        <TextField label={t('editor.prop.color')} value={fill} onCommit={(v) => v && setFill(v)} />
       ) : (
         <>
           <NumField
@@ -296,23 +306,22 @@ function RectProps({ layer, change, set }: { layer: RectLayer; change: Change; s
               <TextField
                 label={t('editor.prop.stopColor', { n: i + 1 })}
                 value={stop.color}
-                mono
                 onCommit={(v) => v && setStop(i, { color: v })}
               />
-              <button
-                type="button"
-                className="btn min-h-[36px] px-2.5"
-                aria-label={t('editor.prop.removeStop', { n: i + 1 })}
-                disabled={fill.stops.length <= 2}
+              <IconButton
+                size="sm"
+                label={t('editor.prop.removeStop', { n: i + 1 })}
+                icon={<SystemIcon name="close" />}
+                disabled={readOnly || fill.stops.length <= 2}
                 onClick={() => setGradient((g) => ({ ...g, stops: g.stops.filter((_, k) => k !== i) }))}
-              >
-                −
-              </button>
+              />
             </div>
           ))}
-          <button
-            type="button"
-            className="btn self-start"
+          <Button
+            size="sm"
+            color="neutral"
+            disabled={readOnly}
+            className="self-start"
             onClick={() =>
               setGradient((g) => {
                 // 마지막 두 멈춤점 사이 가운데에 마지막 색으로 더한다.
@@ -325,7 +334,7 @@ function RectProps({ layer, change, set }: { layer: RectLayer; change: Change; s
             }
           >
             {t('editor.prop.addStop')}
-          </button>
+          </Button>
         </>
       )}
       <NumField label={t('editor.prop.radius')} value={layer.radius} optional onCommit={(v) => set('radius', v)} />
@@ -342,6 +351,7 @@ function ImageProps(props: {
   uploadAsset: (file: File) => Promise<string | null>
 }) {
   const { project, layer, change, set, uploadAsset, editor } = props
+  const readOnly = useContext(ReadOnlyContext)
   const assets = useQuery({
     queryKey: queryKeys.assets(project),
     queryFn: () => request<AssetInfo[]>('GET', `/projects/${seg(project)}/assets`),
@@ -374,7 +384,7 @@ function ImageProps(props: {
         ]}
       />
       {shown === 'slot' ? (
-        <TextField label={t('editor.prop.slot')} value={layer.slot ?? ''} mono onCommit={(v) => v && set('slot', v)} />
+        <TextField label={t('editor.prop.slot')} value={layer.slot ?? ''} onCommit={(v) => v && set('slot', v)} />
       ) : (
         <>
           <Select
@@ -389,12 +399,13 @@ function ImageProps(props: {
               ...(assets.data ?? []).map((a) => ({ value: a.hash, text: `${a.hash.slice(0, 12)} · ${a.contentType}` })),
             ]}
           />
-          <FileField
+          <FileButton
+            size="sm"
+            className="self-start"
             label={t('editor.prop.assetUpload')}
-            onFile={async (file) => {
-              const hash = await uploadAsset(file)
-              if (hash) toAsset(hash)
-            }}
+            accept={IMAGE_TYPES}
+            disabled={readOnly}
+            onFile={(file) => void uploadAsset(file).then((hash) => hash && toAsset(hash))}
           />
         </>
       )}
@@ -420,14 +431,15 @@ function ImageProps(props: {
  */
 function Capture(props: { project: string; editor: Editor; slot: string; focus: FocusTarget | null; onFocused: () => void }) {
   const { project, editor, slot, focus, onFocused } = props
+  const readOnly = useContext(ReadOnlyContext)
   const { config, combo } = editor.state
   const queryClient = useQueryClient()
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
-  const inputRef = useRef<HTMLInputElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (focus !== 'capture') return
-    inputRef.current?.focus()
+    buttonRef.current?.focus()
     onFocused()
   }, [focus, onFocused])
 
@@ -462,35 +474,35 @@ function Capture(props: { project: string; editor: Editor; slot: string; focus: 
   }
 
   return (
-    <div className="flex flex-col gap-1.5 border-t border-divider pt-3">
-      <FileField
+    <div className="flex flex-col gap-1.5 border-t border-ui-border pt-3">
+      <FileButton
+        size="sm"
+        className="self-start"
         label={t(withShot ? 'editor.prop.captureShot' : 'editor.prop.captureProfile')}
-        inputRef={inputRef}
-        disabled={busy}
-        onFile={upload}
+        accept={IMAGE_TYPES}
+        ref={buttonRef}
+        busy={busy}
+        disabled={readOnly}
+        onFile={(file) => void upload(file)}
       />
-      <p className="m-0 text-xs text-muted">{t('editor.prop.captureHint', { source, locale: combo.locale })}</p>
-      {busy && <p className="m-0 text-xs text-muted">{t('editor.uploading')}</p>}
-      {status && <p className={`m-0 text-xs ${status.ok ? 'text-muted' : 'text-danger'}`}>{status.text}</p>}
+      <p className="m-0 text-sub text-ui-muted">{t('editor.prop.captureHint', { source, locale: combo.locale })}</p>
+      {busy && <p className="m-0 text-sub text-ui-muted">{t('editor.uploading')}</p>}
+      {status && <p className={`m-0 text-sub ${status.ok ? 'text-ui-muted' : 'text-ui-danger-text'}`}>{status.text}</p>}
     </div>
   )
 }
 
-function Labeled({ label, id, children }: { label: string; id: string; children: ReactNode }) {
+function PropField({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <label htmlFor={id} className="text-xs text-soft">
-        {label}
-      </label>
+    <Field label={label} isDisabled={useContext(ReadOnlyContext)} className="min-w-0">
       {children}
-    </div>
+    </Field>
   )
 }
 
 /** 숫자 입력. Enter·포커스를 떠날 때(또는 저장 등이 flush 할 때) 반영하고 Escape 는 되돌린다. optional 이면 비워서 필드를 지운다. */
 function NumField(props: { label: string; value: number | undefined; optional?: boolean; onCommit: (v: number | undefined) => void }) {
   const { label, value, optional, onCommit } = props
-  const id = useId()
   const [draft, setDraft] = useState<string | null>(null)
   const shown = draft ?? (value === undefined ? '' : String(value))
   function commit() {
@@ -506,11 +518,11 @@ function NumField(props: { label: string; value: number | undefined; optional?: 
   }
   usePendingEdit(draft !== null, commit)
   return (
-    <Labeled label={label} id={id}>
-      <input
-        id={id}
+    <PropField label={label}>
+      <TextInput
+        size="sm"
         inputMode="decimal"
-        className="field px-2 py-1.5 font-mono"
+        className="w-full"
         value={shown}
         placeholder={optional ? t('editor.prop.auto') : undefined}
         onChange={(e) => setDraft(e.target.value)}
@@ -520,13 +532,12 @@ function NumField(props: { label: string; value: number | undefined; optional?: 
           else if (e.key === 'Escape') setDraft(null)
         }}
       />
-    </Labeled>
+    </PropField>
   )
 }
 
-function TextField(props: { label: string; value: string; mono?: boolean; onCommit: (v: string) => void }) {
-  const { label, value, mono, onCommit } = props
-  const id = useId()
+function TextField(props: { label: string; value: string; onCommit: (v: string) => void }) {
+  const { label, value, onCommit } = props
   const [draft, setDraft] = useState<string | null>(null)
   function commit() {
     if (draft === null) return
@@ -535,10 +546,10 @@ function TextField(props: { label: string; value: string; mono?: boolean; onComm
   }
   usePendingEdit(draft !== null, commit)
   return (
-    <Labeled label={label} id={id}>
-      <input
-        id={id}
-        className={`field px-2 py-1.5 ${mono ? 'font-mono' : ''}`}
+    <PropField label={label}>
+      <TextInput
+        size="sm"
+        className="w-full"
         value={draft ?? value}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
@@ -547,7 +558,7 @@ function TextField(props: { label: string; value: string; mono?: boolean; onComm
           else if (e.key === 'Escape') setDraft(null)
         }}
       />
-    </Labeled>
+    </PropField>
   )
 }
 
@@ -566,62 +577,33 @@ function TextArea(props: {
   const id = useId()
   const sessions = useRef(0)
   return (
-    <Labeled label={label} id={id}>
-      <textarea
-        id={id}
+    <PropField label={label}>
+      <Textarea
+        size="sm"
         ref={inputRef}
         rows={3}
         disabled={disabled}
-        className="field resize-y px-2 py-1.5"
         value={value}
         onFocus={() => {
           sessions.current += 1
         }}
         onChange={(e) => onChange(e.target.value, `${id}:${sessions.current}`)}
       />
-    </Labeled>
+    </PropField>
   )
 }
 
 function Select(props: { label: string; value: string; options: { value: string; text: string }[]; onChange: (v: string) => void }) {
   const { label, value, options, onChange } = props
-  const id = useId()
   return (
-    <Labeled label={label} id={id}>
-      <select id={id} className="field px-2 py-1.5" value={value} onChange={(e) => onChange(e.target.value)}>
+    <PropField label={label}>
+      <NativeSelect size="sm" className="w-full" value={value} onChange={(e) => onChange(e.target.value)}>
         {options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.text}
           </option>
         ))}
-      </select>
-    </Labeled>
-  )
-}
-
-function FileField(props: {
-  label: string
-  disabled?: boolean
-  inputRef?: Ref<HTMLInputElement>
-  onFile: (file: File) => void | Promise<void>
-}) {
-  const { label, disabled, inputRef, onFile } = props
-  const id = useId()
-  return (
-    <Labeled label={label} id={id}>
-      <input
-        id={id}
-        ref={inputRef}
-        type="file"
-        accept="image/png,image/jpeg,image/webp,image/svg+xml"
-        disabled={disabled}
-        className="text-xs text-soft"
-        onChange={(e) => {
-          const file = e.target.files?.[0]
-          e.target.value = ''
-          if (file) void onFile(file)
-        }}
-      />
-    </Labeled>
+      </NativeSelect>
+    </PropField>
   )
 }

@@ -1,4 +1,19 @@
 import {
+  Accordion,
+  AccordionItem,
+  Alert,
+  Button,
+  Card,
+  CardBody,
+  ConfirmDialog,
+  EmptyState,
+  Field,
+  FileUpload,
+  Link,
+  NativeSelect,
+  TextInput,
+} from '@develma/ui'
+import {
   requiredSourceSlots,
   SLOT_PATTERN,
   templateFor,
@@ -11,13 +26,16 @@ import {
   type TemplateDoc,
 } from '@mintage/core/light'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useId, useState, type DragEvent, type FormEvent } from 'react'
+import { useId, useState } from 'react'
 import { useParams } from 'react-router'
 
 import { apiUrl, ApiRequestError, request } from '../api.ts'
-import { Dialog } from '../components/Dialog.tsx'
+import { FieldError, LoadError, Loading } from '../components/feedback.tsx'
+import { FormDialog } from '../components/FormDialog.tsx'
+import { Panel } from '../components/Panel.tsx'
 import { Tag } from '../components/Tag.tsx'
 import { formatSize, formatTime, shortHash, typeLabel } from '../format.ts'
+import { PageHeader, pageTitle } from '../layout/PageHeader.tsx'
 import { queryKeys, seg, templatePath } from '../queries.ts'
 import { presetRegistry } from '../registry.ts'
 import { t } from '../strings.ts'
@@ -120,68 +138,76 @@ export function Sources() {
 
   return (
     <>
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="font-mono text-[13px] text-muted">{p}</div>
-          <h1 className="mt-1.5 mb-0 text-[26px] font-semibold">{t('nav.sources')}</h1>
-          {cfg && <p className="mt-1.5 mb-0 text-muted">{t('sources.intro', { locale: cfg.defaultLocale })}</p>}
-        </div>
-        <button type="button" className="btn btn-primary" disabled={!ready} onClick={() => setNewSlot(true)}>
-          {t('sources.newSlot')}
-        </button>
-      </header>
+      <PageHeader
+        project={p}
+        title={t('nav.sources')}
+        actions={
+          <Button disabled={!ready} onClick={() => setNewSlot(true)}>
+            {t('sources.newSlot')}
+          </Button>
+        }
+      >
+        {cfg && <p className="m-0 text-ui-muted">{t('sources.intro', { locale: cfg.defaultLocale })}</p>}
+      </PageHeader>
 
-      {!ready && !error && <p className="m-0 text-muted">{t('page.loading')}</p>}
+      {!ready && !error && <Loading />}
       {error && (
-        <p role="alert" className="m-0 text-danger">
-          {error.message}
-        </p>
+        <LoadError
+          message={error.message}
+          busy={config.isFetching || sources.isFetching || presetList.isFetching}
+          onRetry={() => {
+            for (const query of [config, sources, presetList]) if (query.isError) void query.refetch()
+          }}
+        />
       )}
 
       {ready && cfg && (
         <div className="flex flex-wrap items-start gap-5">
-          <section className="card relative box-border min-w-0 flex-[3_1_600px] overflow-x-auto p-5">
-            {rows.length === 0 ? (
-              <p className="m-0 text-muted">{t('sources.empty')}</p>
-            ) : (
-              <table className="w-full min-w-[560px] border-separate border-spacing-3 text-left">
-                <caption className="sr-only">{t('sources.table')}</caption>
-                <thead>
-                  <tr>
-                    <th scope="col" className="w-[170px] text-xs font-normal text-muted">
-                      {t('sources.slot')}
-                    </th>
-                    {locales.map((l) => (
-                      <th key={l} scope="col" className="text-xs font-normal text-muted">
-                        {localeLabel(l, cfg.defaultLocale)}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row) => (
-                    <tr key={row.slot}>
-                      <th scope="row" className="align-top font-normal">
-                        <SlotHeader row={row} />
+          <Card className="min-w-0 flex-[3_1_600px] max-sm:basis-full">
+            <CardBody className="relative overflow-x-auto">
+              {rows.length === 0 ? (
+                <EmptyState title={t('sources.empty')} />
+              ) : (
+                // ui 의 Table 을 쓰지 않는다. 칸 하나하나가 고르는 단추인 격자라 줄을 읽는 표와 다르다.
+                <table className="w-full min-w-[560px] border-separate border-spacing-3 text-left">
+                  <caption className="sr-only">{t('sources.table')}</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col" className="w-[150px] text-sub font-normal text-ui-muted">
+                        {t('sources.slot')}
                       </th>
                       {locales.map((l) => (
-                        <td key={l} className="align-top">
-                          <Cell
-                            project={p}
-                            row={row}
-                            locale={l}
-                            defaultLocale={cfg.defaultLocale}
-                            selected={selected?.slot === row.slot && selected.locale === l}
-                            onSelect={() => setSelected({ slot: row.slot, locale: l })}
-                          />
-                        </td>
+                        <th key={l} scope="col" className="text-sub font-normal text-ui-muted">
+                          {localeLabel(l, cfg.defaultLocale)}
+                        </th>
                       ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </section>
+                  </thead>
+                  <tbody>
+                    {rows.map((row) => (
+                      <tr key={row.slot}>
+                        <th scope="row" className="align-top font-normal">
+                          <SlotHeader row={row} />
+                        </th>
+                        {locales.map((l) => (
+                          <td key={l} className="align-top">
+                            <Cell
+                              project={p}
+                              row={row}
+                              locale={l}
+                              defaultLocale={cfg.defaultLocale}
+                              selected={selected?.slot === row.slot && selected.locale === l}
+                              onSelect={() => setSelected({ slot: row.slot, locale: l })}
+                            />
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </CardBody>
+          </Card>
 
           <SelectedPanel
             key={selected ? `${selected.slot}\u0000${selected.locale}` : ''}
@@ -219,11 +245,11 @@ function SlotHeader({ row }: { row: Row }) {
   return (
     <div className="flex flex-col gap-1 pt-1.5">
       <span className="flex flex-wrap items-center gap-2">
-        <span className="font-mono break-all">{row.slot}</span>
+        <span className="font-mono wrap-anywhere">{row.slot}</span>
         {missing && <Tag tone="bad">{t('sources.missing')}</Tag>}
       </span>
       {row.profiles.length > 0 ? (
-        <span className="text-xs text-muted">
+        <span className="text-sub text-ui-muted">
           {row.profiles.map((name, i) => (
             <span key={name}>
               {i > 0 && ' · '}
@@ -232,7 +258,7 @@ function SlotHeader({ row }: { row: Row }) {
           ))}
         </span>
       ) : (
-        <span className="text-xs text-muted">{t('sources.noReference')}</span>
+        <span className="text-sub text-ui-muted">{t('sources.noReference')}</span>
       )}
     </div>
   )
@@ -256,19 +282,28 @@ function Cell(props: { project: string; row: Row; locale: string; defaultLocale:
       aria-label={label}
       aria-pressed={selected}
       onClick={onSelect}
-      className={`box-border flex min-h-[120px] w-full cursor-pointer flex-col gap-2 rounded-lg border p-2.5 text-left font-[inherit] text-fg ${
-        selected ? 'border-accent bg-accent-soft' : source ? 'border-line-strong bg-bg' : 'border-dashed border-line-strong bg-bg'
+      className={`flex min-h-[120px] w-full cursor-pointer flex-col gap-2 rounded-ui border p-2.5 text-left hover:border-ui-accent-text ${
+        selected
+          ? 'border-ui-accent-text bg-ui-accent-soft'
+          : source
+            ? 'border-ui-control bg-ui-bg'
+            : 'border-dashed border-ui-control bg-ui-bg'
       }`}
     >
       {source ? (
         <>
-          <img src={blobUrl(project, source.hash)} alt="" loading="lazy" className="h-[80px] w-full rounded-md bg-panel object-contain" />
-          <span className="font-mono text-xs text-muted">
+          <img
+            src={blobUrl(project, source.hash)}
+            alt=""
+            loading="lazy"
+            className="h-[80px] w-full rounded-ui-sm bg-ui-card object-contain"
+          />
+          <span className={`text-sub ${selected ? 'text-ui-fg' : 'text-ui-muted'}`}>
             v{source.version} · {typeLabel(source.contentType)} · {formatTime(source.updatedAt)}
           </span>
         </>
       ) : (
-        <span className="m-auto text-center text-xs text-muted">{fallbackText(row, locale, defaultLocale)}</span>
+        <span className="m-auto text-center text-sub text-ui-muted">{fallbackText(row, locale, defaultLocale)}</span>
       )}
     </button>
   )
@@ -284,61 +319,52 @@ function SelectedPanel(props: {
   const { project, selection, defaultLocale, onChanged, onDeleted } = props
   const [historyOpen, setHistoryOpen] = useState(false)
   const [confirming, setConfirming] = useState(false)
-  const historyId = useId()
+  const titleId = useId()
 
   return (
-    <aside aria-label={t('sources.selected')} className="card box-border flex min-w-0 flex-[1_1_300px] flex-col gap-3.5 p-5">
-      <div>
-        <div className="text-xs text-muted">{t('sources.selected')}</div>
-        {selection && (
-          <div className="mt-1 font-mono text-base break-all">
-            {selection.slot} · {localeLabel(selection.locale, defaultLocale)}
-          </div>
+    <aside aria-labelledby={titleId} className="min-w-0 flex-[1_1_300px]">
+      <Panel title={t('sources.selected')} titleId={titleId} bodyClassName="flex flex-col gap-4">
+        {!selection ? (
+          <p className="m-0 text-ui-muted">{t('sources.pick')}</p>
+        ) : (
+          <>
+            <div className="font-mono wrap-anywhere">
+              {selection.slot} · {localeLabel(selection.locale, defaultLocale)}
+            </div>
+            <Preview project={project} source={selection.row.byLocale.get(selection.locale)} />
+            <Upload project={project} slot={selection.slot} locale={selection.locale} onUploaded={onChanged} />
+
+            <Accordion onExpandedChange={(keys) => setHistoryOpen(keys.size > 0)}>
+              <AccordionItem id="history" title={t('sources.history')}>
+                {/* 펼친 뒤에 부른다. */}
+                {historyOpen && <History project={project} slot={selection.slot} defaultLocale={defaultLocale} />}
+              </AccordionItem>
+            </Accordion>
+            <p className="m-0 text-sub text-ui-muted">{t('sources.historyNote')}</p>
+
+            {selection.row.byLocale.size > 0 && (
+              <Button color="danger" className="self-start" onClick={() => setConfirming(true)}>
+                {t('sources.delete')}
+              </Button>
+            )}
+            {confirming && (
+              <DeleteSlotDialog project={project} slot={selection.slot} onClose={() => setConfirming(false)} onDeleted={onDeleted} />
+            )}
+          </>
         )}
-      </div>
-      {!selection ? (
-        <p className="m-0 text-muted">{t('sources.pick')}</p>
-      ) : (
-        <>
-          <Preview project={project} source={selection.row.byLocale.get(selection.locale)} />
-          <DropZone project={project} slot={selection.slot} locale={selection.locale} onUploaded={onChanged} />
-
-          <button
-            type="button"
-            className="btn justify-between"
-            aria-expanded={historyOpen}
-            aria-controls={historyId}
-            onClick={() => setHistoryOpen((o) => !o)}
-          >
-            {t('sources.history')}
-            <span aria-hidden="true">{historyOpen ? '▴' : '▾'}</span>
-          </button>
-          <div id={historyId} hidden={!historyOpen}>
-            {historyOpen && <History project={project} slot={selection.slot} defaultLocale={defaultLocale} />}
-          </div>
-          <p className="m-0 text-xs leading-relaxed text-muted">{t('sources.historyNote')}</p>
-
-          {selection.row.byLocale.size > 0 && (
-            <button type="button" className="btn btn-danger self-start" onClick={() => setConfirming(true)}>
-              {t('sources.delete')}
-            </button>
-          )}
-          {confirming && (
-            <DeleteSlotDialog project={project} slot={selection.slot} onClose={() => setConfirming(false)} onDeleted={onDeleted} />
-          )}
-        </>
-      )}
+      </Panel>
     </aside>
   )
 }
 
 function Preview({ project, source }: { project: string; source: SourceInfo | undefined }) {
-  if (!source) return <p className="m-0 rounded-lg border border-dashed border-line p-4 text-center text-muted">{t('sources.noVersion')}</p>
+  if (!source)
+    return <p className="m-0 rounded-ui border border-dashed border-ui-control p-4 text-center text-ui-muted">{t('sources.noVersion')}</p>
   return (
     <img
       src={blobUrl(project, source.hash)}
       alt={`${source.slot} v${source.version}`}
-      className="max-h-[220px] w-full rounded-lg border border-line bg-bg object-contain"
+      className="max-h-[220px] w-full rounded-ui border border-ui-border bg-ui-bg object-contain"
     />
   )
 }
@@ -356,60 +382,29 @@ function errorText(err: unknown): string {
   return err instanceof ApiRequestError ? err.message : t('error.network')
 }
 
-/** 고른 자리·언어에 파일 하나를 끌어다 놓거나 골라 올린다. */
-function DropZone({ project, slot, locale, onUploaded }: { project: string; slot: string; locale: string; onUploaded: () => void }) {
-  const [over, setOver] = useState(false)
+/** 고른 자리·언어에 파일 하나를 끌어다 놓거나 골라 올린다. 형식은 거르지 않는다 — FileUpload 가 거른 파일은 아무 말 없이 사라져, 서버가 까닭을 말하게 둔다. */
+function Upload({ project, slot, locale, onUploaded }: { project: string; slot: string; locale: string; onUploaded: () => void }) {
   const upload = useUpload(project, onUploaded)
-
-  function send(files: FileList | null | undefined) {
-    const file = files?.[0]
-    if (file) upload.mutate({ slot, locale, file })
-  }
-
-  function onDrop(e: DragEvent<HTMLDivElement>) {
-    e.preventDefault()
-    setOver(false)
-    send(e.dataTransfer.files)
-  }
-
   return (
     <div className="flex flex-col gap-2">
-      <div
-        onDragOver={(e) => {
-          e.preventDefault()
-          setOver(true)
+      <FileUpload
+        // 고르자마자 올리므로 고른 파일의 목록은 두지 않는다.
+        value={[]}
+        label={t('sources.dropOrChoose')}
+        description={t('sources.formats')}
+        isDisabled={upload.isPending}
+        onChange={([file]) => {
+          if (file) upload.mutate({ slot, locale, file })
         }}
-        onDragLeave={() => setOver(false)}
-        onDrop={onDrop}
-        className={`rounded-[10px] border-2 border-dashed p-[18px] text-center leading-relaxed text-soft ${over ? 'border-accent' : 'border-line-strong'}`}
-      >
-        {t('sources.dropHere')}
-        <br />
-        {/* 입력은 감추고 라벨을 버튼처럼 보인다. 키보드 포커스는 입력에 가므로 링은 라벨이 대신 그린다. */}
-        <label className="btn focus-ring-within mt-2">
-          {t('sources.chooseFile')}
-          <input
-            type="file"
-            accept="image/png,image/jpeg,image/webp,image/svg+xml"
-            className="sr-only"
-            disabled={upload.isPending}
-            onChange={(e) => {
-              send(e.target.files)
-              // 같은 파일을 다시 골라도 onChange 가 오게 비운다.
-              e.target.value = ''
-            }}
-          />
-        </label>
-        <div className="mt-1.5 text-xs text-muted">{t('sources.formats')}</div>
-      </div>
-      <p aria-live="polite" className="m-0 text-[13px] text-muted">
+      />
+      <p aria-live="polite" className="m-0 text-sub text-ui-muted">
         {upload.isPending && t('sources.uploading')}
         {upload.isSuccess && t(upload.data.created ? 'sources.uploaded' : 'sources.unchanged', { v: upload.data.version })}
       </p>
       {upload.isError && (
-        <p role="alert" className="m-0 rounded-lg bg-danger-bg px-3 py-2 text-danger">
+        <Alert color="danger" live="assertive">
           {errorText(upload.error)}
-        </p>
+        </Alert>
       )}
     </div>
   )
@@ -425,24 +420,20 @@ function History({ project, slot, defaultLocale }: { project: string; slot: stri
     queryKey: queryKeys.sourceVersions(project, slot),
     queryFn: () => request<SourceVersionInfo[]>('GET', `/projects/${seg(project)}/sources/${seg(slot)}/versions`),
   })
-  if (versions.isPending) return <p className="m-0 text-muted">{t('page.loading')}</p>
+  if (versions.isPending) return <Loading />
   if (versions.isError) {
-    return (
-      <p role="alert" className="m-0 text-danger">
-        {versions.error.message}
-      </p>
-    )
+    return <LoadError message={versions.error.message} busy={versions.isFetching} onRetry={() => void versions.refetch()} />
   }
-  if (versions.data.length === 0) return <p className="m-0 text-muted">{t('sources.noHistory')}</p>
+  if (versions.data.length === 0) return <p className="m-0 text-ui-muted">{t('sources.noHistory')}</p>
   return (
-    <ol aria-label={t('sources.history')} className="m-0 flex list-none flex-col gap-2 p-0 text-[13px]">
+    <ol aria-label={t('sources.history')} className="m-0 flex list-none flex-col gap-2 p-0 text-sub">
       {versions.data.map((v) => (
         <li key={`${v.locale}-${v.version}`} className="flex flex-wrap justify-between gap-x-3 gap-y-0.5">
           {/* 사용자가 올린 SVG 가 앱 출처의 문서로 열리지 않게 새 탭이 아니라 내려받기로 둔다. */}
-          <a href={blobUrl(project, v.hash)} download={versionFileName(slot, v)} className="font-mono">
+          <Link href={blobUrl(project, v.hash)} download={versionFileName(slot, v)} underline="hover" className="font-mono">
             v{v.version} · {localeLabel(v.locale, defaultLocale)} · {shortHash(v.hash)}
-          </a>
-          <span className="text-muted">
+          </Link>
+          <span className="text-ui-muted">
             {typeLabel(v.contentType)} · {formatSize(v.size)} · {formatTime(v.updatedAt)}
           </span>
         </li>
@@ -462,30 +453,21 @@ function DeleteSlotDialog({
   onClose: () => void
   onDeleted: () => void
 }) {
-  const remove = useMutation({
-    mutationFn: () => request('DELETE', `/projects/${seg(project)}/sources/${seg(slot)}`),
-    onSuccess: () => {
-      onClose()
-      onDeleted()
-    },
-  })
   return (
-    <Dialog title={t('sources.delete')} onClose={onClose}>
-      <p className="m-0 leading-relaxed text-soft">{t('sources.deleteBody', { slot })}</p>
-      {remove.isError && (
-        <p role="alert" className="m-0 rounded-lg bg-danger-bg px-3 py-2 text-danger">
-          {errorText(remove.error)}
-        </p>
-      )}
-      <div className="flex justify-end gap-2.5">
-        <button type="button" className="btn" onClick={onClose}>
-          {t('common.cancel')}
-        </button>
-        <button type="button" className="btn btn-danger" disabled={remove.isPending} onClick={() => remove.mutate()}>
-          {remove.isPending ? t('sources.deleting') : t('sources.deleteConfirm')}
-        </button>
-      </div>
-    </Dialog>
+    <ConfirmDialog
+      isOpen
+      tone="danger"
+      fallbackFocusRef={pageTitle}
+      title={t('sources.delete')}
+      description={t('sources.deleteBody', { slot })}
+      confirmLabel={t('sources.deleteConfirm')}
+      onConfirm={async () => {
+        await request('DELETE', `/projects/${seg(project)}/sources/${seg(slot)}`)
+        onDeleted()
+      }}
+      errorMessage={errorText}
+      onOpenChange={onClose}
+    />
   )
 }
 
@@ -501,66 +483,67 @@ function NewSlotDialog(props: {
   const [slot, setSlot] = useState('')
   const [locale, setLocale] = useState(COMMON)
   const [file, setFile] = useState<File | null>(null)
-  const [invalid, setInvalid] = useState<string | null>(null)
+  const fileId = useId()
+  const [invalid, setInvalid] = useState<'slot' | 'file' | null>(null)
   const upload = useUpload(project, (r) => onUploaded(r.slot, r.locale))
 
-  function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
+  function submit() {
     const name = slot.trim()
-    if (!SLOT_PATTERN.test(name)) return setInvalid(t('sources.slotInvalid'))
-    if (!file) return setInvalid(t('sources.fileMissing'))
+    if (!SLOT_PATTERN.test(name)) return setInvalid('slot')
+    if (!file) return setInvalid('file')
     setInvalid(null)
     upload.mutate({ slot: name, locale, file })
   }
 
-  const error = invalid ?? (upload.isError ? errorText(upload.error) : null)
   return (
-    <Dialog title={t('sources.newSlot')} onClose={onClose}>
-      <form className="flex flex-col gap-4" noValidate onSubmit={submit}>
-        <label className="flex flex-col gap-1.5 text-[13px] text-soft">
-          {t('sources.slotName')}
-          <input
-            value={slot}
-            onChange={(e) => setSlot(e.target.value)}
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="screen-home"
-            className="field font-mono"
-          />
-        </label>
-        <label className="flex flex-col gap-1.5 text-[13px] text-soft">
-          {t('sources.locale')}
-          <select value={locale} onChange={(e) => setLocale(e.target.value)} className="field">
-            {locales.map((l) => (
-              <option key={l} value={l}>
-                {localeLabel(l, defaultLocale)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1.5 text-[13px] text-soft">
+    <FormDialog
+      title={t('sources.newSlot')}
+      submitLabel={t('sources.upload')}
+      busy={upload.isPending}
+      error={upload.isError && errorText(upload.error)}
+      onSubmit={submit}
+      onClose={onClose}
+    >
+      <Field
+        label={t('sources.slotName')}
+        isInvalid={invalid === 'slot'}
+        errorMessage={invalid === 'slot' && <FieldError>{t('sources.slotInvalid')}</FieldError>}
+      >
+        <TextInput
+          autoFocus
+          value={slot}
+          onChange={(e) => setSlot(e.target.value)}
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="screen-home"
+          className="w-full"
+        />
+      </Field>
+      <Field label={t('sources.locale')}>
+        <NativeSelect value={locale} onChange={(e) => setLocale(e.target.value)} className="w-full">
+          {locales.map((l) => (
+            <option key={l} value={l}>
+              {localeLabel(l, defaultLocale)}
+            </option>
+          ))}
+        </NativeSelect>
+      </Field>
+      <div role="group" aria-labelledby={fileId} className="flex flex-col gap-1.5">
+        <span id={fileId} className="font-medium">
           {t('sources.file')}
-          <input
-            type="file"
-            accept="image/png,image/jpeg,image/webp,image/svg+xml"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            className="text-fg"
-          />
-        </label>
-        {error && (
-          <p role="alert" className="m-0 rounded-lg bg-danger-bg px-3 py-2 text-danger">
-            {error}
-          </p>
+        </span>
+        <FileUpload
+          value={file ? [file] : []}
+          label={t('sources.dropOrChoose')}
+          description={t('sources.formats')}
+          onChange={([next]) => setFile(next ?? null)}
+        />
+        {invalid === 'file' && (
+          <span className="text-sub text-ui-danger-text">
+            <FieldError>{t('sources.fileMissing')}</FieldError>
+          </span>
         )}
-        <div className="flex justify-end gap-2.5">
-          <button type="button" className="btn" onClick={onClose}>
-            {t('common.cancel')}
-          </button>
-          <button type="submit" className="btn btn-primary" disabled={upload.isPending}>
-            {upload.isPending ? t('sources.uploading') : t('sources.upload')}
-          </button>
-        </div>
-      </form>
-    </Dialog>
+      </div>
+    </FormDialog>
   )
 }

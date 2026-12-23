@@ -1,12 +1,15 @@
+import { Button, Card, CardBody, EmptyState, Field, Grid, SearchInput, TextInput } from '@develma/ui'
 import { PROJECT_PATTERN, type ProjectSummary } from '@mintage/core/light'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useState } from 'react'
+import { useNavigate } from 'react-router'
 
 import { ApiRequestError, request } from '../api.ts'
-import { Dialog } from '../components/Dialog.tsx'
+import { FieldError, LoadError, Loading } from '../components/feedback.tsx'
+import { FormDialog } from '../components/FormDialog.tsx'
 import { OutputsTag } from '../components/status.tsx'
 import { formatTime } from '../format.ts'
+import { PageHeader } from '../layout/PageHeader.tsx'
 import { queryKeys, seg } from '../queries.ts'
 import { t } from '../strings.ts'
 
@@ -23,43 +26,40 @@ export function Projects() {
 
   return (
     <>
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="m-0 text-[26px] font-bold">{t('nav.projects')}</h1>
-          <p className="mt-1.5 mb-0 text-muted">{t('projects.intro')}</p>
-        </div>
-        <div className="flex flex-wrap gap-2.5">
-          <input
-            type="search"
-            aria-label={t('projects.search')}
-            placeholder={t('projects.search')}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="field w-full sm:w-[220px]"
-          />
-          <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
-            {t('projects.new')}
-          </button>
-        </div>
-      </header>
+      <PageHeader
+        title={t('nav.projects')}
+        actions={
+          <>
+            <SearchInput
+              aria-label={t('projects.search')}
+              placeholder={t('projects.search')}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onClear={() => setQuery('')}
+              className="w-full sm:w-60"
+            />
+            <Button onClick={() => setCreating(true)}>{t('projects.new')}</Button>
+          </>
+        }
+      >
+        <p className="m-0 text-ui-muted">{t('projects.intro')}</p>
+      </PageHeader>
 
-      {projects.isPending && <p className="m-0 text-muted">{t('page.loading')}</p>}
+      {projects.isPending && <Loading />}
       {projects.isError && (
-        <p role="alert" className="m-0 text-danger">
-          {projects.error.message}
-        </p>
+        <LoadError message={projects.error.message} busy={projects.isFetching} onRetry={() => void projects.refetch()} />
       )}
-      {projects.data?.length === 0 && <p className="m-0 text-muted">{t('projects.empty')}</p>}
-      {projects.data && projects.data.length > 0 && shown.length === 0 && <p className="m-0 text-muted">{t('projects.noMatch', { q })}</p>}
+      {projects.data?.length === 0 && <EmptyState title={t('projects.empty')} />}
+      {projects.data && projects.data.length > 0 && shown.length === 0 && <EmptyState title={t('projects.noMatch', { q })} />}
 
       {shown.length > 0 && (
-        <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-2 xl:grid-cols-3">
+        <Grid as="ul" minColWidth="lg" className="m-0 list-none p-0">
           {shown.map((p) => (
             <li key={p.name}>
               <ProjectCard project={p} />
             </li>
           ))}
-        </ul>
+        </Grid>
       )}
 
       {creating && <CreateProject existing={projects.data ?? []} onClose={() => setCreating(false)} />}
@@ -70,20 +70,22 @@ export function Projects() {
 function ProjectCard({ project: p }: { project: ProjectSummary }) {
   const total = p.outputs.done + p.outputs.pending + p.outputs.failed
   return (
-    <Link to={`/p/${seg(p.name)}`} className="card box-border flex h-full flex-col gap-3.5 p-5 text-fg hover:border-line-strong">
-      <div className="flex items-center justify-between gap-2">
-        <span className="truncate font-mono text-base font-medium">{p.name}</span>
-        <OutputsTag outputs={p.outputs} />
-      </div>
-      <div className="flex justify-between gap-2 text-[13px] text-muted">
-        <span>{t('projects.outputs', { done: p.outputs.done, total })}</span>
-        <span className="font-mono">{t('projects.config', { v: p.configVersion })}</span>
-      </div>
-      <div className="flex flex-wrap justify-between gap-2 text-[13px] text-muted">
-        <span>{t('projects.slots', { n: p.sourceSlots })}</span>
-        <span>{t('projects.updated', { time: formatTime(p.updatedAt) })}</span>
-      </div>
-    </Link>
+    <Card href={`/p/${seg(p.name)}`} className="h-full">
+      <CardBody className="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="truncate font-mono font-medium">{p.name}</span>
+          <OutputsTag outputs={p.outputs} />
+        </div>
+        <div className="flex justify-between gap-2 text-sub text-ui-muted">
+          <span>{t('projects.outputs', { done: p.outputs.done, total })}</span>
+          <span>{t('projects.config', { v: p.configVersion })}</span>
+        </div>
+        <div className="flex flex-wrap justify-between gap-2 text-sub text-ui-muted">
+          <span>{t('projects.slots', { n: p.sourceSlots })}</span>
+          <span>{t('projects.updated', { time: formatTime(p.updatedAt) })}</span>
+        </div>
+      </CardBody>
+    </Card>
   )
 }
 
@@ -92,16 +94,17 @@ function CreateProject({ existing, onClose }: { existing: ProjectSummary[]; onCl
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [name, setName] = useState('')
+  const [invalid, setInvalid] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  async function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
+  async function submit() {
     const slug = name.trim()
-    if (!PROJECT_PATTERN.test(slug)) return setError(t('projects.nameInvalid'))
-    if (existing.some((p) => p.name === slug)) return setError(t('projects.nameTaken', { name: slug }))
-    setBusy(true)
     setError(null)
+    if (!PROJECT_PATTERN.test(slug)) return setInvalid(t('projects.nameInvalid'))
+    if (existing.some((p) => p.name === slug)) return setInvalid(t('projects.nameTaken', { name: slug }))
+    setInvalid(null)
+    setBusy(true)
     try {
       await request('PUT', `/projects/${seg(slug)}`)
       await queryClient.invalidateQueries({ queryKey: queryKeys.projects })
@@ -113,38 +116,30 @@ function CreateProject({ existing, onClose }: { existing: ProjectSummary[]; onCl
   }
 
   return (
-    <Dialog title={t('projects.new')} onClose={onClose}>
-      <form className="flex flex-col gap-4" noValidate onSubmit={(e) => void submit(e)}>
-        <label className="flex flex-col gap-1.5 text-[13px] text-soft">
-          {t('projects.name')}
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="tote-notes"
-            aria-describedby="new-project-hint"
-            aria-invalid={error !== null}
-            className="field font-mono"
-          />
-        </label>
-        <p id="new-project-hint" className="m-0 text-xs leading-relaxed text-muted">
-          {t('projects.nameHint')}
-        </p>
-        {error && (
-          <p role="alert" className="m-0 rounded-lg bg-danger-bg px-3 py-2 text-danger">
-            {error}
-          </p>
-        )}
-        <div className="flex justify-end gap-2.5">
-          <button type="button" className="btn" onClick={onClose}>
-            {t('common.cancel')}
-          </button>
-          <button type="submit" className="btn btn-primary" disabled={busy}>
-            {busy ? t('projects.creating') : t('projects.create')}
-          </button>
-        </div>
-      </form>
-    </Dialog>
+    <FormDialog
+      title={t('projects.new')}
+      submitLabel={t('projects.create')}
+      busy={busy}
+      error={error}
+      onSubmit={() => void submit()}
+      onClose={onClose}
+    >
+      <Field
+        label={t('projects.name')}
+        description={t('projects.nameHint')}
+        isInvalid={invalid !== null}
+        errorMessage={invalid && <FieldError>{invalid}</FieldError>}
+      >
+        <TextInput
+          autoFocus
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="tote-notes"
+          className="w-full"
+        />
+      </Field>
+    </FormDialog>
   )
 }

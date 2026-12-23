@@ -1,3 +1,4 @@
+import { Alert, Button } from '@develma/ui'
 import { Component, type ReactNode } from 'react'
 
 import { t } from '../strings.ts'
@@ -32,13 +33,18 @@ export class PageBoundary extends Component<Props, State> {
   render() {
     if (this.state.error === null) return this.props.children
     return (
-      <div role="alert" className="card flex flex-col items-start gap-3 p-5">
-        <p className="m-0 font-semibold">{t('page.failed')}</p>
-        <p className="m-0 text-muted">{isChunkLoadError(this.state.error) ? t('page.failedChunk') : t('page.failedRender')}</p>
-        <button type="button" className="btn" onClick={this.retry}>
-          {t('page.reload')}
-        </button>
-      </div>
+      <Alert
+        color="danger"
+        live="assertive"
+        title={t('page.failed')}
+        action={
+          <Button size="sm" color="neutral" onClick={this.retry}>
+            {t('page.reload')}
+          </Button>
+        }
+      >
+        {isChunkLoadError(this.state.error) ? t('page.failedChunk') : t('page.failedRender')}
+      </Alert>
     )
   }
 }

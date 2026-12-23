@@ -3,7 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { Templates } from '../src/pages/Templates.tsx'
-import { fakeApi, json, renderRoute, type Call } from './fake-api.tsx'
+import { fakeApi, fileInput, json, renderRoute, type Call } from './fake-api.tsx'
 import { output } from './outputs-fixture.ts'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -77,7 +77,7 @@ test('template upload shows 422 issues', async () => {
 
   const form = await screen.findByRole('form', { name: 'JSON 파일 올리기' })
   const file = new File(['{"size":[10,10],"layers":[{"type":"x"}]}'], 'frame-light.json', { type: 'application/json' })
-  await user.upload(within(form).getByLabelText('JSON 파일'), file)
+  await user.upload(fileInput(form), file)
   // 이름은 파일 이름에서 채운다.
   expect((within(form).getByLabelText('템플릿 이름') as HTMLInputElement).value).toBe('frame-light')
   await user.click(within(form).getByRole('button', { name: '올리기' }))
@@ -107,7 +107,7 @@ test('template upload over an existing name sends its listed version', async () 
   // 목록이 뜬 뒤에 올린다.
   await screen.findByText('project/frame-dark')
   const file = new File(['{"size":[10,10],"layers":[]}'], 'frame-dark.json', { type: 'application/json' })
-  await user.upload(within(form).getByLabelText('JSON 파일'), file)
+  await user.upload(fileInput(form), file)
   await user.click(within(form).getByRole('button', { name: '올리기' }))
 
   await waitFor(() => expect(a.find('PUT', '/projects/demo/templates/frame-dark')).toHaveLength(1))
@@ -166,7 +166,7 @@ test('delete in-use template shows users', async () => {
   renderTemplates()
   const frame = (await screen.findByText('project/frame-dark')).closest('article')!
   await user.click(within(frame).getByRole('button', { name: 'project/frame-dark 삭제' }))
-  const dialog = screen.getByRole('dialog', { name: 'project/frame-dark 삭제' })
+  const dialog = screen.getByRole('alertdialog', { name: 'project/frame-dark 삭제' })
   await user.click(within(dialog).getByRole('button', { name: '삭제' }))
 
   await waitFor(() => expect(a.find('DELETE', '/projects/demo/templates/frame-dark')).toHaveLength(1))
@@ -189,8 +189,8 @@ test('delete unused template removes it', async () => {
   renderTemplates()
   const frame = (await screen.findByText('project/frame-dark')).closest('article')!
   await user.click(within(frame).getByRole('button', { name: 'project/frame-dark 삭제' }))
-  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '삭제' }))
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '삭제' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   expect(a.find('DELETE', '/projects/demo/templates/frame-dark')).toHaveLength(1)
   // 목록을 다시 부른다.
   expect(a.find('GET', '/projects/demo/templates').length).toBeGreaterThan(1)

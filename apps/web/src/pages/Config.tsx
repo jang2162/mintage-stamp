@@ -1,3 +1,4 @@
+import { Alert, Button, Card, CardBody, Chip, Field, Heading, List, ListItem, NativeSelect, TextInput } from '@develma/ui'
 import {
   LOCALE_PATTERN,
   SLOT_PATTERN,
@@ -8,17 +9,20 @@ import {
   type TemplateInfo,
 } from '@mintage/core/light'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useId, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useParams } from 'react-router'
 
 import { ApiRequestError, request, requestWithEtag } from '../api.ts'
-import { Dialog } from '../components/Dialog.tsx'
+import { FieldError, IssueList, Issues, LoadError, Loading } from '../components/feedback.tsx'
+import { FormDialog } from '../components/FormDialog.tsx'
 import { LeaveGuard } from '../components/LeaveGuard.tsx'
+import { Panel } from '../components/Panel.tsx'
 import { Tag } from '../components/Tag.tsx'
 import { applyProfileEdit, changeLines, isObject, profilesOf, removeProfile, renameProfile, setLocales } from '../config/edit.ts'
 import { formatJson, JsonEditor, JsonPane, parseJson } from '../config/JsonEditor.tsx'
-import { Issues, ProfileForm } from '../config/ProfileForm.tsx'
+import { ProfileForm } from '../config/ProfileForm.tsx'
 import { Versions } from '../config/Versions.tsx'
+import { PageHeader } from '../layout/PageHeader.tsx'
 import { queryKeys, seg } from '../queries.ts'
 import { t } from '../strings.ts'
 
@@ -151,15 +155,9 @@ export function Config() {
   // 전체 화면 오류는 처음 불러오기에만 쓴다. 한 번 불러온 뒤의 실패(다시 불러오기 등)는 배너로만 알리고
   // 폼·JSON 보기·초안을 그대로 둔다 — 화면을 갈아엎으면 저장하지 않은 변경이 사라진다.
   if (error && !loaded) {
-    return (
-      <p role="alert" className="m-0 text-danger">
-        {error.message}
-      </p>
-    )
+    return <LoadError message={error.message} busy={config.isFetching || presets.isFetching || templates.isFetching} onRetry={retry} />
   }
-  if (!server || !base || doc === undefined || !presets.data || !templates.data) {
-    return <p className="m-0 text-muted">{t('page.loading')}</p>
-  }
+  if (!server || !base || doc === undefined || !presets.data || !templates.data) return <Loading />
 
   const profiles = profilesOf(doc)
   const names = Object.keys(profiles)
@@ -180,90 +178,78 @@ export function Config() {
 
   return (
     <>
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="font-mono text-[13px] text-muted">{p}</div>
-          <h1 className="mt-1.5 mb-0 text-[26px] font-semibold">{t('nav.config')}</h1>
-          <p className="mt-1.5 mb-0 text-muted">{t('config.current', { v: server.data.version })}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          {dirty && <Tag tone="wait">{t('config.dirty', { n: Math.max(changes.length, 1) })}</Tag>}
-          {draft && (
-            <button type="button" className="btn" onClick={settle}>
-              {t('config.discard')}
-            </button>
-          )}
-          <button
-            type="button"
-            className="btn"
-            disabled={jsonError}
-            onClick={() => setJsonText(jsonShown === null ? formatJson(doc) : null)}
-          >
-            {jsonShown === null ? t('config.showJson') : t('config.showForm')}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={!dirty || jsonError || save.isPending}
-            onClick={() => save.mutate({ body: doc, etag: base.etag })}
-          >
-            {save.isPending ? t('config.saving') : t('config.save', { v: base.data.version + 1 })}
-          </button>
-        </div>
-      </header>
+      <PageHeader
+        project={p}
+        title={t('nav.config')}
+        actions={
+          <>
+            {dirty && <Tag tone="wait">{t('config.dirty', { n: Math.max(changes.length, 1) })}</Tag>}
+            {draft && (
+              <Button color="neutral" onClick={settle}>
+                {t('config.discard')}
+              </Button>
+            )}
+            <Button color="neutral" disabled={jsonError} onClick={() => setJsonText(jsonShown === null ? formatJson(doc) : null)}>
+              {jsonShown === null ? t('config.showJson') : t('config.showForm')}
+            </Button>
+            <Button disabled={!dirty || jsonError} loading={save.isPending} onClick={() => save.mutate({ body: doc, etag: base.etag })}>
+              {t('config.save', { v: base.data.version + 1 })}
+            </Button>
+          </>
+        }
+      >
+        <p className="m-0 text-ui-muted">{t('config.current', { v: server.data.version })}</p>
+      </PageHeader>
 
       <LeaveGuard dirty={dirty} body={t('config.leaveBody')} />
 
       {notice && (
-        <p role="status" className="m-0 rounded-lg bg-ok-bg px-3 py-2 text-ok">
+        <Alert color="success" live="polite">
           {notice}
-        </p>
+        </Alert>
       )}
 
       {conflict !== null && (
-        <div
-          role="alert"
+        <Alert
+          color="warn"
+          live="assertive"
           aria-label={t('config.conflictLabel')}
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-notice-line bg-notice-bg px-4 py-3 text-[13px] text-wait"
+          action={
+            <Button size="sm" color="neutral" loading={config.isFetching} onClick={() => void reload()}>
+              {t('config.reload')}
+            </Button>
+          }
         >
-          <span>{t('config.conflict', { v: conflict })}</span>
-          <button type="button" className="btn" onClick={() => void reload()} disabled={config.isFetching}>
-            {t('config.reload')}
-          </button>
-        </div>
+          {t('config.conflict', { v: conflict })}
+        </Alert>
       )}
 
       {error && (
-        <div
-          role="alert"
+        <Alert
+          color="danger"
+          live="assertive"
           aria-label={t('config.loadFailedLabel')}
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-danger-bg px-4 py-3 text-[13px] text-danger"
+          action={
+            <Button size="sm" color="neutral" loading={config.isFetching} onClick={retry}>
+              {t('config.retry')}
+            </Button>
+          }
         >
-          <span>{t('config.loadFailed', { message: errorText(error) })}</span>
-          <button type="button" className="btn" onClick={retry} disabled={config.isFetching}>
-            {t('config.retry')}
-          </button>
-        </div>
+          {t('config.loadFailed', { message: errorText(error) })}
+        </Alert>
       )}
 
       {comparing && draft && <Compare server={server} mine={draft.doc} onKeepMine={keepMine} onUseServer={settle} />}
 
       {saveError && (
-        <p role="alert" className="m-0 rounded-lg bg-danger-bg px-3 py-2 text-danger">
+        <Alert color="danger" live="assertive">
           {errorText(saveError)}
-        </p>
+        </Alert>
       )}
       {listedIssues.length > 0 && (
-        <div role="alert" className="flex flex-col gap-1 rounded-lg bg-danger-bg px-3 py-2 text-danger">
-          <span className="font-medium">{t('config.issues')}</span>
-          <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-[13px]">
-            {listedIssues.map((i, n) => (
-              <li key={n}>
-                <span className="font-mono">{i.path || '/'}</span> — {i.message}
-              </li>
-            ))}
-          </ul>
-        </div>
+        <Alert color="danger" live="assertive" title={t('config.issues')}>
+          <IssueList issues={listedIssues} />
+        </Alert>
       )}
 
       {jsonShown === null && (
@@ -279,30 +265,32 @@ export function Config() {
       <div className="flex flex-wrap items-start gap-5">
         {jsonShown === null ? (
           <>
-            <section aria-label={t('config.profiles')} className="card box-border flex min-w-0 flex-[1_1_200px] flex-col gap-1 p-3.5">
-              <div className="flex items-center justify-between px-2 pt-1 pb-2.5">
-                <h2 className="m-0 text-sm">{t('config.profilesTitle')}</h2>
-                <button type="button" className="btn min-h-[36px] px-2.5" onClick={() => setDialog('add')}>
+            <Panel
+              label={t('config.profiles')}
+              title={t('config.profilesTitle')}
+              actions={
+                <Button size="sm" color="neutral" onClick={() => setDialog('add')}>
                   {t('config.addProfile')}
-                </button>
-              </div>
-              {names.length === 0 && <p className="m-0 px-2 text-muted">{t('config.noProfiles')}</p>}
-              {names.map((name) => {
-                const bad = profileIssues(name).length > 0
-                return (
-                  <button
+                </Button>
+              }
+              className="min-w-0 flex-[1_1_220px]"
+            >
+              <List flush emptyState={t('config.noProfiles')}>
+                {names.map((name) => (
+                  <ListItem
                     key={name}
-                    type="button"
-                    aria-pressed={name === current}
+                    isCurrent={name === current}
                     onClick={() => setSelected(name)}
-                    className="nav-link cursor-pointer justify-between border-0 text-left font-[inherit]"
-                  >
-                    <span className="font-mono break-all">{name}</span>
-                    {bad && <Tag tone="bad">{t('config.hasIssue')}</Tag>}
-                  </button>
-                )
-              })}
-            </section>
+                    title={
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="truncate font-mono">{name}</span>
+                        {profileIssues(name).length > 0 && <Tag tone="bad">{t('config.hasIssue')}</Tag>}
+                      </span>
+                    }
+                  />
+                ))}
+              </List>
+            </Panel>
             {current !== null ? (
               <ProfileForm
                 key={current}
@@ -318,40 +306,48 @@ export function Config() {
                 onRemove={() => edit(removeProfile(doc, current))}
               />
             ) : (
-              <p className="card m-0 box-border flex-[4_1_560px] p-[22px] text-muted">{t('config.pickProfile')}</p>
+              <Card className="flex-[4_1_560px]">
+                <CardBody className="text-ui-muted">{t('config.pickProfile')}</CardBody>
+              </Card>
             )}
           </>
         ) : (
           <JsonEditor text={jsonShown} onChange={onJsonChange} />
         )}
 
-        <aside
-          aria-label={t('config.changes', { v: base.data.version })}
-          className="card box-border flex min-w-0 flex-[2_1_260px] flex-col gap-3 p-[18px]"
-        >
-          <h2 className="m-0 text-sm">{t('config.changes', { v: base.data.version })}</h2>
-          {changes.length === 0 ? (
-            <p className="m-0 text-[13px] text-muted">{t('config.noChanges')}</p>
-          ) : (
-            <ul className="m-0 flex list-none flex-col gap-1.5 p-0 font-mono text-xs">
-              {changes.map((line) => (
-                <li key={line} className={line.startsWith('+') ? 'text-ok' : line.startsWith('-') ? 'text-danger' : 'text-wait'}>
-                  {line}
-                </li>
-              ))}
-            </ul>
-          )}
-          <Versions
-            project={p}
-            current={server.data.version}
-            currentEtag={server.etag}
-            blocked={draft !== null}
-            onReverted={(res, from) => {
-              settle()
-              setNotice(t('config.reverted', { from, v: res.version, queued: res.queued }))
-              invalidate()
-            }}
-          />
+        <aside aria-label={t('config.changes', { v: base.data.version })} className="min-w-0 flex-[2_1_280px]">
+          <Card>
+            <CardBody className="flex flex-col gap-4">
+              <Heading level={2} size="title">
+                {t('config.changes', { v: base.data.version })}
+              </Heading>
+              {changes.length === 0 ? (
+                <p className="m-0 text-ui-muted">{t('config.noChanges')}</p>
+              ) : (
+                <ul className="m-0 flex list-none flex-col gap-1.5 p-0 font-mono text-sub">
+                  {changes.map((line) => (
+                    <li
+                      key={line}
+                      className={`wrap-anywhere ${line.startsWith('+') ? 'text-ui-success-text' : line.startsWith('-') ? 'text-ui-danger-text' : 'text-ui-warn-text'}`}
+                    >
+                      {line}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <Versions
+                project={p}
+                current={server.data.version}
+                currentEtag={server.etag}
+                blocked={draft !== null}
+                onReverted={(res, from) => {
+                  settle()
+                  setNotice(t('config.reverted', { from, v: res.version, queued: res.queued }))
+                  invalidate()
+                }}
+              />
+            </CardBody>
+          </Card>
         </aside>
       </div>
 
@@ -401,22 +397,19 @@ function Compare({
 }) {
   const v = server.data.version
   return (
-    <section aria-label={t('config.compare')} className="card box-border flex flex-col gap-3 p-5">
-      <h2 className="m-0 text-sm">{t('config.compare')}</h2>
-      <p className="m-0 text-[13px] leading-relaxed text-muted">{t('config.keepMineHint', { v })}</p>
+    <Panel title={t('config.compare')} bodyClassName="flex flex-col gap-4">
+      <p className="m-0 text-ui-muted">{t('config.keepMineHint', { v })}</p>
       <div className="flex flex-wrap gap-4">
         <JsonPane label={t('config.serverDoc', { v })} doc={server.data.config} />
         <JsonPane label={t('config.myDoc')} doc={mine} />
       </div>
-      <div className="flex flex-wrap justify-end gap-2.5">
-        <button type="button" className="btn" onClick={onUseServer}>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button color="neutral" onClick={onUseServer}>
           {t('config.useServer')}
-        </button>
-        <button type="button" className="btn btn-primary" onClick={onKeepMine}>
-          {t('config.keepMine')}
-        </button>
+        </Button>
+        <Button onClick={onKeepMine}>{t('config.keepMine')}</Button>
       </div>
-    </section>
+    </Panel>
   )
 }
 
@@ -430,8 +423,6 @@ function LocalesCard(props: {
   const { locales, defaultLocale, localeIssues, defaultIssues, onChange } = props
   const [adding, setAdding] = useState('')
   const [invalid, setInvalid] = useState<string | null>(null)
-  const selectId = useId()
-  const inputId = useId()
 
   function add(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -449,71 +440,62 @@ function LocalesCard(props: {
   }
 
   return (
-    <section aria-label={t('config.localesTitle')} className="card box-border flex flex-wrap items-start gap-6 p-5">
-      <div className="flex min-w-0 flex-col gap-2">
-        <span className="text-[13px] text-soft">{t('config.localesTitle')}</span>
-        <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
-          {locales.map((l) => (
-            <li key={l} className="flex h-8 items-center gap-1.5 rounded-full border border-line-strong pr-1 pl-3 text-[13px]">
-              <span className="font-mono">{l}</span>
-              <button
-                type="button"
-                aria-label={t('config.removeLocale', { locale: l })}
-                // 언어는 하나 이상이어야 한다.
-                disabled={locales.length === 1}
-                onClick={() => remove(l)}
-                className="h-7 w-7 cursor-pointer rounded-full border-0 bg-transparent text-muted disabled:cursor-default disabled:opacity-40"
-              >
-                ✕
-              </button>
-            </li>
-          ))}
-        </ul>
-        <form className="flex flex-wrap items-center gap-2" noValidate onSubmit={add}>
-          <label htmlFor={inputId} className="sr-only">
-            {t('config.newLocale')}
-          </label>
-          <input
-            id={inputId}
-            value={adding}
-            onChange={(e) => setAdding(e.target.value)}
-            placeholder="ja"
-            spellCheck={false}
-            autoComplete="off"
-            aria-invalid={invalid ? true : undefined}
-            className="field w-[110px] py-1.5 font-mono"
-          />
-          <button type="submit" className="btn min-h-[36px] px-3 text-link">
-            {t('config.addLocale')}
-          </button>
-        </form>
-        {invalid && (
-          <p role="alert" className="m-0 text-[13px] text-danger">
-            {invalid}
-          </p>
-        )}
-        {localeIssues.length > 0 && <Issues messages={localeIssues} />}
-      </div>
-      <div className="flex flex-col gap-1.5 text-[13px] text-soft">
-        <label htmlFor={selectId}>{t('config.defaultLocale')}</label>
-        <select
-          id={selectId}
-          className="field w-[140px]"
-          value={defaultLocale}
-          aria-invalid={defaultIssues.length > 0 ? true : undefined}
-          aria-describedby={defaultIssues.length > 0 ? `${selectId}-issue` : undefined}
-          onChange={(e) => onChange(locales, e.target.value)}
+    <Card role="region" aria-label={t('config.localesTitle')}>
+      <CardBody className="flex flex-wrap items-start gap-6">
+        <div className="flex min-w-0 flex-col gap-3">
+          <Heading level={2} size="title">
+            {t('config.localesTitle')}
+          </Heading>
+          <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
+            {locales.map((l) => (
+              <li key={l}>
+                <Chip
+                  shape="pill"
+                  removeLabel={t('config.removeLocale', { locale: l })}
+                  // 언어는 하나 이상이어야 한다.
+                  isDisabled={locales.length === 1}
+                  onRemove={() => remove(l)}
+                >
+                  {l}
+                </Chip>
+              </li>
+            ))}
+          </ul>
+          <form noValidate onSubmit={add}>
+            <Field label={t('config.newLocale')} isInvalid={invalid !== null} errorMessage={invalid && <FieldError>{invalid}</FieldError>}>
+              <div className="flex flex-wrap items-center gap-2">
+                <TextInput
+                  value={adding}
+                  onChange={(e) => setAdding(e.target.value)}
+                  placeholder="ja"
+                  spellCheck={false}
+                  autoComplete="off"
+                  className="w-32"
+                />
+                <Button type="submit" color="neutral">
+                  {t('config.addLocale')}
+                </Button>
+              </div>
+            </Field>
+          </form>
+          {localeIssues.length > 0 && <Issues messages={localeIssues} />}
+        </div>
+        <Field
+          label={t('config.defaultLocale')}
+          isInvalid={defaultIssues.length > 0}
+          errorMessage={defaultIssues.length > 0 && <Issues messages={defaultIssues} />}
         >
-          {!locales.includes(defaultLocale) && <option value={defaultLocale}>{defaultLocale}</option>}
-          {locales.map((l) => (
-            <option key={l} value={l}>
-              {l}
-            </option>
-          ))}
-        </select>
-        {defaultIssues.length > 0 && <Issues id={`${selectId}-issue`} messages={defaultIssues} />}
-      </div>
-    </section>
+          <NativeSelect value={defaultLocale} onChange={(e) => onChange(locales, e.target.value)} className="w-40">
+            {!locales.includes(defaultLocale) && <option value={defaultLocale}>{defaultLocale}</option>}
+            {locales.map((l) => (
+              <option key={l} value={l}>
+                {l}
+              </option>
+            ))}
+          </NativeSelect>
+        </Field>
+      </CardBody>
+    </Card>
   )
 }
 
@@ -531,8 +513,7 @@ function ProfileNameDialog(props: {
   const [preset, setPreset] = useState(presets?.[0]?.id ?? '')
   const [invalid, setInvalid] = useState<string | null>(null)
 
-  function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
+  function submit() {
     const value = name.trim()
     if (!SLOT_PATTERN.test(value)) return setInvalid(t('profile.nameInvalid'))
     if (taken.includes(value)) return setInvalid(t('profile.nameTaken', { name: value }))
@@ -540,38 +521,28 @@ function ProfileNameDialog(props: {
   }
 
   return (
-    <Dialog title={title} onClose={onClose}>
-      <form className="flex flex-col gap-4" noValidate onSubmit={submit}>
-        <label className="flex flex-col gap-1.5 text-[13px] text-soft">
-          {t('profile.name')}
-          <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" spellCheck={false} className="field font-mono" />
-        </label>
-        {presets && (
-          <label className="flex flex-col gap-1.5 text-[13px] text-soft">
-            {t('profile.preset')}
-            <select value={preset} onChange={(e) => setPreset(e.target.value)} className="field">
-              {presets.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.title} ({p.id})
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {invalid && (
-          <p role="alert" className="m-0 rounded-lg bg-danger-bg px-3 py-2 text-danger">
-            {invalid}
-          </p>
-        )}
-        <div className="flex justify-end gap-2.5">
-          <button type="button" className="btn" onClick={onClose}>
-            {t('common.cancel')}
-          </button>
-          <button type="submit" className="btn btn-primary">
-            {submitLabel}
-          </button>
-        </div>
-      </form>
-    </Dialog>
+    <FormDialog title={title} submitLabel={submitLabel} onSubmit={submit} onClose={onClose}>
+      <Field label={t('profile.name')} isInvalid={invalid !== null} errorMessage={invalid && <FieldError>{invalid}</FieldError>}>
+        <TextInput
+          autoFocus
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          autoComplete="off"
+          spellCheck={false}
+          className="w-full"
+        />
+      </Field>
+      {presets && (
+        <Field label={t('profile.preset')}>
+          <NativeSelect value={preset} onChange={(e) => setPreset(e.target.value)} className="w-full">
+            {presets.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.title} ({p.id})
+              </option>
+            ))}
+          </NativeSelect>
+        </Field>
+      )}
+    </FormDialog>
   )
 }

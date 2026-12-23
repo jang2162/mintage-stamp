@@ -1,4 +1,6 @@
-import { NavLink, useMatch } from 'react-router'
+import { Button, Drawer, List, ListItem, Sidebar, SidebarFooter, SidebarHeader, SidebarItem, SidebarNav, SidebarSection } from '@develma/ui'
+import { useId } from 'react'
+import { useLocation, useMatch } from 'react-router'
 
 import { t, type StringKey } from '../strings.ts'
 import { Logo } from './Logo.tsx'
@@ -9,7 +11,6 @@ const GLOBAL: { to: string; label: StringKey }[] = [
   { to: '/tokens', label: 'nav.tokens' },
 ]
 
-// 개요는 프로젝트 경로 그 자체라 end 로 맞춰야 하위 화면에서 함께 켜지지 않는다.
 const PROJECT: { sub: string; label: StringKey }[] = [
   { sub: '', label: 'nav.overview' },
   { sub: '/sources', label: 'nav.sources' },
@@ -19,37 +20,90 @@ const PROJECT: { sub: string; label: StringKey }[] = [
   { sub: '/connect', label: 'nav.connect' },
 ]
 
-/** 왼쪽 내비게이션. 프로젝트 안에서는 그 프로젝트의 여섯 화면을 덧붙인다. 지금 화면은 aria-current 로 표시한다. */
+/** 지금 경로에서 보일 메뉴: 언제나 있는 화면과, 프로젝트 안이면 그 프로젝트의 여섯 화면. */
+function useMenu() {
+  // 메뉴는 하위 라우트보다 위에 있어 useParams 로는 :p 를 못 본다.
+  const project = useMatch('/p/:p/*')?.params.p
+  const { pathname } = useLocation()
+  const here = pathname.replace(/\/+$/, '') || '/'
+  // 경로가 똑같을 때만 켠다. 개요는 프로젝트 경로 그 자체라 앞부분만 맞추면 하위 화면에서 함께 켜진다.
+  const items = (list: { to: string; label: StringKey }[]) => list.map(({ to, label }) => ({ to, label: t(label), isHere: to === here }))
+  return {
+    project,
+    global: items(GLOBAL),
+    ofProject:
+      project === undefined ? [] : items(PROJECT.map(({ sub, label }) => ({ to: `/p/${encodeURIComponent(project)}${sub}`, label }))),
+  }
+}
+
+type MenuItem = { to: string; label: string; isHere: boolean }
+
+/** 넓은 화면의 왼쪽 메뉴. 지금 화면은 aria-current 로 표시한다. */
 export function Nav({ onLogout }: { onLogout: () => void }) {
-  // Nav 는 하위 라우트보다 위에 있어 useParams 로는 :p 를 못 본다.
-  const match = useMatch('/p/:p/*')
-  const project = match?.params.p
+  const { project, global, ofProject } = useMenu()
+  const item = ({ to, label, isHere }: MenuItem) => (
+    <SidebarItem key={to} href={to} isActive={isHere}>
+      {label}
+    </SidebarItem>
+  )
   return (
-    <nav
-      aria-label={t('nav.label')}
-      className="box-border flex w-full flex-col gap-1 border-b border-divider px-3.5 py-5 md:min-h-screen md:w-[260px] md:shrink-0 md:border-r md:border-b-0"
-    >
-      <div className="px-3 pt-1 pb-5">
+    <Sidebar>
+      <SidebarHeader>
         <Logo size="sm" />
-      </div>
-      {GLOBAL.map((item) => (
-        <NavLink key={item.to} to={item.to} end className="nav-link">
-          {t(item.label)}
-        </NavLink>
-      ))}
-      {project !== undefined && (
-        <>
-          <div className="truncate px-3 pt-5 pb-1.5 font-mono text-xs text-muted">{project}</div>
-          {PROJECT.map((item) => (
-            <NavLink key={item.sub} to={`/p/${encodeURIComponent(project)}${item.sub}`} end className="nav-link">
-              {t(item.label)}
-            </NavLink>
-          ))}
-        </>
-      )}
-      <button type="button" onClick={onLogout} className="nav-link mt-4 cursor-pointer border-0 bg-transparent text-left font-[inherit]">
-        {t('nav.logout')}
-      </button>
-    </nav>
+      </SidebarHeader>
+      <SidebarNav aria-label={t('nav.label')}>
+        {global.map(item)}
+        {project !== undefined && <SidebarSection title={project}>{ofProject.map(item)}</SidebarSection>}
+      </SidebarNav>
+      <SidebarFooter>
+        <Button color="neutral" buttonStyle="plain" onClick={onLogout}>
+          {t('nav.logout')}
+        </Button>
+      </SidebarFooter>
+    </Sidebar>
+  )
+}
+
+/** 좁은 화면의 서랍 메뉴. 지금 화면을 다시 눌러도 닫히게 누를 때마다 닫는다. */
+export function NavDrawer(props: { isOpen: boolean; onOpenChange: (isOpen: boolean) => void; onLogout: () => void }) {
+  const { isOpen, onOpenChange, onLogout } = props
+  const { project, global, ofProject } = useMenu()
+  const headingId = useId()
+  const item = ({ to, label, isHere }: MenuItem) => <ListItem key={to} href={to} isCurrent={isHere} title={label} />
+  return (
+    <Drawer
+      placement="start"
+      size="sm"
+      isDismissable
+      title={t('nav.label')}
+      isOpen={isOpen}
+      onOpenChange={onOpenChange}
+      footer={
+        <Button color="neutral" onClick={onLogout}>
+          {t('nav.logout')}
+        </Button>
+      }
+    >
+      <nav
+        aria-label={t('nav.label')}
+        className="flex flex-col gap-4"
+        // ListItem 의 링크는 onClick 을 받지 않아 여기서 받는다. 키보드로 눌러도 click 이 올라온다.
+        onClick={(e) => {
+          if (e.target instanceof Element && e.target.closest('a')) onOpenChange(false)
+        }}
+      >
+        <List flush>{global.map(item)}</List>
+        {project !== undefined && (
+          <div className="flex flex-col gap-1">
+            <span id={headingId} className="text-sub font-semibold text-ui-muted">
+              {project}
+            </span>
+            <List flush aria-labelledby={headingId}>
+              {ofProject.map(item)}
+            </List>
+          </div>
+        )}
+      </nav>
+    </Drawer>
   )
 }

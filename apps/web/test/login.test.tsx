@@ -81,3 +81,24 @@ test('login shows llms hint', () => {
   expect(link.getAttribute('href')).toBe('/llms.txt')
   expect(link.closest('p')?.textContent).toContain('에이전트')
 })
+
+test('the admin token stays hidden while typing and there is no way to reveal it', async () => {
+  const user = userEvent.setup()
+  renderLogin()
+  const input = screen.getByLabelText('관리 토큰') as HTMLInputElement
+  await user.type(input, 'ms_admin')
+  expect(input.type).toBe('password')
+  expect(input.getAttribute('autocomplete')).toBe('current-password')
+  // 로그인 단추 하나뿐이다. 값을 드러내는 단추가 없다.
+  expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['로그인'])
+})
+
+test('a dropped connection is not blamed on the token', async () => {
+  fetchMock.mockRejectedValueOnce(new TypeError('offline'))
+  const user = userEvent.setup()
+  renderLogin()
+  await user.type(screen.getByLabelText('관리 토큰'), 'ms_admin')
+  await user.click(screen.getByRole('button', { name: '로그인' }))
+  expect((await screen.findByRole('alert')).textContent).toContain('서버에 닿지 못했어요')
+  expect(screen.getByLabelText('관리 토큰').getAttribute('aria-invalid')).not.toBe('true')
+})

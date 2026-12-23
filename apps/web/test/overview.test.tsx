@@ -6,7 +6,7 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 
 import { Overview } from '../src/pages/Overview.tsx'
 import { queryKeys } from '../src/queries.ts'
-import { fakeApi, json, renderRoute } from './fake-api.tsx'
+import { fakeApi, isOff, json, renderRoute } from './fake-api.tsx'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -73,7 +73,7 @@ function renderWithClient() {
 async function openDelete(user: ReturnType<typeof userEvent.setup>) {
   await screen.findByRole('region', { name: '상태 요약' })
   await user.click(screen.getByRole('button', { name: '프로젝트 지우기' }))
-  return screen.getByRole('dialog', { name: '프로젝트 지우기' })
+  return screen.getByRole('alertdialog', { name: '프로젝트 지우기' })
 }
 
 test('delete button stays disabled until the typed name matches', async () => {
@@ -83,18 +83,18 @@ test('delete button stays disabled until the typed name matches', async () => {
   const dialog = await openDelete(user)
   // 묶인 토큰이 함께 폐기된다는 것을 알린다.
   expect(dialog.textContent).toContain('토큰')
-  const confirm = within(dialog).getByRole('button', { name: '지우기' }) as HTMLButtonElement
-  expect(confirm.disabled).toBe(true)
+  const confirm = within(dialog).getByRole('button', { name: '지우기' })
+  expect(isOff(confirm)).toBe(true)
   const input = within(dialog).getByLabelText('프로젝트 이름을 그대로 입력')
   await user.type(input, 'dem')
-  expect(confirm.disabled).toBe(true)
+  expect(isOff(confirm)).toBe(true)
   await user.type(input, 'o ')
-  expect(confirm.disabled).toBe(true)
+  expect(isOff(confirm)).toBe(true)
   await user.clear(input)
   await user.type(input, 'demo')
-  expect(confirm.disabled).toBe(false)
+  expect(isOff(confirm)).toBe(false)
   await user.click(within(dialog).getByRole('button', { name: '취소' }))
-  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.queryByRole('alertdialog')).toBeNull()
   expect(api.find('DELETE', '/projects/demo')).toHaveLength(0)
 })
 

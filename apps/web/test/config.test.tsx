@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { Config } from '../src/pages/Config.tsx'
-import { fakeApi, json, renderRoute, type Call } from './fake-api.tsx'
+import { describedText, fakeApi, json, renderRoute, type Call } from './fake-api.tsx'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -151,11 +151,10 @@ test('422 issue renders next to field', async () => {
 
   const bg = within(form).getByLabelText('배경색')
   await waitFor(() => expect(bg.getAttribute('aria-invalid')).toBe('true'))
-  const describedBy = bg.getAttribute('aria-describedby')!
-  expect(document.getElementById(describedBy)!.textContent).toContain('색 코드가 아닙니다')
+  expect(describedText(bg)).toContain('색 코드가 아닙니다')
   // 프로필 밖의 이슈는 그 칸(기본 언어) 옆에 붙는다.
   const defaultLocale = screen.getByLabelText('기본 언어')
-  expect(document.getElementById(defaultLocale.getAttribute('aria-describedby')!)!.textContent).toContain('locales 에 없는 언어')
+  expect(describedText(defaultLocale)).toContain('locales 에 없는 언어')
   // 이슈가 있는 프로필은 목록에서도 글자로 알린다.
   const list = screen.getByRole('region', { name: '프로필 목록' })
   expect(within(list).getByRole('button', { name: /og/ }).textContent).toContain('오류')
@@ -390,13 +389,13 @@ test('leaving with an unsaved config draft asks, a clean one does not', async ()
   // 깨끗하면 묻지 않고 간다.
   await user.click(within(form).getByRole('link', { name: '템플릿 편집' }))
   expect(await screen.findByText('편집기')).toBeTruthy()
-  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.queryByRole('alertdialog')).toBeNull()
 
   await router.navigate('/p/demo/config')
   form = await openProfile(user, 'og')
   await user.type(within(form).getByLabelText('배경색'), '0')
   await user.click(within(form).getByRole('link', { name: '템플릿 편집' }))
-  const dialog = await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' })
+  const dialog = await screen.findByRole('alertdialog', { name: '저장하지 않은 변경이 있어요' })
   await user.click(within(dialog).getByRole('button', { name: '머무르기' }))
   expect(router.state.location.pathname).toBe('/p/demo/config')
   expect((screen.getByLabelText('배경색') as HTMLInputElement).value).toBe('#0F172A0')

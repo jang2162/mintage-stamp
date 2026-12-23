@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -47,4 +48,27 @@ test('logout goes to the login page even when the request fails', async () => {
   )
   fireEvent.click(await screen.findByRole('button', { name: '로그아웃' }))
   await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
+})
+
+test('the narrow-screen menu opens in a drawer and closes when a page is picked', async () => {
+  fakeApi({ 'GET /session': { authenticated: true }, 'GET /tokens': [], 'GET /projects': [], 'GET /presets': [] })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const router = createMemoryRouter(routes, { initialEntries: ['/tokens'] })
+  const user = userEvent.setup()
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
+  await user.click(await screen.findByRole('button', { name: '메뉴 열기' }))
+  let drawer = await screen.findByRole('dialog', { name: '주 메뉴' })
+  await user.click(within(drawer).getByRole('link', { name: '프리셋' }))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/presets'))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+  // 지금 화면을 다시 눌러도 닫힌다.
+  await user.click(screen.getByRole('button', { name: '메뉴 열기' }))
+  drawer = await screen.findByRole('dialog', { name: '주 메뉴' })
+  await user.click(within(drawer).getByRole('link', { name: '프리셋' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 })

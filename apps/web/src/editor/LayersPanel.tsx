@@ -1,6 +1,8 @@
+import { Button, Heading, Icon, SystemIcon, TextInput, ToggleButton } from '@develma/ui'
 import type { Layer } from '@mintage/core/light'
 import { useRef, useState, type ReactNode } from 'react'
 
+import { FileButton, IMAGE_TYPES } from '../components/FileButton.tsx'
 import { t } from '../strings.ts'
 import {
   addLayer,
@@ -30,29 +32,15 @@ const ICONS: Record<Layer['type'], ReactNode> = {
   'device-frame': <rect x="7" y="2" width="10" height="20" rx="2" />,
 }
 
-function Icon({ children }: { children: ReactNode }) {
+function LayerIcon({ type }: { type: Layer['type'] }) {
   return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      aria-hidden="true"
-      className="shrink-0"
-    >
-      {children}
-    </svg>
+    <Icon size="control">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        {ICONS[type]}
+      </svg>
+    </Icon>
   )
 }
-
-const LOCK_ICON = (
-  <>
-    <rect x="5" y="11" width="14" height="10" rx="2" />
-    <path d="M8 11V7a4 4 0 018 0v4" />
-  </>
-)
 
 const toggle = (list: number[], i: number) => (list.includes(i) ? list.filter((x) => x !== i) : [...list, i])
 
@@ -90,13 +78,15 @@ export function LayersPanel(props: {
   return (
     <section
       aria-label={t('editor.layers')}
-      className="box-border flex min-w-0 flex-[1_1_220px] flex-col gap-1 border-r border-divider bg-sunken px-2.5 py-3.5 md:max-w-[250px]"
+      className="flex min-w-0 flex-[1_1_220px] flex-col gap-1 bg-ui-sunken px-2.5 py-3.5 md:max-w-[260px] md:border-r md:border-ui-border"
     >
       <div className="flex items-center justify-between px-1.5 pb-2">
-        <h2 className="m-0 text-sm font-semibold">{t('editor.layers')}</h2>
-        <span className="text-xs text-muted">{t('editor.frontFirst')}</span>
+        <Heading level={2} size="title">
+          {t('editor.layers')}
+        </Heading>
+        <span className="text-sub text-ui-muted">{t('editor.frontFirst')}</span>
       </div>
-      {layers.length === 0 && <p className="m-0 px-1.5 text-[13px] text-muted">{t('editor.noLayers')}</p>}
+      {layers.length === 0 && <p className="m-0 px-1.5 text-ui-muted">{t('editor.noLayers')}</p>}
       <ul aria-label={t('editor.layerOrder')} className="m-0 flex list-none flex-col gap-1 p-0">
         {order.map(({ layer, i }) => (
           <li
@@ -123,7 +113,7 @@ export function LayersPanel(props: {
               dragging.current = null
               setDropAt(null)
             }}
-            className={dropAt === i ? 'rounded-lg shadow-[0_-2px_0_var(--color-accent)]' : ''}
+            className={dropAt === i ? 'shadow-[0_-2px_0_var(--ui-focus)]' : ''}
           >
             {renaming === i ? (
               <RenameField
@@ -140,13 +130,13 @@ export function LayersPanel(props: {
                 type="button"
                 aria-pressed={selection.includes(i)}
                 onClick={(e) => select(e.shiftKey ? toggle(selection, i) : [i])}
-                className="nav-link flex w-full cursor-pointer items-center gap-2.5 border-0 text-left font-[inherit]"
+                className="flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-ui-sm px-3 text-left hover:bg-ui-hover aria-pressed:bg-ui-accent-soft aria-pressed:text-ui-accent-text"
               >
-                <Icon>{ICONS[layer.type]}</Icon>
+                <LayerIcon type={layer.type} />
                 <span className="min-w-0 flex-1 truncate">{layerLabel(layer)}</span>
                 {layer.locked && (
-                  <span title={t('editor.lockedMark')} className="text-muted">
-                    <Icon>{LOCK_ICON}</Icon>
+                  <span title={t('editor.lockedMark')} className="text-ui-muted">
+                    <SystemIcon name="lock" size="control-sm" />
                   </span>
                 )}
               </button>
@@ -159,85 +149,66 @@ export function LayersPanel(props: {
         <div role="group" aria-label={t('editor.layerActions')} className="mt-2 flex flex-wrap gap-1.5">
           {single !== null && (
             <>
-              <button
-                type="button"
-                className="btn min-h-[30px] px-2.5"
-                disabled={single >= layers.length - 1}
-                onClick={() => reorder(single, single + 1)}
-              >
+              <Button size="sm" color="neutral" disabled={single >= layers.length - 1} onClick={() => reorder(single, single + 1)}>
                 {t('editor.forward')}
-              </button>
-              <button type="button" className="btn min-h-[30px] px-2.5" disabled={single <= 0} onClick={() => reorder(single, single - 1)}>
+              </Button>
+              <Button size="sm" color="neutral" disabled={single <= 0} onClick={() => reorder(single, single - 1)}>
                 {t('editor.backward')}
-              </button>
-              <button type="button" className="btn min-h-[30px] px-2.5" onClick={() => setRenaming(single)}>
+              </Button>
+              <Button size="sm" color="neutral" onClick={() => setRenaming(single)}>
                 {t('editor.rename')}
-              </button>
-              <button
-                type="button"
-                className="btn min-h-[30px] px-2.5"
-                aria-pressed={layers[single]!.locked === true}
-                onClick={() =>
+              </Button>
+              <ToggleButton
+                size="sm"
+                isSelected={layers[single]!.locked === true}
+                onChange={(locked) =>
                   editor.apply(
-                    (s) => updateLayer(s, single, (l) => withField(l, 'locked', l.locked ? undefined : true)),
+                    (s) => updateLayer(s, single, (l) => withField(l, 'locked', locked ? true : undefined)),
                     t('editor.lockLabel'),
                   )
                 }
               >
                 {t('editor.lock')}
-              </button>
+              </ToggleButton>
             </>
           )}
-          <button
-            type="button"
-            className="btn min-h-[30px] px-2.5"
-            onClick={() => editor.apply((s) => duplicateLayers(s, s.selection), t('editor.duplicate'))}
-          >
+          <Button size="sm" color="neutral" onClick={() => editor.apply((s) => duplicateLayers(s, s.selection), t('editor.duplicate'))}>
             {t('editor.duplicateLayer')}
-          </button>
-          <button
-            type="button"
-            className="btn btn-danger min-h-[30px] px-2.5"
-            onClick={() => editor.apply((s) => deleteLayers(s, s.selection), t('editor.deleteLabel'))}
-          >
+          </Button>
+          <Button size="sm" color="danger" onClick={() => editor.apply((s) => deleteLayers(s, s.selection), t('editor.deleteLabel'))}>
             {t('editor.deleteSelected')}
-          </button>
+          </Button>
         </div>
       )}
 
       {!readOnly && (
         <div role="group" aria-label={t('editor.addLayers')} className="mt-3 grid grid-cols-2 gap-1.5">
-          <button type="button" className="btn justify-center" onClick={() => add('text')}>
+          <Button size="sm" color="neutral" onClick={() => add('text')}>
             {t('editor.addText')}
-          </button>
-          <button type="button" className="btn justify-center" aria-expanded={imageMenu} onClick={() => setImageMenu((o) => !o)}>
+          </Button>
+          <Button size="sm" color="neutral" aria-expanded={imageMenu} onClick={() => setImageMenu((o) => !o)}>
             {t('editor.addImage')}
-          </button>
-          <button type="button" className="btn justify-center" onClick={() => add('rect')}>
+          </Button>
+          <Button size="sm" color="neutral" onClick={() => add('rect')}>
             {t('editor.addRect')}
-          </button>
-          <button type="button" className="btn justify-center" onClick={() => add('device-frame')}>
+          </Button>
+          <Button size="sm" color="neutral" onClick={() => add('device-frame')}>
             {t('editor.addDevice')}
-          </button>
+          </Button>
           {imageMenu && (
-            <div className="col-span-2 flex flex-col gap-1.5 rounded-lg border border-line p-1.5">
-              <button type="button" className="btn justify-center" onClick={() => add('image-slot')}>
+            <div className="col-span-2 flex flex-col gap-1.5 rounded-ui border border-ui-border p-1.5">
+              <Button size="sm" color="neutral" onClick={() => add('image-slot')}>
                 {t('editor.addSlotImage')}
-              </button>
-              <label className="btn cursor-pointer justify-center">
-                {t('editor.addAssetImage')}
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                  className="sr-only"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0]
-                    e.target.value = ''
-                    setImageMenu(false)
-                    if (file) onAssetFile(file)
-                  }}
-                />
-              </label>
+              </Button>
+              <FileButton
+                size="sm"
+                label={t('editor.addAssetImage')}
+                accept={IMAGE_TYPES}
+                onFile={(file) => {
+                  setImageMenu(false)
+                  onAssetFile(file)
+                }}
+              />
             </div>
           )}
         </div>
@@ -257,9 +228,10 @@ function RenameField({ initial, onDone }: { initial: string; onDone: (name: stri
   }
   usePendingEdit(value.trim() !== initial.trim(), () => finish(value.trim()))
   return (
-    <input
+    <TextInput
+      size="sm"
       aria-label={t('editor.layerName')}
-      className="field w-full py-1.5"
+      className="w-full"
       // 이름 바꾸기 버튼을 누르면 바로 입력한다.
       // oxlint-disable-next-line jsx-a11y/no-autofocus
       autoFocus

@@ -1,10 +1,13 @@
+import { AppHeader, Icon, IconButton } from '@develma/ui'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Suspense, useEffect } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router'
 
 import { onUnauthorized, request } from '../api.ts'
+import { LoadError, Loading } from '../components/feedback.tsx'
 import { t } from '../strings.ts'
-import { Nav } from './Nav.tsx'
+import { Logo } from './Logo.tsx'
+import { Nav, NavDrawer } from './Nav.tsx'
 import { PageBoundary } from './PageBoundary.tsx'
 
 export const SESSION_QUERY = ['session'] as const
@@ -14,6 +17,7 @@ export function Shell() {
   const navigate = useNavigate()
   const location = useLocation()
   const queryClient = useQueryClient()
+  const [menuOpen, setMenuOpen] = useState(false)
   const session = useQuery({
     queryKey: SESSION_QUERY,
     queryFn: () => request<{ authenticated: boolean }>('GET', '/session'),
@@ -36,21 +40,48 @@ export function Shell() {
 
   if (session.isError) {
     return (
-      <p role="alert" className="p-6 text-danger">
-        {session.error.message || t('error.network')}
-      </p>
+      <div className="p-6">
+        <LoadError message={session.error.message || t('error.network')} busy={session.isFetching} onRetry={() => void session.refetch()} />
+      </div>
     )
   }
   if (!authenticated) {
-    return <p className="p-6 text-muted">{t('page.loading')}</p>
+    return (
+      <div className="p-6">
+        <Loading />
+      </div>
+    )
   }
   return (
-    <div className="flex min-h-screen flex-col md:flex-row">
-      <Nav onLogout={() => void logout()} />
-      <main className="box-border flex min-w-0 flex-1 flex-col gap-6 px-4 py-6 md:px-10 md:py-8">
+    <div className="flex min-h-dvh flex-col md:flex-row">
+      <div className="sticky top-0 h-dvh shrink-0 max-md:hidden">
+        <Nav onLogout={() => void logout()} />
+      </div>
+      <AppHeader
+        className="sticky top-0 z-20 md:hidden"
+        brand={<Logo size="sm" />}
+        end={
+          <IconButton
+            label={t('nav.open')}
+            tooltip={false}
+            icon={
+              <Icon>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                  <path d="M4 6h16M4 12h16M4 18h16" />
+                </svg>
+              </Icon>
+            }
+            aria-haspopup="dialog"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen(true)}
+          />
+        }
+      />
+      <NavDrawer isOpen={menuOpen} onOpenChange={setMenuOpen} onLogout={() => void logout()} />
+      <main className="flex min-w-0 flex-1 flex-col gap-6 px-4 py-6 md:px-10 md:py-8">
         {/* 경로마다 새 경계라 다른 화면으로 옮기면 오류가 걷힌다. */}
         <PageBoundary key={location.pathname}>
-          <Suspense fallback={<p className="text-muted">{t('page.loading')}</p>}>
+          <Suspense fallback={<Loading />}>
             <Outlet />
           </Suspense>
         </PageBoundary>

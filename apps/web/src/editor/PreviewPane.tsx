@@ -1,3 +1,4 @@
+import { Heading } from '@develma/ui'
 import type { TemplateDoc } from '@mintage/core/light'
 import { useEffect, useState } from 'react'
 
@@ -110,15 +111,17 @@ export function PreviewPane(props: {
   return (
     <section
       aria-label={t('editor.preview')}
-      className={`flex flex-col gap-2 border-t border-divider pt-3.5 ${props.narrowHidden ? 'max-md:hidden' : ''}`}
+      className={`flex flex-col gap-2 border-t border-ui-border pt-4 ${props.narrowHidden ? 'max-md:hidden' : ''}`}
     >
       <div className="flex items-center justify-between">
-        <h2 className="m-0 text-[13px] font-semibold">{t('editor.preview')}</h2>
-        <span className="text-[11px] text-muted" aria-live="polite">
+        <Heading level={2} size="title">
+          {t('editor.preview')}
+        </Heading>
+        <span className="text-sub text-ui-muted" aria-live="polite">
           {view.state === 'loading' ? t('editor.previewLoading') : ''}
         </span>
       </div>
-      <div className="flex min-h-[160px] items-center justify-center rounded-lg border border-line bg-bg p-2 text-center text-xs text-muted">
+      <div className="flex min-h-[160px] items-center justify-center rounded-ui border border-ui-border bg-ui-bg p-2 text-center text-sub text-ui-muted">
         {url ? (
           <img src={url} alt={t('editor.preview')} className="max-h-[480px] max-w-full object-contain" />
         ) : payload === null ? (
@@ -128,17 +131,17 @@ export function PreviewPane(props: {
         )}
       </div>
       {view.state === 'failed' && (
-        <p className="m-0 text-xs text-danger" aria-live="polite">
+        <p className="m-0 text-sub text-ui-danger-text" aria-live="polite">
           {t('editor.previewFailed', { message: view.message })}
         </p>
       )}
       {missing && missing.slots.length > 0 && (
-        <p className="m-0 text-xs text-wait">{t('editor.previewMissingSlots', { names: missing.slots.join(', ') })}</p>
+        <p className="m-0 text-sub text-ui-warn-text">{t('editor.previewMissingSlots', { names: missing.slots.join(', ') })}</p>
       )}
       {missing && missing.vars.length > 0 && (
-        <p className="m-0 text-xs text-wait">{t('editor.previewMissingVars', { names: missing.vars.join(', ') })}</p>
+        <p className="m-0 text-sub text-ui-warn-text">{t('editor.previewMissingVars', { names: missing.vars.join(', ') })}</p>
       )}
-      <p className="m-0 text-xs leading-relaxed text-muted">{t('editor.previewHint')}</p>
+      <p className="m-0 text-sub text-ui-muted">{t('editor.previewHint')}</p>
     </section>
   )
 }

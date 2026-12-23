@@ -1,201 +1,35 @@
+@import '@develma/ui/styles.css';
+/* 앱의 색. 손으로 고치지 않고 다시 만든다: pnpm exec develma-ui theme --accent '#2cc7a8' --surface '#0f172a' --mode dark > src/brand.css */
+@import './brand.css';
 @import 'tailwindcss';
+@import '@develma/ui/tailwind.css';
 
-/* 시안의 색·글꼴. 클래스는 bg-bg·bg-panel·border-line·text-accent·text-fg·text-muted 처럼 쓴다. */
+:root {
+  --ui-font: 'IBM Plex Sans KR', system-ui, sans-serif;
+  --ui-font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+/* 앱이 직접 그리는 글자도 ui 의 글꼴과 크기를 따른다. */
+@theme inline {
+  --font-sans: var(--ui-font);
+  --font-mono: var(--ui-font-mono);
+  --text-sub: var(--ui-text-sub);
+  --text-title: var(--ui-text-title);
+}
+
 @theme {
-  --color-bg: #0f172a;
-  --color-panel: #1b2336;
-  --color-sunken: #111827;
-  --color-code: #0b1120;
-  --color-divider: #1e293b;
-  --color-line: #334155;
-  /* 누르거나 입력하는 것의 테두리. 바탕과 3:1 이상이라야 어디가 단추인지 보인다. */
-  --color-line-strong: #64748b;
-  --color-fg: #f8fafc;
-  --color-soft: #cbd5e1;
-  --color-muted: #94a3b8;
-
-  /* 로고 마크의 규격 색(어두운 배경용). 로고 밖에서는 아래 강조색을 쓴다. */
+  /* 로고 마크의 규격 색(어두운 배경용). 로고 밖에서는 ui 의 강조색을 쓴다. */
   --color-brand: #2cc7a8;
-  /* 강조색은 로고의 청록에서 만든다. 채운 단추 위의 글자는 bg 색이다(흰 글자는 대비가 모자란다). */
-  --color-accent: #2cc7a8;
-  --color-accent-hover: #4fd8bd;
-  --color-accent-press: #22a88e;
-  /* 고른 것의 배경과 테두리. 테두리는 로고 기본색이라 흰 바탕과 어두운 바탕 모두에서 3:1 을 넘는다. 사용자 그림 위의 윤곽에도 쓴다. */
-  --color-accent-soft: #10393b;
-  --color-accent-line: #0e8c7e;
-  --color-link: #6fe3ca;
-  --color-link-hover: #a5f0df;
-
-  /* 상태 색. 성공은 청록 강조색과 갈리도록 연두 쪽으로 둔다. 링크 색을 성공에 쓰지 않는다. */
-  --color-ok: #b0e891;
-  --color-ok-bg: #28501a;
-  --color-wait: #fde68a;
-  --color-wait-bg: #713f12;
-  --color-notice-bg: #451a03;
-  --color-notice-line: #b45309;
-  --color-danger: #fecaca;
-  --color-danger-bg: #7f1d1d;
-  --color-danger-line: #dc2626;
-
+  /* 편집기의 선택 윤곽. 사용자 그림 위에 그려지므로 흰 바탕과 어두운 바탕 모두에서 3:1 을 넘는다. ui 의 강조색은 흰 바탕에서 묻힌다. */
+  --color-selection: #0e8c7e;
   /* 편집기 맞춤 안내선. 선택 윤곽과 겹쳐도 갈리는 색이다. */
   --color-guide: #f472b6;
-
-  --font-sans: 'IBM Plex Sans KR', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 }
 
 @layer base {
-  :root {
-    /* 체크박스 같은 브라우저 기본 입력도 강조색을 따른다. */
-    accent-color: var(--color-accent);
-  }
-
-  body {
-    margin: 0;
-    background: var(--color-bg);
-    color: var(--color-fg);
-    font-family: var(--font-sans);
-    font-size: 14px;
-  }
-
-  a {
-    color: var(--color-link);
-    text-decoration: none;
-  }
-
-  a:hover {
-    color: var(--color-link-hover);
-  }
-
-  /* 키보드로 옮겨 다닐 때 어디에 있는지 보이게 한다. */
+  /* 앱이 직접 그린 조작 요소(원본 칸, 레이어 줄)의 초점. ui 의 부품은 자기 링을 그린다. */
   :focus-visible {
-    outline: 2px solid var(--color-accent);
+    outline: 2px solid var(--ui-focus);
     outline-offset: 2px;
-  }
-}
-
-@layer components {
-  .btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    min-height: 44px;
-    padding: 0 16px;
-    border-radius: 8px;
-    border: 1px solid var(--color-line-strong);
-    background: var(--color-panel);
-    color: var(--color-fg);
-    font: inherit;
-    font-weight: 500;
-    cursor: pointer;
-  }
-
-  /* 감춘 입력을 품은 라벨 버튼: 입력이 키보드 포커스를 받으면 라벨에 링을 그린다. */
-  .focus-ring-within:has(:focus-visible) {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 2px;
-  }
-
-  .btn-primary {
-    background: var(--color-accent);
-    border-color: var(--color-accent);
-    color: var(--color-bg);
-  }
-
-  .btn-primary:hover:not(:disabled) {
-    background: var(--color-accent-hover);
-    border-color: var(--color-accent-hover);
-  }
-
-  .btn-primary:active:not(:disabled) {
-    background: var(--color-accent-press);
-    border-color: var(--color-accent-press);
-  }
-
-  /* 켜 둔 단추(거르기·맞춤·잠금·탭). */
-  .btn:is([aria-pressed='true'], [aria-selected='true']) {
-    background: var(--color-accent-soft);
-    border-color: var(--color-accent);
-    color: var(--color-link);
-  }
-
-  .btn:disabled {
-    opacity: 0.6;
-    cursor: default;
-  }
-
-  .field {
-    font: inherit;
-    color: var(--color-fg);
-    background: var(--color-bg);
-    border: 1px solid var(--color-line-strong);
-    border-radius: 8px;
-    padding: 11px 12px;
-  }
-
-  .card {
-    background: var(--color-panel);
-    border: 1px solid var(--color-line);
-    border-radius: 12px;
-  }
-
-  /* 상태 배지. 색만으로 상태를 알리지 않게 늘 글자를 함께 쓴다. */
-  .tag {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 2px 8px;
-    border-radius: 999px;
-    font-size: 12px;
-    font-weight: 500;
-    white-space: nowrap;
-  }
-
-  .tag-ok {
-    background: var(--color-ok-bg);
-    color: var(--color-ok);
-  }
-
-  .tag-wait {
-    background: var(--color-wait-bg);
-    color: var(--color-wait);
-  }
-
-  .tag-bad {
-    background: var(--color-danger-bg);
-    color: var(--color-danger);
-  }
-
-  .tag-none {
-    background: var(--color-divider);
-    color: var(--color-soft);
-  }
-
-  .btn-danger {
-    background: var(--color-danger-bg);
-    border-color: var(--color-danger-line);
-    color: var(--color-danger);
-  }
-
-  .nav-link {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 10px 12px;
-    border-radius: 8px;
-    color: var(--color-soft);
-    min-height: 24px;
-  }
-
-  .nav-link:hover {
-    background: var(--color-panel);
-    color: var(--color-fg);
-  }
-
-  .nav-link:is([aria-current='page'], [aria-pressed='true']) {
-    background: var(--color-accent-soft);
-    color: var(--color-fg);
-    box-shadow: inset 0 0 0 1px var(--color-accent-line);
   }
 }

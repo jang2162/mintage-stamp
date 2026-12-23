@@ -1,4 +1,27 @@
 import {
+  Alert,
+  Button,
+  Card,
+  CardBody,
+  Cell,
+  Chip,
+  Column,
+  ConfirmDialog,
+  EmptyState,
+  Field,
+  Heading,
+  IconButton,
+  List,
+  ListItem,
+  NativeSelect,
+  Row as TableRow,
+  SystemIcon,
+  Table,
+  TableBody,
+  TableHeader,
+  TextInput,
+} from '@develma/ui'
+import {
   CUSTOM_PRESET_PREFIX,
   SLOT_PATTERN,
   type ConfigIssue,
@@ -9,15 +32,17 @@ import {
   type PresetUser,
 } from '@mintage/core/light'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useId, useState, type ReactNode } from 'react'
+import { useState } from 'react'
 
 import { ApiRequestError, apiUrl, request, requestWithEtag } from '../api.ts'
-import { Dialog } from '../components/Dialog.tsx'
+import { FieldError, IssueList, Issues, LoadError, Loading } from '../components/feedback.tsx'
+import { IssueField } from '../components/IssueField.tsx'
 import { Tag } from '../components/Tag.tsx'
-import { Issues } from '../config/ProfileForm.tsx'
 import { JsonPane } from '../config/JsonEditor.tsx'
+import { PageHeader, pageTitle } from '../layout/PageHeader.tsx'
 import { queryKeys, seg } from '../queries.ts'
 import { t, type StringKey } from '../strings.ts'
+import { useIsNarrow } from '../useIsNarrow.ts'
 
 type Filter = 'all' | 'builtin' | 'custom'
 
@@ -82,41 +107,30 @@ export function Presets() {
 
   return (
     <>
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-col gap-1.5">
-          <h1 className="m-0 text-[26px] font-semibold">{t('nav.presets')}</h1>
-          <p className="m-0 text-muted">{t('presets.intro')}</p>
-        </div>
-        <div className="flex flex-wrap gap-2.5">
-          <a className="btn text-fg" href={apiUrl('/presets?format=table')} download="mintage-presets.txt">
-            {t('presets.export')}
-          </a>
-          <button type="button" className="btn btn-primary" onClick={() => open({ mode: 'new' })}>
-            {t('presets.new')}
-          </button>
-        </div>
-      </header>
+      <PageHeader
+        title={t('nav.presets')}
+        actions={
+          <>
+            <Button color="neutral" href={apiUrl('/presets?format=table')} download="mintage-presets.txt">
+              {t('presets.export')}
+            </Button>
+            <Button onClick={() => open({ mode: 'new' })}>{t('presets.new')}</Button>
+          </>
+        }
+      >
+        <p className="m-0 text-ui-muted">{t('presets.intro')}</p>
+      </PageHeader>
 
       <div role="group" aria-label={t('presets.filter')} className="flex flex-wrap gap-2">
         {filters.map((f) => (
-          <button
-            key={f.key}
-            type="button"
-            aria-pressed={filter === f.key}
-            className="btn min-h-9 rounded-full px-3.5 text-[13px]"
-            onClick={() => setFilter(f.key)}
-          >
+          <Chip key={f.key} shape="pill" variant="outline" isSelected={filter === f.key} onPress={() => setFilter(f.key)}>
             {t(f.label, { n: f.n })}
-          </button>
+          </Chip>
         ))}
       </div>
 
-      {presets.isPending && <p className="m-0 text-muted">{t('page.loading')}</p>}
-      {presets.isError && (
-        <p role="alert" className="m-0 text-danger">
-          {errorText(presets.error)}
-        </p>
-      )}
+      {presets.isPending && <Loading />}
+      {presets.isError && <LoadError message={errorText(presets.error)} busy={presets.isFetching} onRetry={() => void presets.refetch()} />}
 
       {presets.data && (
         <div className="flex flex-wrap items-start gap-4">
@@ -125,38 +139,40 @@ export function Presets() {
             onEdit={(p) => open({ mode: 'edit', name: customName(p.id) })}
             onClone={(p) => open({ mode: 'clone', from: p })}
           />
-          <section aria-label={t('presets.panel')} className="card box-border flex min-w-0 flex-[1_1_340px] flex-col gap-3.5 p-5">
-            {notice && (
-              <p role="status" className="m-0 rounded-lg bg-ok-bg px-3 py-2 text-ok">
-                {notice}
-              </p>
-            )}
-            {panel === null ? (
-              <p className="m-0 text-muted">{t('presets.pick')}</p>
-            ) : panel.mode === 'edit' ? (
-              <EditCustom
-                key={panel.name}
-                name={panel.name}
-                info={list.find((p) => p.id === CUSTOM_PRESET_PREFIX + panel.name)}
-                onClose={() => setPanel(null)}
-                onSaved={setNotice}
-              />
-            ) : (
-              <PresetForm
-                key={panel.mode === 'clone' ? panel.from.id : 'new'}
-                initial={panel.mode === 'clone' ? defOf(panel.from) : null}
-                heading={panel.mode === 'clone' ? t('presets.cloneTitle', { id: panel.from.id }) : t('presets.newTitle')}
-                suggestedName={panel.mode === 'clone' ? `${panel.from.id.split('/').pop()}-copy` : ''}
-                existing={list}
-                onClose={() => setPanel(null)}
-                onSaved={(name, message) => {
-                  open({ mode: 'edit', name })
-                  setNotice(message)
-                }}
-              />
-            )}
-            <p className="m-0 text-xs leading-relaxed text-muted">{t('presets.note')}</p>
-          </section>
+          <Card role="region" aria-label={t('presets.panel')} className="min-w-0 flex-[1_1_340px] max-sm:basis-full">
+            <CardBody className="flex flex-col gap-4">
+              {notice && (
+                <Alert color="success" live="polite">
+                  {notice}
+                </Alert>
+              )}
+              {panel === null ? (
+                <p className="m-0 text-ui-muted">{t('presets.pick')}</p>
+              ) : panel.mode === 'edit' ? (
+                <EditCustom
+                  key={panel.name}
+                  name={panel.name}
+                  info={list.find((p) => p.id === CUSTOM_PRESET_PREFIX + panel.name)}
+                  onClose={() => setPanel(null)}
+                  onSaved={setNotice}
+                />
+              ) : (
+                <PresetForm
+                  key={panel.mode === 'clone' ? panel.from.id : 'new'}
+                  initial={panel.mode === 'clone' ? defOf(panel.from) : null}
+                  heading={panel.mode === 'clone' ? t('presets.cloneTitle', { id: panel.from.id }) : t('presets.newTitle')}
+                  suggestedName={panel.mode === 'clone' ? `${panel.from.id.split('/').pop()}-copy` : ''}
+                  existing={list}
+                  onClose={() => setPanel(null)}
+                  onSaved={(name, message) => {
+                    open({ mode: 'edit', name })
+                    setNotice(message)
+                  }}
+                />
+              )}
+              <p className="m-0 text-sub text-ui-muted">{t('presets.note')}</p>
+            </CardBody>
+          </Card>
         </div>
       )}
     </>
@@ -172,59 +188,89 @@ function PresetTable({
   onEdit: (p: PresetInfo) => void
   onClone: (p: PresetInfo) => void
 }) {
-  if (presets.length === 0) return <p className="m-0 flex-[2_1_520px] text-muted">{t('presets.empty')}</p>
+  const isNarrow = useIsNarrow()
+  if (presets.length === 0) return <EmptyState title={t('presets.empty')} className="flex-[3_1_600px]" />
+
+  const kind = (p: PresetInfo) => (
+    <Tag tone={isCustom(p) ? 'ok' : 'none'}>
+      {t(isCustom(p) ? 'presets.kindCustom' : p.kind === 'template' ? 'presets.kindBuiltin' : 'presets.kindBundle')}
+    </Tag>
+  )
+  const action = (p: PresetInfo) =>
+    isCustom(p) ? (
+      <Button size="sm" color="neutral" onClick={() => onEdit(p)}>
+        {t('presets.edit')}
+      </Button>
+    ) : canClone(p) ? (
+      <Button size="sm" color="neutral" onClick={() => onClone(p)}>
+        {t('presets.clone')}
+      </Button>
+    ) : (
+      <span className="text-sub text-ui-muted">{t('presets.noClone')}</span>
+    )
+
+  // TODO(develma-ui): 좁은 화면에서 줄마다 접히는 Table 이 생기면 지운다(토큰 화면과 같다).
+  if (isNarrow) {
+    return (
+      <Card className="min-w-0 basis-full">
+        <CardBody>
+          <List aria-label={t('presets.table')} wrap divider flush>
+            {presets.map((p) => (
+              <ListItem
+                key={p.id}
+                title={
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono">{p.id}</span> {kind(p)}
+                  </span>
+                }
+                action={action(p)}
+              >
+                <span className="block">{p.title}</span>
+                <span className="block">{sizeLines(p).join(' · ')}</span>
+                <span className="block">{constraintText(p)}</span>
+                <span className="block">
+                  {t('presets.colUsedBy')}: {p.usedBy.length}
+                </span>
+              </ListItem>
+            ))}
+          </List>
+        </CardBody>
+      </Card>
+    )
+  }
   return (
-    <div className="card relative min-w-0 flex-[2_1_520px] overflow-x-auto">
-      <table aria-label={t('presets.table')} className="w-full border-collapse text-left text-[13px]">
-        <thead className="text-muted">
-          <tr>
-            <th className="px-4 py-3 font-medium">{t('presets.colName')}</th>
-            <th className="px-4 py-3 font-medium">{t('presets.colOutputs')}</th>
-            <th className="px-4 py-3 font-medium">{t('presets.colConstraints')}</th>
-            <th className="px-4 py-3 font-medium">{t('presets.colKind')}</th>
-            <th className="px-4 py-3 font-medium">{t('presets.colUsedBy')}</th>
-            <th className="px-4 py-3">
-              <span className="sr-only">{t('presets.colActions')}</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {presets.map((p) => (
-            <tr key={p.id} className="border-t border-divider align-top">
-              <td className="px-4 py-3">
-                <div className="font-mono break-all">{p.id}</div>
-                <div className="text-muted">{p.title}</div>
-              </td>
-              <td className="px-4 py-3 font-mono">
-                {sizeLines(p).map((line) => (
-                  <div key={line}>{line}</div>
-                ))}
-              </td>
-              <td className="px-4 py-3">{constraintText(p)}</td>
-              <td className="px-4 py-3">
-                <Tag tone={isCustom(p) ? 'ok' : 'none'}>
-                  {t(isCustom(p) ? 'presets.kindCustom' : p.kind === 'template' ? 'presets.kindBuiltin' : 'presets.kindBundle')}
-                </Tag>
-              </td>
-              <td className="px-4 py-3">{p.usedBy.length}</td>
-              <td className="px-4 py-3 text-right whitespace-nowrap">
-                {isCustom(p) ? (
-                  <button type="button" className="btn min-h-9" onClick={() => onEdit(p)}>
-                    {t('presets.edit')}
-                  </button>
-                ) : canClone(p) ? (
-                  <button type="button" className="btn min-h-9" onClick={() => onClone(p)}>
-                    {t('presets.clone')}
-                  </button>
-                ) : (
-                  <span className="text-muted">{t('presets.noClone')}</span>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <Table aria-label={t('presets.table')} verticalAlign="top" className="min-w-0 flex-[3_1_600px]">
+      <TableHeader>
+        <Column isRowHeader>{t('presets.colName')}</Column>
+        <Column>{t('presets.colOutputs')}</Column>
+        <Column>{t('presets.colConstraints')}</Column>
+        <Column>{t('presets.colUsedBy')}</Column>
+        <Column align="end">
+          <span className="sr-only">{t('presets.colActions')}</span>
+        </Column>
+      </TableHeader>
+      <TableBody>
+        {presets.map((p) => (
+          <TableRow key={p.id} id={p.id}>
+            <Cell>
+              <div className="font-mono">{p.id}</div>
+              <div className="mb-1 text-sub text-ui-muted">{p.title}</div>
+              {kind(p)}
+            </Cell>
+            <Cell nowrap>
+              {sizeLines(p).map((line) => (
+                <div key={line}>{line}</div>
+              ))}
+            </Cell>
+            <Cell>{constraintText(p)}</Cell>
+            <Cell>{p.usedBy.length}</Cell>
+            <Cell align="end" nowrap>
+              {action(p)}
+            </Cell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   )
 }
 
@@ -250,11 +296,9 @@ function EditCustom({
   // 오류 화면은 처음 불러오기에만 쓴다. 한 번 불러온 뒤의 실패(다시 불러오기)는 폼이 알리고 초안을 그대로 둔다.
   if (!custom.data) {
     return custom.isError ? (
-      <p role="alert" className="m-0 text-danger">
-        {errorText(custom.error)}
-      </p>
+      <LoadError message={errorText(custom.error)} busy={custom.isFetching} onRetry={() => void custom.refetch()} />
     ) : (
-      <p className="m-0 text-muted">{t('page.loading')}</p>
+      <Loading />
     )
   }
   return (
@@ -418,8 +462,6 @@ function PresetForm(props: {
   const deviceProblems = keyProblems(form.devices, 'key', 'presets.deviceKeyMissing', 'presets.deviceKeyDuplicate')
   const localeProblems = keyProblems(form.localeMap, 'locale', 'presets.localeMissing', 'presets.localeDuplicate')
   const rowsBlocked = checked && (deviceProblems.size > 0 || localeProblems.size > 0)
-  const nameId = useId()
-  const nameHintId = useId()
 
   const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }))
 
@@ -505,84 +547,65 @@ function PresetForm(props: {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="m-0 font-mono text-base break-all">{heading}</h2>
+        <Heading level={2} size="title" className="font-mono wrap-anywhere">
+          {heading}
+        </Heading>
         <div className="flex items-center gap-2">
           {base && <Tag tone="ok">{t('presets.version', { v: base.data.version })}</Tag>}
-          <button type="button" className="btn min-h-9" onClick={onClose}>
+          <Button size="sm" color="neutral" onClick={onClose}>
             {t('presets.close')}
-          </button>
+          </Button>
         </div>
       </div>
 
       {!editing && (
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={nameId} className="text-[13px] text-soft">
-            {t('presets.name')}
-          </label>
-          <div className="flex items-center gap-1.5">
-            <span className="font-mono text-[13px] text-muted">{CUSTOM_PRESET_PREFIX}</span>
-            <input
-              id={nameId}
-              className="field min-w-0 flex-1 font-mono"
-              value={form.name}
-              autoComplete="off"
-              spellCheck={false}
-              onChange={(e) => set({ name: e.target.value })}
-              aria-invalid={nameError !== null}
-              aria-describedby={nameHintId}
-            />
-          </div>
-          <span id={nameHintId} className="text-xs text-muted">
-            {nameError ? <span className="text-danger">⚠ {nameError}</span> : t('presets.nameHint')}
-          </span>
-        </div>
+        <Field
+          label={t('presets.name')}
+          description={t('presets.nameHint')}
+          isInvalid={nameError !== null}
+          errorMessage={nameError && <FieldError>{nameError}</FieldError>}
+        >
+          <TextInput
+            prefix={<span className="font-mono text-ui-muted">{CUSTOM_PRESET_PREFIX}</span>}
+            className="w-full"
+            value={form.name}
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(e) => set({ name: e.target.value })}
+          />
+        </Field>
       )}
 
-      <Field label={t('presets.title')} issues={at('title')}>
-        {(id, describedBy) => (
-          <input
-            id={id}
-            className="field"
-            value={form.title}
-            onChange={(e) => set({ title: e.target.value })}
-            aria-describedby={describedBy}
+      <IssueField label={t('presets.title')} issues={at('title')}>
+        <TextInput className="w-full" value={form.title} onChange={(e) => set({ title: e.target.value })} />
+      </IssueField>
+      <div className="flex flex-wrap gap-4">
+        <IssueField label={t('presets.localized')} issues={at('localized')}>
+          <NativeSelect value={form.localized ? 'yes' : 'no'} onChange={(e) => set({ localized: e.target.value === 'yes' })}>
+            <option value="yes">{t('presets.yes')}</option>
+            <option value="no">{t('presets.no')}</option>
+          </NativeSelect>
+        </IssueField>
+        <IssueField
+          label={t('presets.defaultTemplate')}
+          hint={t('presets.defaultTemplateHint')}
+          issues={at('defaultTemplate')}
+          className="flex-[1_1_200px]"
+        >
+          <TextInput
+            className="w-full"
+            value={form.defaultTemplate}
+            placeholder="builtin/og-basic"
+            onChange={(e) => set({ defaultTemplate: e.target.value })}
           />
-        )}
-      </Field>
-      <div className="flex flex-wrap gap-3">
-        <Field label={t('presets.localized')} issues={at('localized')}>
-          {(id) => (
-            <select
-              id={id}
-              className="field"
-              value={form.localized ? 'yes' : 'no'}
-              onChange={(e) => set({ localized: e.target.value === 'yes' })}
-            >
-              <option value="yes">{t('presets.yes')}</option>
-              <option value="no">{t('presets.no')}</option>
-            </select>
-          )}
-        </Field>
-        <Field label={t('presets.defaultTemplate')} issues={at('defaultTemplate')} grow>
-          {(id, describedBy) => (
-            <input
-              id={id}
-              className="field font-mono"
-              value={form.defaultTemplate}
-              placeholder="builtin/og-basic"
-              title={t('presets.defaultTemplateHint')}
-              onChange={(e) => set({ defaultTemplate: e.target.value })}
-              aria-describedby={describedBy}
-            />
-          )}
-        </Field>
+        </IssueField>
       </div>
 
       <Rows
         legend={t('presets.outputs')}
         rows={form.outputs}
         columns={[
-          { key: 'name', label: t('presets.outputName'), mono: true },
+          { key: 'name', label: t('presets.outputName') },
           { key: 'width', label: t('presets.width'), number: true },
           { key: 'height', label: t('presets.height'), number: true },
           {
@@ -613,7 +636,7 @@ function PresetForm(props: {
         legend={t('presets.devices')}
         rows={form.devices}
         columns={[
-          { key: 'key', label: t('presets.deviceKey'), mono: true },
+          { key: 'key', label: t('presets.deviceKey') },
           { key: 'title', label: t('presets.deviceTitle') },
           { key: 'width', label: t('presets.deviceWidth'), number: true },
           { key: 'height', label: t('presets.deviceHeight'), number: true },
@@ -628,34 +651,14 @@ function PresetForm(props: {
         onChange={(devices) => set({ devices })}
       />
       <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
-        <legend className="mb-1.5 p-0 text-[13px] text-soft">{t('presets.shots')}</legend>
-        <div className="flex flex-wrap gap-3">
-          <Field label={t('presets.minCount')} issues={at('constraints.minCount')}>
-            {(id, describedBy) => (
-              <input
-                id={id}
-                type="number"
-                min={0}
-                className="field w-28"
-                value={form.minCount}
-                onChange={(e) => set({ minCount: e.target.value })}
-                aria-describedby={describedBy}
-              />
-            )}
-          </Field>
-          <Field label={t('presets.maxCount')} issues={at('constraints.maxCount')}>
-            {(id, describedBy) => (
-              <input
-                id={id}
-                type="number"
-                min={1}
-                className="field w-28"
-                value={form.maxCount}
-                onChange={(e) => set({ maxCount: e.target.value })}
-                aria-describedby={describedBy}
-              />
-            )}
-          </Field>
+        <legend className="mb-1.5 p-0 font-medium">{t('presets.shots')}</legend>
+        <div className="flex flex-wrap gap-4">
+          <IssueField label={t('presets.minCount')} issues={at('constraints.minCount')}>
+            <TextInput type="number" min={0} className="w-28" value={form.minCount} onChange={(e) => set({ minCount: e.target.value })} />
+          </IssueField>
+          <IssueField label={t('presets.maxCount')} issues={at('constraints.maxCount')}>
+            <TextInput type="number" min={1} className="w-28" value={form.maxCount} onChange={(e) => set({ maxCount: e.target.value })} />
+          </IssueField>
         </div>
         <Issues messages={issues.filter((i) => i.path === 'constraints').map((i) => i.message)} />
       </fieldset>
@@ -663,8 +666,8 @@ function PresetForm(props: {
         legend={t('presets.localeMap')}
         rows={form.localeMap}
         columns={[
-          { key: 'locale', label: t('presets.locale'), mono: true },
-          { key: 'folder', label: t('presets.folder'), mono: true },
+          { key: 'locale', label: t('presets.locale') },
+          { key: 'folder', label: t('presets.folder') },
         ]}
         addLabel={t('presets.addLocale')}
         blank={() => ({ locale: '', folder: '' })}
@@ -679,8 +682,8 @@ function PresetForm(props: {
         legend={t('presets.sources')}
         rows={form.sources}
         columns={[
-          { key: 'url', label: t('presets.sourceUrl'), mono: true },
-          { key: 'checkedAt', label: t('presets.checkedAt'), mono: true },
+          { key: 'url', label: t('presets.sourceUrl') },
+          { key: 'checkedAt', label: t('presets.checkedAt') },
         ]}
         addLabel={t('presets.addSource')}
         blank={() => ({ url: '', checkedAt: '' })}
@@ -690,97 +693,86 @@ function PresetForm(props: {
       />
 
       {editing && (
-        <p className="m-0 rounded-lg border border-line bg-bg px-3 py-2 text-[13px] text-soft">
+        <Alert color="info">
           {inUse ? t('presets.regenerate', { n: usedBy.length, list: userText(usedBy) }) : t('presets.regenerateNone')}
-        </p>
+        </Alert>
       )}
 
       {conflict !== null && (
-        <div
-          role="alert"
+        <Alert
+          color="warn"
+          live="assertive"
           aria-label={t('presets.conflictLabel')}
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-notice-line bg-notice-bg px-4 py-3 text-[13px] text-wait"
+          action={
+            !createConflict && (
+              <Button size="sm" color="neutral" onClick={() => void reloadServer()}>
+                {t('presets.reload')}
+              </Button>
+            )
+          }
         >
-          <span>{createConflict ? t('presets.nameTaken', { name: form.name.trim() }) : t('presets.conflict', { v: conflict })}</span>
-          {!createConflict && (
-            <button type="button" className="btn" onClick={() => void reloadServer()}>
-              {t('presets.reload')}
-            </button>
-          )}
-        </div>
+          {createConflict ? t('presets.nameTaken', { name: form.name.trim() }) : t('presets.conflict', { v: conflict })}
+        </Alert>
       )}
       {server && (
         <section aria-label={t('presets.compare')} className="flex flex-col gap-3">
-          <p className="m-0 text-[13px] leading-relaxed text-muted">{t('presets.keepMineHint', { v: server.data.version })}</p>
-          <div className="flex flex-wrap gap-3">
+          <p className="m-0 text-ui-muted">{t('presets.keepMineHint', { v: server.data.version })}</p>
+          <div className="flex flex-wrap gap-4">
             <JsonPane label={t('presets.serverDoc', { v: server.data.version })} doc={server.data.preset} />
             <JsonPane label={t('presets.myDoc')} doc={bodyOf(form)} />
           </div>
-          <div className="flex flex-wrap justify-end gap-2.5">
-            <button type="button" className="btn" onClick={takeServer}>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button color="neutral" onClick={takeServer}>
               {t('presets.useServer')}
-            </button>
-            <button type="button" className="btn btn-primary" onClick={keepMine}>
+            </Button>
+            {/* 이 카드의 주요 단추는 아래의 「저장」 하나다. */}
+            <Button color="neutral" onClick={keepMine}>
               {t('presets.keepMine')}
-            </button>
+            </Button>
           </div>
         </section>
       )}
 
       {broken.length > 0 && (
-        <div role="alert" className="flex flex-col gap-1.5 rounded-lg bg-danger-bg px-3 py-2 text-danger">
-          <span className="font-medium">{t('presets.breaks')}</span>
-          <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-[13px]">
+        <Alert color="danger" live="assertive" title={t('presets.breaks')}>
+          <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
             {broken.map((b) => (
               <li key={b.project} className="flex flex-col gap-0.5">
                 <span className="font-mono font-medium">{b.project}</span>
-                <ul className="m-0 flex list-none flex-col gap-0.5 p-0 pl-3 text-xs opacity-90">
-                  {b.issues.map((i, n) => (
-                    <li key={n}>
-                      <span className="font-mono">{i.path || '/'}</span> — {i.message}
-                    </li>
-                  ))}
-                </ul>
+                <IssueList issues={b.issues} />
               </li>
             ))}
           </ul>
-        </div>
+        </Alert>
       )}
       {unplaced.length > 0 && (
-        <div role="alert" className="flex flex-col gap-1 rounded-lg bg-danger-bg px-3 py-2 text-danger">
-          <span className="font-medium">{t('presets.issues')}</span>
-          <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-[13px]">
-            {unplaced.map((i, n) => (
-              <li key={n}>
-                <span className="font-mono">{i.path || '/'}</span> — {i.message}
-              </li>
-            ))}
-          </ul>
-        </div>
+        <Alert color="danger" live="assertive" title={t('presets.issues')}>
+          <IssueList issues={unplaced} />
+        </Alert>
       )}
       {rowsBlocked && (
-        <p role="alert" className="m-0 rounded-lg bg-danger-bg px-3 py-2 text-danger">
+        <Alert color="danger" live="assertive">
           {t('presets.rowsInvalid')}
-        </p>
+        </Alert>
       )}
       {(saveError || deleteError || reloadError) && (
-        <p role="alert" className="m-0 rounded-lg bg-danger-bg px-3 py-2 text-danger">
+        <Alert color="danger" live="assertive">
           {reloadError ?? deleteError ?? errorText(saveError)}
-        </p>
+        </Alert>
       )}
 
-      <div className="flex flex-wrap items-center justify-end gap-2.5">
+      <div className="flex flex-wrap items-center justify-end gap-2">
         {editing && (
           <>
-            {inUse && <span className="mr-auto text-[13px] text-muted">{t('presets.deleteReason')}</span>}
-            <button type="button" className="btn btn-danger" disabled={inUse || !base} onClick={() => setDeleting(true)}>
+            {inUse && <span className="mr-auto text-sub text-ui-muted">{t('presets.deleteReason')}</span>}
+            <Button color="danger" disabled={inUse || !base} onClick={() => setDeleting(true)}>
               {inUse ? t('presets.deleteInUse') : t('presets.delete')}
-            </button>
+            </Button>
           </>
         )}
-        <button type="button" className="btn btn-primary" disabled={save.isPending} onClick={submit}>
-          {save.isPending ? t('presets.saving') : t('presets.save')}
-        </button>
+        <Button loading={save.isPending} onClick={submit}>
+          {t('presets.save')}
+        </Button>
       </div>
 
       {deleting && base && props.name !== undefined && (
@@ -820,11 +812,9 @@ function DeletePreset({
   onFailed: (err: unknown) => void
 }) {
   const queryClient = useQueryClient()
-  const [busy, setBusy] = useState(false)
   const id = CUSTOM_PRESET_PREFIX + name
 
   async function remove() {
-    setBusy(true)
     try {
       await request('DELETE', `/presets/custom/${seg(name)}`, { headers: { 'If-Match': etag } })
       await queryClient.invalidateQueries({ queryKey: queryKeys.presets })
@@ -835,52 +825,26 @@ function DeletePreset({
   }
 
   return (
-    <Dialog title={t('presets.deleteTitle', { id })} onClose={onClose}>
-      <p className="m-0 leading-relaxed">{t('presets.deleteBody', { id })}</p>
-      <div className="flex justify-end gap-2.5">
-        <button type="button" className="btn" onClick={onClose}>
-          {t('common.cancel')}
-        </button>
-        <button type="button" className="btn btn-danger" disabled={busy} onClick={() => void remove()}>
-          {busy ? t('presets.deleting') : t('presets.deleteConfirm')}
-        </button>
-      </div>
-    </Dialog>
+    <ConfirmDialog
+      isOpen
+      tone="danger"
+      fallbackFocusRef={pageTitle}
+      title={t('presets.deleteTitle', { id })}
+      description={t('presets.deleteBody', { id })}
+      confirmLabel={t('presets.deleteConfirm')}
+      onConfirm={remove}
+      onOpenChange={onClose}
+    />
   )
 }
 
-/** 라벨·입력·그 칸의 이슈 한 묶음. 이슈가 있으면 입력이 aria-describedby 로 가리킨다. */
-function Field({
-  label,
-  issues,
-  grow,
-  children,
-}: {
-  label: string
-  issues: string[]
-  grow?: boolean
-  children: (id: string, describedBy: string | undefined) => ReactNode
-}) {
-  const id = useId()
-  const issueId = useId()
-  return (
-    <div className={`flex min-w-0 flex-col gap-1.5 ${grow ? 'flex-[1_1_200px]' : ''}`}>
-      <label htmlFor={id} className="text-[13px] text-soft">
-        {label}
-      </label>
-      {children(id, issues.length > 0 ? issueId : undefined)}
-      {issues.length > 0 && <Issues id={issueId} messages={issues} />}
-    </div>
-  )
-}
-
-type Column = { key: string; label: string; number?: boolean; mono?: boolean; options?: { value: string; label: string }[] }
+type RowColumn = { key: string; label: string; number?: boolean; options?: { value: string; label: string }[] }
 
 /** 같은 모양의 줄 목록(출력·기기·언어 폴더·출처). 입력의 이름은 「칸 이름 + 줄 번호」다. */
 function Rows(props: {
   legend: string
   rows: Row[]
-  columns: Column[]
+  columns: RowColumn[]
   addLabel: string
   blank: () => Row
   minRows?: number
@@ -892,50 +856,49 @@ function Rows(props: {
   const update = (i: number, key: string, value: string) => onChange(rows.map((r, n) => (n === i ? { ...r, [key]: value } : r)))
   return (
     <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
-      <legend className="mb-1.5 p-0 text-[13px] text-soft">{legend}</legend>
+      <legend className="mb-1.5 p-0 font-medium">{legend}</legend>
       {rows.map((row, i) => {
         const messages = rowIssues(row, i)
         return (
           <div key={i} className="flex flex-col gap-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {columns.map((c) => {
-                const label = `${c.label} ${i + 1}`
-                return c.options ? (
-                  <select
-                    key={c.key}
-                    aria-label={label}
-                    className="field min-w-0 flex-[1_1_80px] px-2 py-2"
-                    value={row[c.key] ?? ''}
-                    onChange={(e) => update(i, c.key, e.target.value)}
-                  >
-                    {c.options.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    key={c.key}
-                    aria-label={label}
-                    placeholder={c.label}
-                    type={c.number ? 'number' : 'text'}
-                    min={c.number ? 1 : undefined}
-                    className={`field min-w-0 px-2 py-2 ${c.number ? 'w-20 flex-[0_1_80px]' : 'flex-[2_1_110px]'} ${c.mono ? 'font-mono' : ''}`}
-                    value={row[c.key] ?? ''}
-                    onChange={(e) => update(i, c.key, e.target.value)}
-                  />
-                )
-              })}
+            <div className="flex items-start gap-1">
+              <div className="flex min-w-0 flex-1 flex-wrap gap-2">
+                {columns.map((c) => {
+                  const label = `${c.label} ${i + 1}`
+                  return c.options ? (
+                    <NativeSelect
+                      key={c.key}
+                      aria-label={label}
+                      className="min-w-0 flex-[1_1_90px]"
+                      value={row[c.key] ?? ''}
+                      onChange={(e) => update(i, c.key, e.target.value)}
+                    >
+                      {c.options.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  ) : (
+                    <TextInput
+                      key={c.key}
+                      aria-label={label}
+                      placeholder={c.label}
+                      type={c.number ? 'number' : 'text'}
+                      min={c.number ? 1 : undefined}
+                      className={`min-w-0 ${c.number ? 'flex-[1_1_100px]' : 'flex-[2_1_140px]'}`}
+                      value={row[c.key] ?? ''}
+                      onChange={(e) => update(i, c.key, e.target.value)}
+                    />
+                  )
+                })}
+              </div>
               {rows.length > minRows && (
-                <button
-                  type="button"
-                  className="btn min-h-9 px-2.5"
-                  aria-label={t('presets.removeRow', { section: legend, n: i + 1 })}
+                <IconButton
+                  label={t('presets.removeRow', { section: legend, n: i + 1 })}
+                  icon={<SystemIcon name="close" />}
                   onClick={() => onChange(rows.filter((_, n) => n !== i))}
-                >
-                  ✕
-                </button>
+                />
               )}
             </div>
             {messages.length > 0 && <Issues messages={messages} />}
@@ -943,9 +906,9 @@ function Rows(props: {
         )
       })}
       {issues.length > 0 && <Issues messages={issues} />}
-      <button type="button" className="btn min-h-9 self-start text-[13px]" onClick={() => onChange([...rows, blank()])}>
+      <Button size="sm" color="neutral" className="self-start" onClick={() => onChange([...rows, blank()])}>
         {addLabel}
-      </button>
+      </Button>
     </fieldset>
   )
 }

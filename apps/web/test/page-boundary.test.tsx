@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 
 import { PageBoundary } from '../src/layout/PageBoundary.tsx'
 import { Shell } from '../src/layout/Shell.tsx'
+import { UiRoot } from '../src/layout/UiRoot.tsx'
 import { fakeApi } from './fake-api.tsx'
 
 afterEach(() => vi.restoreAllMocks())
@@ -27,7 +28,13 @@ function renderShell(path: string) {
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
-          <Route element={<Shell />}>
+          <Route
+            element={
+              <UiRoot>
+                <Shell />
+              </UiRoot>
+            }
+          >
             <Route path="gone" element={<Gone />} />
             <Route path="ok" element={<h1>멀쩡한 화면</h1>} />
           </Route>

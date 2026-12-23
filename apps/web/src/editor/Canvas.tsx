@@ -1,3 +1,4 @@
+import { Button, IconButton, SystemIcon, ToggleButton } from '@develma/ui'
 import {
   deviceScreenStyle,
   layerStyle,
@@ -141,7 +142,10 @@ const union = (rects: Rect[]): Rect => {
 
 /** 입력란·대화상자 안에서 누른 키는 편집기가 가로채지 않는다. */
 function isTyping(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]') !== null
+  return (
+    target instanceof Element &&
+    target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="alertdialog"]') !== null
+  )
 }
 
 /**
@@ -452,7 +456,7 @@ export function Canvas(props: {
   return (
     <section
       aria-label={t('editor.canvas')}
-      className={`box-border flex min-w-0 flex-[999_1_480px] flex-col bg-bg bg-[radial-gradient(var(--color-divider)_1px,transparent_1px)] bg-size-[20px_20px] ${props.narrowHidden ? 'max-md:hidden' : ''}`}
+      className={`flex min-w-0 flex-[999_1_480px] flex-col bg-ui-bg bg-[radial-gradient(var(--ui-border)_1px,transparent_1px)] bg-size-[20px_20px] ${props.narrowHidden ? 'max-md:hidden' : ''}`}
       onDragOver={(e) => {
         if (!readOnly && onDropFile && e.dataTransfer.types.includes('Files')) e.preventDefault()
       }}
@@ -467,28 +471,24 @@ export function Canvas(props: {
         onDropFile(file, at)
       }}
     >
-      <div className="flex flex-wrap items-center gap-2 border-b border-divider px-3 py-2 text-[13px]">
+      <div className="flex flex-wrap items-center gap-2 border-b border-ui-border bg-ui-bg px-3 py-2 text-sub">
         <div role="group" aria-label={t('editor.zoom')} className="flex flex-wrap items-center gap-1.5">
-          <button type="button" className="btn min-h-[30px] px-2.5" aria-pressed={zoom === 'fit'} onClick={() => setZoom('fit')}>
+          <ToggleButton size="sm" isSelected={zoom === 'fit'} onChange={() => setZoom('fit')}>
             {t('editor.zoomFit')}
-          </button>
-          <button type="button" className="btn min-h-[30px] px-2.5" onClick={() => setZoom(1)}>
+          </ToggleButton>
+          <Button size="sm" color="neutral" onClick={() => setZoom(1)}>
             {t('editor.zoomActual')}
-          </button>
-          <button type="button" className="btn min-h-[30px] px-2.5" aria-label={t('editor.zoomOut')} onClick={() => zoomBy(1 / ZOOM_STEP)}>
-            −
-          </button>
-          <span className="min-w-[48px] text-center font-mono text-muted">{Math.round(zoomValue * 100)}%</span>
-          <button type="button" className="btn min-h-[30px] px-2.5" aria-label={t('editor.zoomIn')} onClick={() => zoomBy(ZOOM_STEP)}>
-            +
-          </button>
+          </Button>
+          <IconButton size="sm" label={t('editor.zoomOut')} icon={<SystemIcon name="minus" />} onClick={() => zoomBy(1 / ZOOM_STEP)} />
+          <span className="min-w-[48px] text-center font-mono text-ui-muted">{Math.round(zoomValue * 100)}%</span>
+          <IconButton size="sm" label={t('editor.zoomIn')} icon={<SystemIcon name="plus" />} onClick={() => zoomBy(ZOOM_STEP)} />
         </div>
-        {mismatch && <span className="text-wait">{t(device ? 'editor.aspectDevice' : 'editor.aspectOutput')}</span>}
-        {fontsFailed.length > 0 && <span className="text-wait">{t('editor.fontsFailed', { fonts: fontsFailed.join(', ') })}</span>}
+        {mismatch && <span className="text-ui-warn-text">{t(device ? 'editor.aspectDevice' : 'editor.aspectOutput')}</span>}
+        {fontsFailed.length > 0 && <span className="text-ui-warn-text">{t('editor.fontsFailed', { fonts: fontsFailed.join(', ') })}</span>}
       </div>
       <div ref={scroller} className="relative h-[70vh] min-h-[480px] overflow-auto">
         <div
-          className="box-border flex min-h-full min-w-full items-center justify-center p-7"
+          className="flex min-h-full min-w-full items-center justify-center p-7"
           style={{ width: 'max-content' }}
           onPointerDown={(e) => {
             if (e.button === 0 && !e.shiftKey && selection.length > 0) select([])
@@ -498,7 +498,7 @@ export function Canvas(props: {
             <div
               ref={frameRef}
               data-frame
-              className="relative shrink-0 shadow-[0_0_0_1px_var(--color-line)] select-none"
+              className="relative shrink-0 shadow-[0_0_0_1px_var(--ui-border)] select-none"
               style={{ width: out.w * view, height: out.h * view }}
             >
               <div
@@ -537,7 +537,7 @@ export function Canvas(props: {
               />
             </div>
           ) : (
-            <p className="m-0 text-xs text-muted">{t('templates.sizeUnknown')}</p>
+            <p className="m-0 text-sub text-ui-muted">{t('templates.sizeUnknown')}</p>
           )}
         </div>
       </div>

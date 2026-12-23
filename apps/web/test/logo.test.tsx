@@ -23,7 +23,7 @@ test('index.html icons exist in public', () => {
 
 test('index.html body points agents at llms.txt without running scripts', () => {
   const html = readFileSync(join(web, 'index.html'), 'utf8')
-  expect(html.slice(html.indexOf('<body>')).replace(/<!--[^]*?-->|<[^>]*>/g, '')).toContain('/llms.txt')
+  expect(html.slice(html.indexOf('<body')).replace(/<!--[^]*?-->|<[^>]*>/g, '')).toContain('/llms.txt')
 })
 
 test('the image build copies public', () => {

@@ -1,12 +1,9 @@
 import { builtinPresets, type ConfigResponse, type PresetInfo, type SourceInfo, type SourceVersionInfo } from '@mintage/core/light'
-import { readFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { Sources } from '../src/pages/Sources.tsx'
-import { fakeApi, json, renderRoute } from './fake-api.tsx'
+import { fakeApi, fileInput, json, renderRoute } from './fake-api.tsx'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -71,16 +68,25 @@ function renderSources() {
   return renderRoute('/p/demo/sources', '/p/:p/sources', <Sources />)
 }
 
+/** 브라우저가 파일을 끌어 놓을 때 내는 이벤트. jsdom 에는 DataTransfer 가 없어 ui 의 놓는 자리가 읽는 만큼만 흉내 낸다. */
+function dropFile(target: HTMLElement, file: File) {
+  const item = { kind: 'file', type: file.type, getAsFile: () => file, webkitGetAsEntry: () => ({ isFile: true, isDirectory: false }) }
+  const dataTransfer = { files: [file], items: [item], types: ['Files'], effectAllowed: 'all', dropEffect: 'none', getData: () => '' }
+  for (const type of ['dragEnter', 'dragOver', 'drop'] as const) fireEvent[type](target, { dataTransfer })
+}
+
 test('sources lists referenced but missing slot', async () => {
   api()
   renderSources()
 
   const missing = await screen.findByRole('row', { name: /screen-home/ })
-  expect(within(missing).getByText('없음', { selector: '.tag' })).toBeTruthy()
+  // 칸에도 「없음」 이 있다. 자리 이름 옆의 표시만 본다.
+  const slotHeader = (row: HTMLElement) => within(within(row).getByRole('rowheader'))
+  expect(slotHeader(missing).getByText('없음')).toBeTruthy()
   expect(within(missing).getByText('appstore')).toBeTruthy()
 
   const logo = screen.getByRole('row', { name: /^logo/ })
-  expect(within(logo).queryByText('없음', { selector: '.tag' })).toBeNull()
+  expect(slotHeader(logo).queryByText('없음')).toBeNull()
   expect(within(logo).getByText('og')).toBeTruthy()
   const background = screen.getByRole('row', { name: /background/ })
   expect(within(background).getByText('참조하는 프로필 없음')).toBeTruthy()
@@ -99,7 +105,7 @@ test('upload sends bytes to slot and locale', async () => {
   await user.click(await screen.findByRole('button', { name: 'screen-home · en' }))
   const panel = screen.getByRole('complementary', { name: '선택한 원본' })
   const file = new File([new Uint8Array([137, 80, 78, 71])], 'home.png', { type: 'image/png' })
-  await user.upload(within(panel).getByLabelText('파일 고르기'), file)
+  await user.upload(fileInput(panel), file)
 
   await waitFor(() => expect(a.find('PUT', '/projects/demo/sources/screen-home')).toHaveLength(1))
   const [put] = a.find('PUT', '/projects/demo/sources/screen-home')
@@ -110,7 +116,7 @@ test('upload sends bytes to slot and locale', async () => {
   const dropped = new File(['<svg/>'], 'logo.svg', { type: 'image/svg+xml' })
   // 고른 칸이 바뀌면 패널을 새로 그리므로 다시 찾는다.
   const logoPanel = screen.getByRole('complementary', { name: '선택한 원본' })
-  fireEvent.drop(within(logoPanel).getByText(/끌어다 놓거나/), { dataTransfer: { files: [dropped] } })
+  dropFile(within(logoPanel).getByText(/끌어다 놓거나/), dropped)
   await waitFor(() => expect(a.find('PUT', '/projects/demo/sources/logo')).toHaveLength(1))
   const [drop] = a.find('PUT', '/projects/demo/sources/logo')
   expect(drop.search.get('locale')).toBe('*')
@@ -124,7 +130,10 @@ test('upload shows the server rejection', async () => {
   const user = userEvent.setup()
   renderSources()
   await user.click(await screen.findByRole('button', { name: 'logo · ko (기본)' }))
-  await user.upload(screen.getByLabelText('파일 고르기'), new File(['GIF89a'], 'a.png', { type: 'image/png' }))
+  await user.upload(
+    fileInput(screen.getByRole('complementary', { name: '선택한 원본' })),
+    new File(['GIF89a'], 'a.png', { type: 'image/png' }),
+  )
   expect((await screen.findByRole('alert')).textContent).toContain('PNG·JPEG·WebP·SVG 만 받는다')
 })
 
@@ -160,14 +169,14 @@ test('delete slot asks confirmation', async () => {
 
   await user.click(await screen.findByRole('button', { name: 'logo · 공통 *' }))
   await user.click(screen.getByRole('button', { name: '자리 지우기' }))
-  let dialog = screen.getByRole('dialog', { name: '자리 지우기' })
+  let dialog = screen.getByRole('alertdialog', { name: '자리 지우기' })
   expect(dialog.textContent).toContain('logo')
   await user.click(within(dialog).getByRole('button', { name: '취소' }))
-  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.queryByRole('alertdialog')).toBeNull()
   expect(a.find('DELETE', '/projects/demo/sources/logo')).toHaveLength(0)
 
   await user.click(screen.getByRole('button', { name: '자리 지우기' }))
-  dialog = screen.getByRole('dialog', { name: '자리 지우기' })
+  dialog = screen.getByRole('alertdialog', { name: '자리 지우기' })
   await user.click(within(dialog).getByRole('button', { name: '지우기' }))
   await waitFor(() => expect(a.find('DELETE', '/projects/demo/sources/logo')).toHaveLength(1))
   expect(new Headers(a.find('DELETE', '/projects/demo/sources/logo')[0].init.headers).get('X-Mintage-Client')).toBe('web')
@@ -184,7 +193,7 @@ test('new slot uploads under a validated name', async () => {
   await user.type(within(dialog).getByLabelText('자리 이름'), '-bad')
   await user.selectOptions(within(dialog).getByLabelText('언어'), 'ko')
   const file = new File([new Uint8Array([1])], 'icon.png', { type: 'image/png' })
-  await user.upload(within(dialog).getByLabelText('파일'), file)
+  await user.upload(fileInput(dialog), file)
   await user.click(within(dialog).getByRole('button', { name: '올리기' }))
   expect(within(dialog).getByRole('alert').textContent).toContain('영문·숫자로 시작')
 
@@ -213,7 +222,7 @@ test('sources lists slots the presets and templates need without a mapping', asy
   renderSources()
 
   const icon = await screen.findByRole('row', { name: /^icon/ })
-  expect(within(icon).getByText('없음', { selector: '.tag' })).toBeTruthy()
+  expect(within(within(icon).getByRole('rowheader')).getByText('없음')).toBeTruthy()
   expect(within(icon).getByText('fav')).toBeTruthy()
   expect(within(screen.getByRole('row', { name: /^logo/ })).getByText('mark')).toBeTruthy()
   expect(within(screen.getByRole('row', { name: /^hero/ })).getByText('banner')).toBeTruthy()
@@ -221,19 +230,20 @@ test('sources lists slots the presets and templates need without a mapping', asy
   expect(screen.queryByRole('row', { name: /logo-dark/ })).toBeNull()
 })
 
-test('file picker is keyboard-reachable and its visible control shows focus', async () => {
+test('file picker is keyboard-reachable', async () => {
   api()
   const user = userEvent.setup()
   renderSources()
   await user.click(await screen.findByRole('button', { name: 'logo · 공통 *' }))
 
-  const input = screen.getByLabelText('파일 고르기')
-  for (let i = 0; i < 50 && document.activeElement !== input; i++) await user.tab()
-  expect(document.activeElement).toBe(input)
-  const control = input.closest('label')!
-  expect(control.classList.contains('focus-ring-within')).toBe(true)
-  const theme = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src/theme.css'), 'utf8')
-  expect(theme).toMatch(/\.focus-ring-within:has\(:focus-visible\)\s*\{[^}]*outline:/)
+  const picker = screen.getByText(/파일 고르기/).closest('button')!
+  for (let i = 0; i < 50 && document.activeElement !== picker; i++) await user.tab()
+  expect(document.activeElement).toBe(picker)
+  // 단추는 감춘 파일 입력을 대신 누른다.
+  const opened = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
+  await user.keyboard('{Enter}')
+  expect(opened.mock.contexts).toEqual([fileInput(screen.getByRole('complementary', { name: '선택한 원본' }))])
+  opened.mockRestore()
 })
 
 test('sources counts slots of a template only a shot uses', async () => {

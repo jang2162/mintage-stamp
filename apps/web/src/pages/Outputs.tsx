@@ -1,11 +1,15 @@
+import { Card, CardBody, EmptyState, Grid, Heading, Link } from '@develma/ui'
 import { groupOutputsByProfile, type OutputFile, type OutputInfo } from '@mintage/core/light'
 import { useQuery } from '@tanstack/react-query'
-import { useId } from 'react'
-import { Link, useParams } from 'react-router'
+import { useId, type ReactNode } from 'react'
+import { useParams } from 'react-router'
 
 import { apiUrl, request } from '../api.ts'
+import { LoadError, Loading } from '../components/feedback.tsx'
 import { OutputTag } from '../components/status.tsx'
+import { Tag } from '../components/Tag.tsx'
 import { formatSize, formatTime } from '../format.ts'
+import { PageHeader } from '../layout/PageHeader.tsx'
 import { queryKeys, seg } from '../queries.ts'
 import { t } from '../strings.ts'
 
@@ -40,31 +44,20 @@ export function Outputs() {
 
   return (
     <>
-      <header className="flex flex-col gap-1.5">
-        <div className="text-[13px] text-muted">
-          <Link to="/">{t('overview.breadcrumb')}</Link> /{' '}
-          <Link to={`/p/${seg(p)}`} className="font-mono">
-            {p}
-          </Link>
-        </div>
-        <h1 className="m-0 text-[26px] font-semibold">{t('nav.outputs')}</h1>
+      <PageHeader project={p} title={t('nav.outputs')}>
         {list && (
-          <p className="m-0 text-muted">
+          <p className="m-0 text-ui-muted">
             {t('outputs.summary', { done: count('done'), pending: count('pending'), failed: count('failed') })}
           </p>
         )}
-        <p aria-live="polite" className="m-0 text-[13px] text-wait">
+        <p aria-live="polite" className="m-0 text-sub text-ui-warn-text">
           {polling && t('outputs.polling')}
         </p>
-      </header>
+      </PageHeader>
 
-      {outputs.isPending && <p className="m-0 text-muted">{t('page.loading')}</p>}
-      {outputs.isError && (
-        <p role="alert" className="m-0 text-danger">
-          {outputs.error.message}
-        </p>
-      )}
-      {list && list.length === 0 && <p className="m-0 text-muted">{t('outputs.empty')}</p>}
+      {outputs.isPending && <Loading />}
+      {outputs.isError && <LoadError message={outputs.error.message} busy={outputs.isFetching} onRetry={() => void outputs.refetch()} />}
+      {list && list.length === 0 && <EmptyState title={t('outputs.empty')} />}
       {list &&
         [...groupOutputsByProfile(list)].map(([profile, rows]) => <ProfileGroup key={profile} project={p} profile={profile} rows={rows} />)}
     </>
@@ -76,19 +69,19 @@ function ProfileGroup({ project, profile, rows }: { project: string; profile: st
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 id={headingId} className="m-0 font-mono text-base">
+        <Heading level={2} size="title" id={headingId} className="font-mono">
           {profile}
-        </h2>
-        <span className="text-[13px] text-muted">{t('outputs.count', { n: rows.length })}</span>
-        <Link to={`/p/${seg(project)}/config`} className="text-[13px]">
+        </Heading>
+        <span className="text-sub text-ui-muted">{t('outputs.count', { n: rows.length })}</span>
+        <Link size="sm" href={`/p/${seg(project)}/config`}>
           {t('outputs.openProfile')}
         </Link>
       </div>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
+      <Grid minColWidth="md">
         {rows.map((o) => (
           <OutputCard key={o.id} project={project} output={o} />
         ))}
-      </div>
+      </Grid>
     </section>
   )
 }
@@ -96,39 +89,53 @@ function ProfileGroup({ project, profile, rows }: { project: string; profile: st
 function OutputCard({ project, output }: { project: string; output: OutputInfo }) {
   const preview = previewFile(output)
   return (
-    <article className="card flex min-w-0 flex-col gap-2.5 p-3">
-      <div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-lg border border-line bg-bg text-xs text-muted">
-        {preview ? (
-          <img src={outputFileUrl(project, output, preview)} alt={output.id} className="h-full w-full object-contain" />
-        ) : (
-          <span>{t('outputs.notYet')}</span>
-        )}
-      </div>
-      <span className="font-mono text-[13px] break-all">{output.id}</span>
-      <div className="flex flex-wrap items-center gap-2">
-        <OutputTag status={output.status} />
-        {output.bundle && <span className="tag tag-none">{t('outputs.bundle')}</span>}
-        {output.status !== 'done' && preview && <span className="text-xs text-muted">{t('outputs.oldResult')}</span>}
-      </div>
-      {output.status === 'failed' && output.error && <p className="m-0 text-[13px] text-danger">{output.error}</p>}
-      {output.files.length > 0 && (
-        <ul aria-label={t('outputs.files')} className="m-0 flex list-none flex-col gap-1 p-0 text-[13px]">
-          {output.files.map((f) => (
-            <li key={f.name} className="min-w-0">
-              <a
-                href={outputFileUrl(project, output, f)}
-                download={f.name}
-                aria-label={t('outputs.download', { name: f.name, size: formatSize(f.size) })}
-                className="font-mono break-all"
-              >
-                {f.name}
-              </a>{' '}
-              <span className="text-muted">· {formatSize(f.size)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <span className="text-xs text-muted">{formatTime(output.updatedAt)}</span>
+    <article className="min-w-0">
+      <Card className="h-full">
+        <CardBody className="flex flex-col gap-2.5">
+          <Preview>
+            {preview ? (
+              <img src={outputFileUrl(project, output, preview)} alt={output.id} className="h-full w-full object-contain" />
+            ) : (
+              <span>{t('outputs.notYet')}</span>
+            )}
+          </Preview>
+          <span className="font-mono wrap-anywhere">{output.id}</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <OutputTag status={output.status} />
+            {output.bundle && <Tag tone="none">{t('outputs.bundle')}</Tag>}
+            {output.status !== 'done' && preview && <span className="text-sub text-ui-muted">{t('outputs.oldResult')}</span>}
+          </div>
+          {output.status === 'failed' && output.error && <p className="m-0 text-sub text-ui-danger-text">{output.error}</p>}
+          {output.files.length > 0 && (
+            <ul aria-label={t('outputs.files')} className="m-0 flex list-none flex-col gap-1 p-0 text-sub">
+              {output.files.map((f) => (
+                <li key={f.name} className="min-w-0">
+                  <Link
+                    href={outputFileUrl(project, output, f)}
+                    download={f.name}
+                    underline="hover"
+                    aria-label={t('outputs.download', { name: f.name, size: formatSize(f.size) })}
+                    className="font-mono wrap-anywhere"
+                  >
+                    {f.name}
+                  </Link>{' '}
+                  <span className="text-ui-muted">· {formatSize(f.size)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <span className="text-sub text-ui-muted">{formatTime(output.updatedAt)}</span>
+        </CardBody>
+      </Card>
     </article>
+  )
+}
+
+/** 산출물 그림이 놓이는 4:3 자리. 템플릿 화면도 쓴다. */
+export function Preview({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-ui border border-ui-border bg-ui-bg text-sub text-ui-muted">
+      {children}
+    </div>
   )
 }

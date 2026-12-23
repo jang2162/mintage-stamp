@@ -66,14 +66,14 @@ test('connect flags invalid path', async () => {
   const error = lead.closest('[id]')!
   expect(error.contains(detail)).toBe(true)
   expect(input.getAttribute('aria-invalid')).toBe('true')
-  expect(input.getAttribute('aria-describedby')).toBe(error.id)
+  expect(input.getAttribute('aria-describedby')?.split(' ')).toContain(error.id)
   expect((screen.getByRole('button', { name: '복사' }) as HTMLButtonElement).disabled).toBe(true)
 
   await user.clear(input)
   await user.type(input, 'public/')
   await waitFor(() => expect(screen.queryByText(/must end with \//)).toBeNull())
   expect(screen.queryByText('이 경로는 쓸 수 없어요')).toBeNull()
-  expect(input.getAttribute('aria-invalid')).toBe('false')
+  expect(input.getAttribute('aria-invalid')).not.toBe('true')
 })
 
 test('generated mintage.json parses with parseRepoConfig', async () => {
@@ -98,5 +98,18 @@ test('generated mintage.json parses with parseRepoConfig', async () => {
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
   await user.click(screen.getByRole('button', { name: '복사' }))
   expect(writeText).toHaveBeenCalledWith(text)
-  expect(await screen.findByText('복사했어요.')).toBeTruthy()
+  expect((await within(preview).findByRole('status')).textContent).toBe('복사했어요.')
+
+  // 내용이 바뀌면 앞에서 복사한 표시가 걷힌다.
+  await user.click(screen.getByRole('checkbox', { name: 'favicon' }))
+  expect(within(preview).getByRole('status').textContent).toBe('')
+})
+
+test('a blocked clipboard is said, not hidden', async () => {
+  const user = userEvent.setup()
+  renderConnect()
+  await screen.findByRole('textbox', { name: 'appstore 받을 경로' })
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('denied')) }, configurable: true })
+  await user.click(screen.getByRole('button', { name: '복사' }))
+  expect(await screen.findByRole('button', { name: /복사 실패/ })).toBeTruthy()
 })

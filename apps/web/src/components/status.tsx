@@ -1,3 +1,4 @@
+import { SystemIcon, type SYSTEM_ICON } from '@develma/ui'
 import type { OutputStatus, ProjectSummary } from '@mintage/core/light'
 
 import { t, type StringKey } from '../strings.ts'
@@ -25,10 +26,10 @@ export function JobTag({ status }: { status: string }) {
   return job ? <Tag tone={job.tone}>{t(job.label)}</Tag> : <Tag tone="none">{status}</Tag>
 }
 
-const OUTPUT: Record<OutputStatus, { label: StringKey; tone: Tone; icon: string }> = {
-  done: { label: 'job.done', tone: 'ok', icon: '✓' },
-  pending: { label: 'job.running', tone: 'wait', icon: '↻' },
-  failed: { label: 'job.failed', tone: 'bad', icon: '✕' },
+const OUTPUT: Record<OutputStatus, { label: StringKey; tone: Tone; icon: SYSTEM_ICON }> = {
+  done: { label: 'job.done', tone: 'ok', icon: 'check' },
+  pending: { label: 'job.running', tone: 'wait', icon: 'loader' },
+  failed: { label: 'job.failed', tone: 'bad', icon: 'close' },
 }
 
 /** 산출물 상태 배지. 아이콘은 꾸밈이고 상태는 글자가 말한다. */
@@ -36,7 +37,7 @@ export function OutputTag({ status }: { status: OutputStatus }) {
   const s = OUTPUT[status]
   return (
     <Tag tone={s.tone}>
-      <span aria-hidden="true">{s.icon}</span>
+      <SystemIcon name={s.icon} size="control-sm" />
       <span>{t(s.label)}</span>
     </Tag>
   )

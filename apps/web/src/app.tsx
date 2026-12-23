@@ -1,9 +1,12 @@
+import { Link } from '@develma/ui'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { lazy, useEffect, useState } from 'react'
-import { createBrowserRouter, Link, Outlet, RouterProvider, useNavigate, type RouteObject } from 'react-router'
+import { createBrowserRouter, Outlet, RouterProvider, useNavigate, type RouteObject } from 'react-router'
 
 import { ApiRequestError, setLoginRedirect } from './api.ts'
+import { PageHeader } from './layout/PageHeader.tsx'
 import { Shell } from './layout/Shell.tsx'
+import { UiRoot } from './layout/UiRoot.tsx'
 import { Login } from './pages/Login.tsx'
 import { t } from './strings.ts'
 
@@ -41,8 +44,10 @@ function LoginRedirect() {
 function NotFound() {
   return (
     <>
-      <h1 className="m-0 text-[26px] font-semibold">{t('page.notFound')}</h1>
-      <Link to="/">{t('page.toProjects')}</Link>
+      <PageHeader title={t('page.notFound')} />
+      <p className="m-0">
+        <Link href="/">{t('page.toProjects')}</Link>
+      </p>
     </>
   )
 }
@@ -50,10 +55,10 @@ function NotFound() {
 /** 라우터 밖에서는 navigate 를 못 쓰므로 모든 화면의 공통 부모로 둔다. */
 function Root() {
   return (
-    <>
+    <UiRoot>
       <LoginRedirect />
       <Outlet />
-    </>
+    </UiRoot>
   )
 }
 

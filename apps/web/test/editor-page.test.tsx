@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 
 import { EditorPage } from '../src/editor/EditorPage.tsx'
-import { fakeApi, json, type Call } from './fake-api.tsx'
+import { fakeApi, isOff, json, withUi, type Call } from './fake-api.tsx'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -58,11 +58,11 @@ const body = (call: Call) => JSON.parse(String(call.init.body)) as unknown
 function renderEditor(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const router = createMemoryRouter(
-    [
+    withUi([
       { path: '/p/:p/templates/:name/edit', element: <EditorPage builtin={false} /> },
       { path: '/p/:p/templates/builtin/:name/edit', element: <EditorPage builtin /> },
       { path: '/p/:p/templates', element: <p>템플릿 목록</p> },
-    ],
+    ]),
     { initialEntries: [path] },
   )
   render(
@@ -115,17 +115,32 @@ test('leaving with unsaved changes asks', async () => {
 
   // 조합(검색어)만 바꾸는 것은 떠나는 것이 아니다.
   await user.selectOptions(screen.getByLabelText('언어'), 'en')
-  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.queryByRole('alertdialog')).toBeNull()
 
-  await user.click(screen.getByRole('link', { name: '← 템플릿' }))
-  const dialog = await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' })
+  await user.click(screen.getByRole('link', { name: '템플릿' }))
+  const dialog = await screen.findByRole('alertdialog', { name: '저장하지 않은 변경이 있어요' })
   await user.click(within(dialog).getByRole('button', { name: '머무르기' }))
   expect(router.state.location.pathname).toBe('/p/demo/templates/frame/edit')
   expect(screen.getByText('저장 안 된 변경')).toBeTruthy()
 
-  await user.click(screen.getByRole('link', { name: '← 템플릿' }))
-  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '떠나기' }))
+  await user.click(screen.getByRole('link', { name: '템플릿' }))
+  await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: '떠나기' }))
   expect(await screen.findByText('템플릿 목록')).toBeTruthy()
+})
+
+test('keys pressed in the leave dialog do not edit the layers behind it', async () => {
+  api()
+  const user = userEvent.setup()
+  renderEditor('/p/demo/templates/frame/edit?profile=appstore&shot=home')
+  await deleteFirstLayer(user)
+  const layers = () =>
+    within(screen.getByRole('list', { name: '레이어 순서', hidden: true })).getAllByRole('listitem', { hidden: true }).length
+  await user.click(within(screen.getByRole('list', { name: '레이어 순서' })).getAllByRole('button')[0]!)
+  const before = layers()
+  await user.click(screen.getByRole('link', { name: '템플릿' }))
+  await screen.findByRole('alertdialog')
+  await user.keyboard('{Backspace}')
+  expect(layers()).toBe(before)
 })
 
 test('closing the tab with unsaved changes asks', async () => {
@@ -300,10 +315,10 @@ test('a failed reload after save keeps the editor and its unsaved edits', async 
   expect(screen.getByText('저장 안 된 변경')).toBeTruthy()
   expect(within(screen.getByRole('region', { name: '레이어' })).queryByRole('button', { name: /screen/ })).toBeNull()
   // 되돌리기 기록도 그대로다.
-  expect((screen.getByRole('button', { name: /되돌리기/ }) as HTMLButtonElement).disabled).toBe(false)
+  expect(isOff(screen.getByRole('button', { name: /되돌리기/ }))).toBe(false)
 
-  await user.click(screen.getByRole('link', { name: '← 템플릿' }))
-  const leave = await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' })
+  await user.click(screen.getByRole('link', { name: '템플릿' }))
+  const leave = await screen.findByRole('alertdialog', { name: '저장하지 않은 변경이 있어요' })
   await user.click(within(leave).getByRole('button', { name: '머무르기' }))
   expect(router.state.location.pathname).toBe('/p/demo/templates/frame-list/edit')
 

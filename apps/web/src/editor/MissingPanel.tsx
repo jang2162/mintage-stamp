@@ -1,7 +1,7 @@
+import { Link, List, ListItem } from '@develma/ui'
 import type { MissingCombo } from '@mintage/core/light'
 
-import { Link } from 'react-router'
-
+import { Panel } from '../components/Panel.tsx'
 import { seg } from '../queries.ts'
 import { t } from '../strings.ts'
 
@@ -27,39 +27,46 @@ export function MissingPanel({
   onPick: (item: MissingCombo) => void
 }) {
   return (
-    <section aria-label={t('editor.missing')} className="flex flex-col gap-2 rounded-xl border border-divider bg-sunken p-4">
-      <h2 className="m-0 text-sm font-semibold">
-        {t('editor.missing')} <span className="font-normal text-muted">({items.length})</span>
-      </h2>
+    <Panel
+      label={t('editor.missing')}
+      title={
+        <>
+          {t('editor.missing')} <span className="font-normal text-ui-muted">({items.length})</span>
+        </>
+      }
+      bodyClassName="flex flex-col gap-3"
+    >
       {items.length === 0 ? (
-        <p className="m-0 text-[13px] text-muted">{t('editor.missingNone')}</p>
+        <p className="m-0 text-ui-muted">{t('editor.missingNone')}</p>
       ) : (
         <>
-          <p className="m-0 text-[13px] text-muted">{t('editor.missingHint')}</p>
-          <ul className="m-0 flex list-none flex-col gap-1 p-0">
-            {items.map((m) => (
-              <li key={`${comboName(m)}`} className="flex flex-wrap items-center gap-x-3">
-                <button
-                  type="button"
-                  className="nav-link flex w-full cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 border-0 bg-transparent text-left font-[inherit]"
+          <p className="m-0 text-ui-muted">{t('editor.missingHint')}</p>
+          <List wrap flush>
+            {items.map((m) => {
+              const unseen = m.vars.filter((v) => !layerVars.includes(v))
+              return (
+                <ListItem
+                  key={comboName(m)}
+                  title={<span className="font-mono">{comboName(m)}</span>}
                   onClick={() => onPick(m)}
+                  action={
+                    unseen.length > 0 && (
+                      <Link size="sm" href={`/p/${seg(project)}/config`}>
+                        {t('editor.missingConfig', { names: unseen.join(', ') })}
+                      </Link>
+                    )
+                  }
                 >
-                  <span className="font-mono text-[13px] text-fg">{comboName(m)}</span>
-                  {m.vars.length > 0 && <span className="text-xs text-wait">{t('editor.missingVars', { names: m.vars.join(', ') })}</span>}
-                  {m.slots.length > 0 && (
-                    <span className="text-xs text-wait">{t('editor.missingSlots', { names: m.slots.join(', ') })}</span>
-                  )}
-                </button>
-                {m.vars.some((v) => !layerVars.includes(v)) && (
-                  <Link to={`/p/${seg(project)}/config`} className="text-xs">
-                    {t('editor.missingConfig', { names: m.vars.filter((v) => !layerVars.includes(v)).join(', ') })}
-                  </Link>
-                )}
-              </li>
-            ))}
-          </ul>
+                  <span className="flex flex-wrap gap-x-3 text-ui-warn-text">
+                    {m.vars.length > 0 && <span>{t('editor.missingVars', { names: m.vars.join(', ') })}</span>}
+                    {m.slots.length > 0 && <span>{t('editor.missingSlots', { names: m.slots.join(', ') })}</span>}
+                  </span>
+                </ListItem>
+              )
+            })}
+          </List>
         </>
       )}
-    </section>
+    </Panel>
   )
 }

@@ -1,3 +1,4 @@
+import { Alert, Button, Card, CardBody, CardHeader, ConfirmDialog, Field, Grid, Heading, NativeSelect, TextInput } from '@develma/ui'
 import {
   SLOT_PATTERN,
   type ConfigIssue,
@@ -10,14 +11,18 @@ import {
 } from '@mintage/core/light'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
 
 import { ApiRequestError, request } from '../api.ts'
-import { Dialog } from '../components/Dialog.tsx'
+import { FieldError, IssueList, LoadError, Loading } from '../components/feedback.tsx'
+import { FileButton } from '../components/FileButton.tsx'
+import { FormDialog } from '../components/FormDialog.tsx'
+import { Tag } from '../components/Tag.tsx'
 import { copyName, formatTime } from '../format.ts'
+import { PageHeader, pageTitle } from '../layout/PageHeader.tsx'
 import { editorPath, queryKeys, seg, templatePath, usageText } from '../queries.ts'
 import { t } from '../strings.ts'
-import { outputFileUrl, previewFile, useOutputs } from './Outputs.tsx'
+import { outputFileUrl, Preview, previewFile, useOutputs } from './Outputs.tsx'
 
 /** 템플릿 미리보기: 그 템플릿을 쓰는 프로필·장의 산출물 중 파일이 있는 첫 것. */
 function templatePreview(
@@ -66,54 +71,39 @@ export function Templates() {
 
   return (
     <>
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-col gap-1.5">
-          <div className="text-[13px] text-muted">
-            <Link to="/">{t('overview.breadcrumb')}</Link> /{' '}
-            <Link to={`/p/${seg(p)}`} className="font-mono">
-              {p}
-            </Link>
-          </div>
-          <h1 className="m-0 text-[26px] font-semibold">{t('nav.templates')}</h1>
-          <p className="m-0 text-muted">{t('templates.intro')}</p>
-        </div>
-        <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
-          {t('templates.new')}
-        </button>
-      </header>
+      <PageHeader project={p} title={t('nav.templates')} actions={<Button onClick={() => setCreating(true)}>{t('templates.new')}</Button>}>
+        <p className="m-0 text-ui-muted">{t('templates.intro')}</p>
+      </PageHeader>
 
-      {templates.isPending && <p className="m-0 text-muted">{t('page.loading')}</p>}
+      {notice && (
+        <Alert color="success" live="polite">
+          {notice}
+        </Alert>
+      )}
+      {templates.isPending && <Loading />}
       {templates.isError && (
-        <p role="alert" className="m-0 text-danger">
-          {templates.error.message}
-        </p>
+        <LoadError message={templates.error.message} busy={templates.isFetching} onRetry={() => void templates.refetch()} />
       )}
 
       {list && (
         <>
           <section aria-labelledby={projectId} className="flex flex-col gap-3">
-            <h2 id={projectId} className="m-0 text-base">
+            <Heading level={2} size="title" id={projectId}>
               {t('templates.project')}
-            </h2>
+            </Heading>
             {own.length === 0 ? (
-              <p className="m-0 text-muted">{t('templates.noProject')}</p>
+              <p className="m-0 text-ui-muted">{t('templates.noProject')}</p>
             ) : (
               <TemplateGrid project={p} templates={own} outputs={outputs.data ?? []} onAction={setAction} />
             )}
           </section>
           <section aria-labelledby={builtinId} className="flex flex-col gap-3">
-            <h2 id={builtinId} className="m-0 flex items-center gap-2 text-base">
-              {t('templates.builtin')} <span className="tag tag-none">{t('templates.readOnly')}</span>
-            </h2>
+            <Heading level={2} size="title" id={builtinId} className="flex items-center gap-2">
+              {t('templates.builtin')} <Tag tone="none">{t('templates.readOnly')}</Tag>
+            </Heading>
             <TemplateGrid project={p} templates={builtin} outputs={outputs.data ?? []} onAction={setAction} />
           </section>
         </>
-      )}
-
-      {notice && (
-        <p role="status" className="m-0 rounded-lg bg-ok-bg px-3 py-2 text-ok">
-          {notice}
-        </p>
       )}
 
       {creating && <NewTemplateDialog project={p} onClose={() => setCreating(false)} />}
@@ -139,11 +129,11 @@ export function Templates() {
 function TemplateGrid(props: { project: string; templates: TemplateInfo[]; outputs: OutputInfo[]; onAction: (a: Action) => void }) {
   const { project, templates, outputs, onAction } = props
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3.5 xl:grid-cols-4">
+    <Grid minColWidth="md">
       {templates.map((x) => (
         <TemplateCard key={x.name} project={project} template={x} preview={templatePreview(x, outputs)} onAction={onAction} />
       ))}
-    </div>
+    </Grid>
   )
 }
 
@@ -165,62 +155,69 @@ function TemplateCard({
   const id = templateId(template)
   const [w, h] = template.size
   return (
-    <article className="card flex min-w-0 flex-col gap-2.5 p-3.5">
-      {preview ? (
-        <div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-lg border border-line bg-bg">
-          <img src={outputFileUrl(project, preview.output, preview.file)} alt={id} className="h-full w-full object-contain" />
-        </div>
-      ) : (
-        // 쓰는 산출물이 없으면 캔버스 비율만 그린다.
-        <div className="flex aspect-[4/3] items-center justify-center rounded-lg border border-line bg-bg p-3">
-          <div
-            role="img"
-            aria-label={t('templates.placeholder', { size: sizeText(template.size) })}
-            className="flex max-h-full max-w-full items-center justify-center rounded border border-dashed border-line-strong text-xs text-muted"
-            style={
-              w > 0 && h > 0 ? { aspectRatio: `${w} / ${h}`, width: w >= h ? '100%' : 'auto', height: w >= h ? 'auto' : '100%' } : undefined
-            }
-          >
-            <span aria-hidden="true" className="p-1">
-              {sizeText(template.size)}
-            </span>
+    <article className="min-w-0">
+      <Card className="h-full">
+        <CardBody className="flex flex-col gap-2">
+          <Preview>
+            {preview ? (
+              <img src={outputFileUrl(project, preview.output, preview.file)} alt={id} className="h-full w-full object-contain" />
+            ) : (
+              // 쓰는 산출물이 없으면 캔버스 비율만 그린다.
+              <div className="flex h-full w-full items-center justify-center p-3">
+                <div
+                  role="img"
+                  aria-label={t('templates.placeholder', { size: sizeText(template.size) })}
+                  className="flex max-h-full max-w-full items-center justify-center rounded-ui-sm border border-dashed border-ui-control"
+                  style={
+                    w > 0 && h > 0
+                      ? { aspectRatio: `${w} / ${h}`, width: w >= h ? '100%' : 'auto', height: w >= h ? 'auto' : '100%' }
+                      : undefined
+                  }
+                >
+                  <span aria-hidden="true" className="p-1">
+                    {sizeText(template.size)}
+                  </span>
+                </div>
+              </div>
+            )}
+          </Preview>
+          <span className="font-mono wrap-anywhere">{id}</span>
+          <span className="text-sub text-ui-muted">{sizeText(template.size)}</span>
+          <span className="text-sub text-ui-muted">
+            {template.usedBy.length > 0 ? t('templates.usedBy', { users: usageText(template.usedBy) }) : t('templates.unused')}
+          </span>
+          {template.updatedAt && <span className="text-sub text-ui-muted">{formatTime(template.updatedAt)}</span>}
+          <div className="mt-auto flex flex-wrap gap-2 pt-1">
+            <Button
+              size="sm"
+              color="neutral"
+              href={editorPath(project, id, firstCombo(template.usedBy))}
+              // 내장 템플릿은 편집기가 먼저 복제를 묻는다(시안의 「복제해서 편집」).
+              aria-label={t(template.builtin ? 'templates.duplicateEditLabel' : 'templates.editLabel', { id })}
+            >
+              {t(template.builtin ? 'templates.duplicateEdit' : 'templates.edit')}
+            </Button>
+            <Button
+              size="sm"
+              color="neutral"
+              aria-label={t('templates.duplicateLabel', { id })}
+              onClick={() => onAction({ kind: 'duplicate', template })}
+            >
+              {t('templates.duplicate')}
+            </Button>
+            {!template.builtin && (
+              <Button
+                size="sm"
+                color="danger"
+                aria-label={t('templates.deleteLabel', { id })}
+                onClick={() => onAction({ kind: 'delete', template })}
+              >
+                {t('templates.delete')}
+              </Button>
+            )}
           </div>
-        </div>
-      )}
-      <span className="font-mono text-[13px] break-all">{id}</span>
-      <span className="text-[13px] text-muted">{sizeText(template.size)}</span>
-      <span className="text-[13px] text-muted">
-        {template.usedBy.length > 0 ? t('templates.usedBy', { users: usageText(template.usedBy) }) : t('templates.unused')}
-      </span>
-      {template.updatedAt && <span className="text-xs text-muted">{formatTime(template.updatedAt)}</span>}
-      <div className="mt-auto flex flex-wrap gap-2 pt-1">
-        <Link
-          to={editorPath(project, id, firstCombo(template.usedBy))}
-          // 내장 템플릿은 편집기가 먼저 복제를 묻는다(시안의 「복제해서 편집」).
-          aria-label={t(template.builtin ? 'templates.duplicateEditLabel' : 'templates.editLabel', { id })}
-          className="btn min-h-[36px] px-3"
-        >
-          {t(template.builtin ? 'templates.duplicateEdit' : 'templates.edit')}
-        </Link>
-        <button
-          type="button"
-          className="btn min-h-[36px] px-3"
-          aria-label={t('templates.duplicateLabel', { id })}
-          onClick={() => onAction({ kind: 'duplicate', template })}
-        >
-          {t('templates.duplicate')}
-        </button>
-        {!template.builtin && (
-          <button
-            type="button"
-            className="btn btn-danger min-h-[36px] px-3"
-            aria-label={t('templates.deleteLabel', { id })}
-            onClick={() => onAction({ kind: 'delete', template })}
-          >
-            {t('templates.delete')}
-          </button>
-        )}
-      </div>
+        </CardBody>
+      </Card>
     </article>
   )
 }
@@ -237,61 +234,11 @@ async function createTemplate(project: string, name: string, doc: TemplateDoc): 
   })
 }
 
-function createErrorText(err: unknown): string {
-  return err instanceof ApiRequestError && err.status === 412 ? t('templates.nameTaken') : errorText(err)
-}
-
-/** 이름 칸 하나와 확인·취소 버튼. 복제 대화상자가 쓴다. */
-function NameDialog(props: {
-  title: string
-  hint: string
-  submit: string
-  pending: boolean
-  problem: string | null
-  initial: string
-  onSubmit: (name: string) => void
-  onClose: () => void
-}) {
-  const { title, hint, submit, pending, problem, initial, onSubmit, onClose } = props
-  const id = useId()
-  const [name, setName] = useState(initial)
-  const [invalid, setInvalid] = useState(false)
-  const shown = invalid ? t('templates.nameInvalid') : problem
-  return (
-    <Dialog title={title} onClose={onClose}>
-      <form
-        noValidate
-        className="flex flex-col gap-4"
-        onSubmit={(e) => {
-          e.preventDefault()
-          const ok = SLOT_PATTERN.test(name)
-          setInvalid(!ok)
-          if (ok) onSubmit(name)
-        }}
-      >
-        <p className="m-0 text-[13px] leading-relaxed text-muted">{hint}</p>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={id} className="text-[13px] text-soft">
-            {t('templates.name')}
-          </label>
-          <input id={id} className="field font-mono" value={name} onChange={(e) => setName(e.target.value)} aria-invalid={shown !== null} />
-          {shown && (
-            <p role="alert" className="m-0 text-[13px] text-danger">
-              {shown}
-            </p>
-          )}
-        </div>
-        <div className="flex justify-end gap-2.5">
-          <button type="button" className="btn" onClick={onClose}>
-            {t('common.cancel')}
-          </button>
-          <button type="submit" className="btn btn-primary" disabled={pending}>
-            {pending ? t('templates.duplicating') : submit}
-          </button>
-        </div>
-      </form>
-    </Dialog>
-  )
+/** 만들기 실패를 이름 칸의 문제(이미 있는 이름)와 그 밖의 오류로 가른다. */
+function createProblems(err: unknown): { ofName: string | null; other: string | null } {
+  if (!err) return { ofName: null, other: null }
+  if (err instanceof ApiRequestError && err.status === 412) return { ofName: t('templates.nameTaken'), other: null }
+  return { ofName: null, other: errorText(err) }
 }
 
 /** 내장·프로젝트 템플릿을 새 이름으로 이 프로젝트에 넣는다. 문서는 지금 판을 읽어 그대로 보낸다. */
@@ -316,17 +263,47 @@ function DuplicateDialog(props: {
       onDone(name)
     },
   })
+  const [name, setName] = useState(() => copyName(template.name, taken))
+  const [invalid, setInvalid] = useState(false)
+  const problems = createProblems(duplicate.error)
+  const problem = invalid ? t('templates.nameInvalid') : problems.ofName
   return (
-    <NameDialog
+    <FormDialog
       title={t('templates.duplicateTitle', { id })}
-      hint={t('templates.duplicateHint')}
-      submit={t('templates.duplicate')}
-      pending={duplicate.isPending}
-      problem={duplicate.isError ? createErrorText(duplicate.error) : null}
-      initial={copyName(template.name, taken)}
-      onSubmit={(name) => duplicate.mutate(name)}
+      submitLabel={t('templates.duplicate')}
+      busy={duplicate.isPending}
+      error={problems.other}
+      onSubmit={() => {
+        const ok = SLOT_PATTERN.test(name)
+        setInvalid(!ok)
+        if (ok) duplicate.mutate(name)
+      }}
       onClose={onClose}
-    />
+    >
+      <NameField hint={t('templates.duplicateHint')} name={name} problem={problem} onChange={setName} />
+    </FormDialog>
+  )
+}
+
+/** 만들기·복제 대화상자의 이름 칸. */
+function NameField(props: { hint: string; name: string; problem: string | null; onChange: (name: string) => void }) {
+  const { hint, name, problem, onChange } = props
+  return (
+    <Field
+      label={t('templates.name')}
+      description={hint}
+      isInvalid={problem !== null}
+      errorMessage={problem && <FieldError>{problem}</FieldError>}
+    >
+      <TextInput
+        autoFocus
+        autoComplete="off"
+        spellCheck={false}
+        value={name}
+        onChange={(e) => onChange(e.target.value)}
+        className="w-full"
+      />
+    </Field>
   )
 }
 
@@ -334,47 +311,53 @@ function DuplicateDialog(props: {
 function DeleteDialog({ project, template, onClose }: { project: string; template: TemplateInfo; onClose: () => void }) {
   const queryClient = useQueryClient()
   const id = templateId(template)
-  const remove = useMutation({
-    mutationFn: () =>
-      request('DELETE', `/projects/${seg(project)}/templates/${seg(template.name)}`, { headers: { 'If-Match': `"v${template.version}"` } }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.project(project) })
-      onClose()
-    },
-  })
-  const err = remove.error
-  const inUse =
-    err instanceof ApiRequestError && err.status === 409 && Array.isArray(err.body.usedBy) ? (err.body.usedBy as TemplateUser[]) : null
+  const [inUse, setInUse] = useState(false)
+
+  async function remove() {
+    try {
+      await request('DELETE', `/projects/${seg(project)}/templates/${seg(template.name)}`, {
+        headers: { 'If-Match': `"v${template.version}"` },
+      })
+    } catch (err) {
+      setInUse(usersOf(err) !== null)
+      throw err
+    }
+    // 목록에서 사라진 뒤에 닫아야 창이 초점 둘 곳을 바로 안다.
+    await queryClient.invalidateQueries({ queryKey: queryKeys.project(project) })
+  }
+
   return (
-    <Dialog title={t('templates.deleteTitle', { id })} onClose={onClose}>
-      <p className="m-0 text-[13px] leading-relaxed text-muted">{t('templates.deleteBody')}</p>
-      {inUse ? (
-        <div role="alert" className="flex flex-col gap-1 rounded-lg bg-danger-bg px-3 py-2 text-[13px] text-danger">
-          <span>{t('templates.inUse')}</span>
-          <span className="sr-only">{t('templates.inUseList')}</span>
-          <ul className="m-0 flex list-none flex-col gap-0.5 p-0 font-mono">
-            {inUse.map((u) => (
-              <li key={u.profile}>{usageText([u])}</li>
-            ))}
-          </ul>
-        </div>
-      ) : (
-        err && (
-          <p role="alert" className="m-0 rounded-lg bg-danger-bg px-3 py-2 text-[13px] text-danger">
-            {errorText(err)}
-          </p>
+    <ConfirmDialog
+      isOpen
+      tone="danger"
+      fallbackFocusRef={pageTitle}
+      title={t('templates.deleteTitle', { id })}
+      description={t('templates.deleteBody')}
+      confirmLabel={t('templates.delete')}
+      isConfirmDisabled={inUse}
+      onConfirm={remove}
+      errorMessage={(err) => {
+        const users = usersOf(err)
+        if (!users) return errorText(err)
+        return (
+          <>
+            {t('templates.inUse')}
+            <ul aria-label={t('templates.inUseList')} className="mt-1 mb-0 flex list-none flex-col gap-0.5 p-0 font-mono">
+              {users.map((u) => (
+                <li key={u.profile}>{usageText([u])}</li>
+              ))}
+            </ul>
+          </>
         )
-      )}
-      <div className="flex justify-end gap-2.5">
-        <button type="button" className="btn" onClick={onClose}>
-          {t('common.cancel')}
-        </button>
-        <button type="button" className="btn btn-danger" disabled={remove.isPending || inUse !== null} onClick={() => remove.mutate()}>
-          {remove.isPending ? t('templates.deleting') : t('templates.delete')}
-        </button>
-      </div>
-    </Dialog>
+      }}
+      onOpenChange={onClose}
+    />
   )
+}
+
+/** 쓰는 곳이 있어 못 지운 409 면 그 쓰는 곳. */
+function usersOf(err: unknown): TemplateUser[] | null {
+  return err instanceof ApiRequestError && err.status === 409 && Array.isArray(err.body.usedBy) ? (err.body.usedBy as TemplateUser[]) : null
 }
 
 /** 템플릿 종류 프리셋의 출력·기기 크기. 같은 크기는 처음 것만. */
@@ -400,8 +383,6 @@ function presetSizes(presets: PresetInfo[]): { label: string; size: [number, num
 function NewTemplateDialog({ project, onClose }: { project: string; onClose: () => void }) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
-  const nameId = useId()
-  const sizeId = useId()
   const presets = useQuery({ queryKey: queryKeys.presets, queryFn: () => request<PresetInfo[]>('GET', '/presets') })
   const sizes = presets.data ? presetSizes(presets.data) : []
   const [name, setName] = useState('')
@@ -415,52 +396,36 @@ function NewTemplateDialog({ project, onClose }: { project: string; onClose: () 
     },
   })
 
-  function submit(e: FormEvent) {
-    e.preventDefault()
+  function submit() {
     const size = sizes[sizeIndex]?.size
     const ok = SLOT_PATTERN.test(name)
     setInvalid(!ok)
     if (ok && size) create.mutate({ name, size })
   }
 
+  const problems = createProblems(create.error)
+  const problem = invalid ? t('templates.nameInvalid') : problems.ofName
   return (
-    <Dialog title={t('templates.new')} onClose={onClose}>
-      <form onSubmit={submit} noValidate className="flex flex-col gap-4">
-        <p className="m-0 text-[13px] text-muted">{t('templates.newHint')}</p>
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <label htmlFor={nameId} className="text-[13px] text-soft">
-            {t('templates.name')}
-          </label>
-          <input id={nameId} className="field font-mono" value={name} onChange={(e) => setName(e.target.value)} aria-invalid={invalid} />
-        </div>
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <label htmlFor={sizeId} className="text-[13px] text-soft">
-            {t('templates.newSize')}
-          </label>
-          <select id={sizeId} className="field" value={sizeIndex} onChange={(e) => setSizeIndex(Number(e.target.value))}>
-            {sizes.map((s, i) => (
-              <option key={s.label} value={i}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        {invalid && <p className="m-0 text-[13px] text-danger">{t('templates.nameInvalid')}</p>}
-        {create.isError && (
-          <p role="alert" className="m-0 rounded-lg bg-danger-bg px-3 py-2 text-danger">
-            {createErrorText(create.error)}
-          </p>
-        )}
-        <div className="flex justify-end gap-2.5">
-          <button type="button" className="btn" onClick={onClose}>
-            {t('common.cancel')}
-          </button>
-          <button type="submit" className="btn btn-primary" disabled={create.isPending || sizes.length === 0}>
-            {create.isPending ? t('templates.creating') : t('templates.create')}
-          </button>
-        </div>
-      </form>
-    </Dialog>
+    <FormDialog
+      title={t('templates.new')}
+      submitLabel={t('templates.create')}
+      busy={create.isPending}
+      error={problems.other}
+      disabled={sizes.length === 0}
+      onSubmit={submit}
+      onClose={onClose}
+    >
+      <NameField hint={t('templates.newHint')} name={name} problem={problem} onChange={setName} />
+      <Field label={t('templates.newSize')}>
+        <NativeSelect value={sizeIndex} onChange={(e) => setSizeIndex(Number(e.target.value))} className="w-full">
+          {sizes.map((s, i) => (
+            <option key={s.label} value={i}>
+              {s.label}
+            </option>
+          ))}
+        </NativeSelect>
+      </Field>
+    </FormDialog>
   )
 }
 
@@ -471,8 +436,6 @@ function NewTemplateDialog({ project, onClose }: { project: string; onClose: () 
 function UploadForm({ project, templates }: { project: string; templates: TemplateInfo[] }) {
   const queryClient = useQueryClient()
   const formId = useId()
-  const nameId = useId()
-  const nameErrorId = useId()
   const [name, setName] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [problem, setProblem] = useState<'name' | 'file' | null>(null)
@@ -491,9 +454,8 @@ function UploadForm({ project, templates }: { project: string; templates: Templa
   const issues: ConfigIssue[] =
     upload.error instanceof ApiRequestError && upload.error.status === 422 ? (upload.error.body.error.issues ?? []) : []
 
-  function pick(next: File | undefined) {
-    setFile(next ?? null)
-    if (!next) return
+  function pick(next: File) {
+    setFile(next)
     // 이름을 아직 안 적었으면 파일 이름에서 채운다.
     const stem = next.name.replace(/\.json$/i, '')
     if (name === '' && SLOT_PATTERN.test(stem)) setName(stem)
@@ -508,70 +470,49 @@ function UploadForm({ project, templates }: { project: string; templates: Templa
   }
 
   return (
-    <form aria-labelledby={formId} onSubmit={submit} noValidate className="card flex flex-col gap-3 p-5">
-      <h2 id={formId} className="m-0 text-base">
-        {t('templates.upload')}
-      </h2>
-      <p className="m-0 text-[13px] text-muted">{t('templates.uploadHint')}</p>
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="flex min-w-0 flex-[1_1_220px] flex-col gap-1.5">
-          <label htmlFor={nameId} className="text-[13px] text-soft">
-            {t('templates.name')}
-          </label>
-          <input
-            id={nameId}
-            className="field font-mono"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            aria-invalid={problem === 'name'}
-            aria-describedby={problem === 'name' ? nameErrorId : undefined}
-          />
-        </div>
-        <label className="btn focus-ring-within">
-          {t('templates.file')}
-          <input
-            type="file"
-            accept="application/json,.json"
-            className="sr-only"
-            onChange={(e) => {
-              pick(e.target.files?.[0])
-              e.target.value = ''
-            }}
-          />
-        </label>
-        <button type="submit" className="btn btn-primary" disabled={upload.isPending}>
-          {t('templates.submit')}
-        </button>
-      </div>
-      {file && <span className="font-mono text-[13px] text-muted">{file.name}</span>}
-      {problem === 'name' && (
-        <p id={nameErrorId} className="m-0 text-[13px] text-danger">
-          {t('templates.nameInvalid')}
-        </p>
-      )}
-      {problem === 'file' && <p className="m-0 text-[13px] text-danger">{t('templates.fileMissing')}</p>}
-      <p aria-live="polite" className="m-0 text-[13px] text-muted">
-        {upload.isPending && t('templates.uploading')}
-        {upload.isSuccess &&
-          t(upload.data.unchanged ? 'templates.unchanged' : 'templates.uploaded', { name: upload.data.name, version: upload.data.version })}
-      </p>
-      {upload.isError &&
-        (issues.length > 0 ? (
-          <div role="alert" className="flex flex-col gap-1 rounded-lg bg-danger-bg px-3 py-2 text-danger">
-            <span className="font-medium">{t('templates.issues')}</span>
-            <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-[13px]">
-              {issues.map((i, n) => (
-                <li key={n}>
-                  <span className="font-mono">{i.path || '/'}</span> — {i.message}
-                </li>
-              ))}
-            </ul>
+    <form aria-labelledby={formId} onSubmit={submit} noValidate>
+      <Card>
+        <CardHeader>
+          <Heading level={2} size="title" id={formId}>
+            {t('templates.upload')}
+          </Heading>
+        </CardHeader>
+        <CardBody className="flex flex-col gap-4">
+          <p className="m-0 text-ui-muted">{t('templates.uploadHint')}</p>
+          <Field
+            label={t('templates.name')}
+            isInvalid={problem === 'name'}
+            errorMessage={problem === 'name' && <FieldError>{t('templates.nameInvalid')}</FieldError>}
+          >
+            <TextInput autoComplete="off" spellCheck={false} value={name} onChange={(e) => setName(e.target.value)} className="w-full" />
+          </Field>
+          <div className="flex flex-wrap items-center gap-2">
+            <FileButton label={t('templates.file')} accept={['application/json', '.json']} onFile={pick} />
+            {file && <span className="min-w-0 font-mono text-sub wrap-anywhere text-ui-muted">{file.name}</span>}
+            {problem === 'file' && (
+              <span className="text-sub text-ui-danger-text">
+                <FieldError>{t('templates.fileMissing')}</FieldError>
+              </span>
+            )}
+            <Button type="submit" loading={upload.isPending} className="ml-auto">
+              {t('templates.submit')}
+            </Button>
           </div>
-        ) : (
-          <p role="alert" className="m-0 rounded-lg bg-danger-bg px-3 py-2 text-danger">
-            {errorText(upload.error)}
+          <p aria-live="polite" className="m-0 text-sub text-ui-muted empty:hidden">
+            {upload.isPending && t('templates.uploading')}
+            {upload.isSuccess &&
+              t(upload.data.unchanged ? 'templates.unchanged' : 'templates.uploaded', {
+                name: upload.data.name,
+                version: upload.data.version,
+              })}
           </p>
-        ))}
+          {upload.isError && (
+            <Alert color="danger" live="assertive" title={issues.length > 0 ? t('templates.issues') : undefined}>
+              {issues.length > 0 ? <IssueList issues={issues} /> : errorText(upload.error)}
+            </Alert>
+          )}
+        </CardBody>
+      </Card>
     </form>
   )
 }

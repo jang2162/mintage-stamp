@@ -1,4 +1,18 @@
 import {
+  Alert,
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  Checkbox,
+  CheckboxGroup,
+  Heading,
+  IconButton,
+  NativeSelect,
+  SystemIcon,
+  TextInput,
+} from '@develma/ui'
+import {
   presetSlots,
   templateFor,
   templateVars,
@@ -10,16 +24,15 @@ import {
   type TemplateInfo,
 } from '@mintage/core/light'
 import { useQueries } from '@tanstack/react-query'
-import { useId, type ReactNode } from 'react'
-import { Link } from 'react-router'
 
 import { request } from '../api.ts'
+import { Issues } from '../components/feedback.tsx'
+import { IssueField } from '../components/IssueField.tsx'
 import { editorPath, queryKeys, templatePath } from '../queries.ts'
 import { t } from '../strings.ts'
 import { isObject, localizedValue, setLocalizedValue } from './edit.ts'
 
 type Obj = Record<string, unknown>
-type A11y = { id: string; 'aria-invalid'?: true; 'aria-describedby'?: string }
 
 export type ProfileFormProps = {
   project: string
@@ -42,48 +55,11 @@ function issuesAt(issues: ConfigIssue[], key: string): string[] {
   return issues.filter((i) => i.path === key || i.path.startsWith(`${key}.`)).map((i) => i.message)
 }
 
-/** 라벨·입력·도움말·이슈를 한 칸으로. 이슈가 있으면 입력이 aria-invalid 이고 이슈 문구를 설명으로 읽힌다. */
-function Field(props: { label: string; issues?: string[]; hint?: string; className?: string; children: (a11y: A11y) => ReactNode }) {
-  const { label, issues = [], hint, className = '', children } = props
-  const id = useId()
-  const hintId = `${id}-hint`
-  const issueId = `${id}-issue`
-  const a11y: A11y = { id }
-  if (issues.length > 0) {
-    a11y['aria-invalid'] = true
-    a11y['aria-describedby'] = issueId
-  } else if (hint) {
-    a11y['aria-describedby'] = hintId
-  }
-  return (
-    <div className={`flex min-w-0 flex-col gap-1.5 text-[13px] text-soft ${className}`}>
-      <label htmlFor={id}>{label}</label>
-      {children(a11y)}
-      {hint && issues.length === 0 && (
-        <span id={hintId} className="text-xs text-muted">
-          {hint}
-        </span>
-      )}
-      {issues.length > 0 && <Issues id={issueId} messages={issues} />}
-    </div>
-  )
-}
-
-export function Issues({ id, messages }: { id?: string; messages: string[] }) {
-  return (
-    <span id={id} className="flex flex-col gap-0.5 text-[13px] text-danger">
-      {messages.map((m, i) => (
-        <span key={i}>⚠ {m}</span>
-      ))}
-    </span>
-  )
-}
-
 /**
  * 고를 수 있는 값의 체크박스 묶음. 프로필에 목록이 없으면(undefined) 모두 쓰는 것이라 모두 체크로 보이고,
  * 다시 모두 체크하면 목록을 지운다 — 나중에 프로젝트 언어·프리셋 기기가 늘어도 따라가게.
  */
-function ChoiceGroup(props: {
+function Choices(props: {
   legend: string
   options: { value: string; label: string }[]
   selected: string[] | undefined
@@ -91,37 +67,26 @@ function ChoiceGroup(props: {
   onChange: (next: string[] | undefined) => void
 }) {
   const { legend, options, selected, issues, onChange } = props
-  const issueId = useId()
-  const on = new Set(selected ?? options.map((o) => o.value))
-  function toggle(value: string, checked: boolean) {
-    const next = options.map((o) => o.value).filter((v) => (v === value ? checked : on.has(v)))
-    onChange(next.length === options.length ? undefined : next)
-  }
+  const on = selected ?? options.map((o) => o.value)
   return (
-    <fieldset
-      aria-describedby={issues.length > 0 ? issueId : undefined}
-      className="m-0 flex flex-wrap gap-x-5 gap-y-2 rounded-[10px] border border-line px-4 py-3.5"
-    >
-      <legend className="px-1.5 text-[13px] text-soft">{legend}</legend>
-      {options.map((o) => (
-        <label key={o.value} className="flex min-h-[44px] items-center gap-2 text-[13px] text-soft">
-          <input
-            type="checkbox"
-            className="h-[18px] w-[18px]"
-            checked={on.has(o.value)}
-            // 하나는 남아야 한다(빈 목록은 서버가 받지 않는다).
-            disabled={on.has(o.value) && on.size === 1}
-            onChange={(e) => toggle(o.value, e.target.checked)}
-          />
-          {o.label}
-        </label>
-      ))}
-      {issues.length > 0 && (
-        <span className="basis-full">
-          <Issues id={issueId} messages={issues} />
-        </span>
-      )}
-    </fieldset>
+    <IssueField label={legend} issues={issues}>
+      <CheckboxGroup
+        orientation="horizontal"
+        value={on}
+        onChange={(values) => {
+          // 누른 차례가 아니라 보이는 차례로 저장한다.
+          const next = options.map((o) => o.value).filter((v) => values.includes(v))
+          onChange(next.length === options.length ? undefined : next)
+        }}
+      >
+        {options.map((o) => (
+          // 하나는 남아야 한다(빈 목록은 서버가 받지 않는다).
+          <Checkbox key={o.value} value={o.value} isDisabled={on.length === 1 && on.includes(o.value)}>
+            {o.label}
+          </Checkbox>
+        ))}
+      </CheckboxGroup>
+    </IssueField>
   )
 }
 
@@ -243,258 +208,218 @@ export function ProfileForm(props: ProfileFormProps) {
       return ls.map((l) => ({ name: v, locale: l }))
     })
 
+  const grid = 'grid grid-cols-[repeat(auto-fit,minmax(min(220px,100%),1fr))] gap-4'
+  const issue = (key: string) => issuesAt(issues, key)
   return (
-    <section aria-label={t('profile.edit')} className="card box-border flex min-w-0 flex-[4_1_560px] flex-col gap-5 p-[22px]">
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <h2 className="m-0 font-mono text-lg font-medium break-all">{name}</h2>
-        <div className="flex flex-wrap gap-2.5">
+    <Card role="region" aria-label={t('profile.edit')} className="min-w-0 flex-[4_1_560px] max-sm:basis-full">
+      <CardHeader className="flex-wrap justify-between">
+        <Heading level={2} size="title" className="font-mono wrap-anywhere">
+          {name}
+        </Heading>
+        <div className="flex flex-wrap gap-2">
           {profileTemplate && (
-            <Link className="btn" to={editorPath(project, profileTemplate, { profile: name, shot: firstShotId ?? null })}>
+            <Button color="neutral" size="sm" href={editorPath(project, profileTemplate, { profile: name, shot: firstShotId ?? null })}>
               {t('profile.editTemplate')}
-            </Link>
+            </Button>
           )}
-          <button type="button" className="btn" onClick={onRename}>
+          <Button color="neutral" size="sm" onClick={onRename}>
             {t('profile.rename')}
-          </button>
-          <button type="button" className="btn btn-danger" onClick={onRemove}>
+          </Button>
+          <Button color="danger" size="sm" onClick={onRemove}>
             {t('profile.remove')}
-          </button>
+          </Button>
         </div>
-      </div>
+      </CardHeader>
+      <CardBody className="flex flex-col gap-6">
+        {otherIssues.length > 0 && (
+          <Alert color="danger" title={t('profile.otherIssues')}>
+            <Issues messages={otherIssues} />
+          </Alert>
+        )}
 
-      {otherIssues.length > 0 && (
-        <div className="rounded-lg bg-danger-bg px-3 py-2">
-          <span className="sr-only">{t('profile.otherIssues')}</span>
-          <Issues messages={otherIssues} />
-        </div>
-      )}
-
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4">
-        <Field label={t('profile.preset')} issues={issuesAt(issues, 'preset')}>
-          {(a11y) => (
-            <select {...a11y} className="field" value={presetId} onChange={(e) => changePreset(e.target.value)}>
+        <div className={grid}>
+          <IssueField label={t('profile.preset')} issues={issue('preset')}>
+            <NativeSelect className="w-full" value={presetId} onChange={(e) => changePreset(e.target.value)}>
               {!preset && <option value={presetId}>{t('profile.presetUnknown', { id: presetId })}</option>}
               {presets.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.title} ({p.id})
                 </option>
               ))}
-            </select>
-          )}
-        </Field>
-        {isTemplate && (
-          <Field label={t('profile.template')} issues={issuesAt(issues, 'template')}>
-            {(a11y) => (
-              <select
-                {...a11y}
-                className="field font-mono"
-                value={template}
-                onChange={(e) => onPatch({ template: e.target.value || undefined })}
-              >
+            </NativeSelect>
+          </IssueField>
+          {isTemplate && (
+            <IssueField label={t('profile.template')} issues={issue('template')}>
+              <NativeSelect className="w-full" value={template} onChange={(e) => onPatch({ template: e.target.value || undefined })}>
                 <option value="">{t('profile.templateDefault', { id: preset.defaultTemplate ?? '—' })}</option>
                 {templateOptions.map((id) => (
                   <option key={id} value={id}>
                     {id}
                   </option>
                 ))}
-              </select>
-            )}
-          </Field>
-        )}
-        {isTemplate && (
-          <Field label={t('profile.background')} issues={issuesAt(issues, 'background')} hint={t('profile.backgroundHint')}>
-            {(a11y) => (
-              <input
-                {...a11y}
-                className="field font-mono"
+              </NativeSelect>
+            </IssueField>
+          )}
+          {isTemplate && (
+            <IssueField label={t('profile.background')} issues={issue('background')} hint={t('profile.backgroundHint')}>
+              <TextInput
+                className="w-full"
                 value={typeof profile.background === 'string' ? profile.background : ''}
                 placeholder="#0F172A"
                 spellCheck={false}
                 onChange={(e) => onPatch({ background: e.target.value || undefined })}
               />
-            )}
-          </Field>
-        )}
-        {isCustom && (
-          <>
-            <Field label={t('profile.width')} issues={issuesAt(issues, 'size')}>
-              {(a11y) => (
-                <input
-                  {...a11y}
-                  className="field font-mono"
-                  type="number"
-                  min={1}
-                  value={side(0)}
-                  onChange={(e) => setSide(0, e.target.value)}
-                />
-              )}
-            </Field>
-            <Field label={t('profile.height')} issues={issuesAt(issues, 'size')}>
-              {(a11y) => (
-                <input
-                  {...a11y}
-                  className="field font-mono"
-                  type="number"
-                  min={1}
-                  value={side(1)}
-                  onChange={(e) => setSide(1, e.target.value)}
-                />
-              )}
-            </Field>
-            <Field label={t('profile.format')} issues={issuesAt(issues, 'format')}>
-              {(a11y) => (
-                <select
-                  {...a11y}
-                  className="field"
+            </IssueField>
+          )}
+          {isCustom && (
+            <>
+              <IssueField label={t('profile.width')} issues={issue('size')}>
+                <TextInput className="w-full" type="number" min={1} value={side(0)} onChange={(e) => setSide(0, e.target.value)} />
+              </IssueField>
+              <IssueField label={t('profile.height')} issues={issue('size')}>
+                <TextInput className="w-full" type="number" min={1} value={side(1)} onChange={(e) => setSide(1, e.target.value)} />
+              </IssueField>
+              <IssueField label={t('profile.format')} issues={issue('format')}>
+                <NativeSelect
+                  className="w-full"
                   value={profile.format === 'jpeg' ? 'jpeg' : 'png'}
                   onChange={(e) => onPatch({ format: e.target.value === 'png' ? undefined : e.target.value })}
                 >
                   <option value="png">PNG</option>
                   <option value="jpeg">JPEG</option>
-                </select>
-              )}
-            </Field>
-          </>
+                </NativeSelect>
+              </IssueField>
+            </>
+          )}
+        </div>
+
+        {preset?.localized && projectLocales.length > 0 && (
+          <Choices
+            legend={t('profile.locales')}
+            options={projectLocales.map((l) => ({ value: l, label: l }))}
+            selected={strings(profile.locales).length > 0 ? strings(profile.locales) : undefined}
+            issues={issue('locales')}
+            onChange={(next) => onPatch({ locales: next })}
+          />
         )}
-      </div>
 
-      {preset?.localized && projectLocales.length > 0 && (
-        <ChoiceGroup
-          legend={t('profile.locales')}
-          options={projectLocales.map((l) => ({ value: l, label: l }))}
-          selected={strings(profile.locales).length > 0 ? strings(profile.locales) : undefined}
-          issues={issuesAt(issues, 'locales')}
-          onChange={(next) => onPatch({ locales: next })}
-        />
-      )}
+        {preset?.devices && (
+          <Choices
+            legend={t('profile.devices')}
+            options={Object.entries(preset.devices).map(([id, d]) => ({ value: id, label: `${d.title} · ${d.width}×${d.height}` }))}
+            selected={strings(profile.devices).length > 0 ? strings(profile.devices) : undefined}
+            issues={issue('devices')}
+            onChange={(next) => onPatch({ devices: next })}
+          />
+        )}
 
-      {preset?.devices && (
-        <ChoiceGroup
-          legend={t('profile.devices')}
-          options={Object.entries(preset.devices).map(([id, d]) => ({ value: id, label: `${d.title} · ${d.width}×${d.height}` }))}
-          selected={strings(profile.devices).length > 0 ? strings(profile.devices) : undefined}
-          issues={issuesAt(issues, 'devices')}
-          onChange={(next) => onPatch({ devices: next })}
-        />
-      )}
-
-      {slots.length > 0 && (
-        <div className="flex flex-col gap-2.5">
-          <h3 className="m-0 text-sm">{t('profile.sources')}</h3>
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4">
-            {slots.map((slot) => (
-              <Field key={slot} label={t('profile.sourceFor', { slot })} issues={issuesAt(issues, `sources.${slot}`)}>
-                {(a11y) => (
-                  <input
-                    {...a11y}
-                    className="field font-mono"
+        {slots.length > 0 && (
+          <div className="flex flex-col gap-3">
+            <Heading level={3} size="title">
+              {t('profile.sources')}
+            </Heading>
+            <div className={grid}>
+              {slots.map((slot) => (
+                <IssueField key={slot} label={t('profile.sourceFor', { slot })} issues={issue(`sources.${slot}`)}>
+                  <TextInput
+                    className="w-full"
                     value={isObject(profile.sources) && typeof profile.sources[slot] === 'string' ? profile.sources[slot] : ''}
                     placeholder={slot}
                     spellCheck={false}
                     onChange={(e) => onPatch({ sources: setMapping(profile.sources, slot, e.target.value) })}
                   />
-                )}
-              </Field>
-            ))}
+                </IssueField>
+              ))}
+            </div>
+            <p className="m-0 text-sub text-ui-muted">{t('profile.sourcesHint')}</p>
+            {issue('sources').length > 0 && <Issues messages={issue('sources')} />}
           </div>
-          <p className="m-0 text-xs text-muted">{t('profile.sourcesHint')}</p>
-          {issuesAt(issues, 'sources').length > 0 && <Issues messages={issuesAt(issues, 'sources')} />}
-        </div>
-      )}
+        )}
 
-      {varNames.length > 0 && (
-        <div className="flex flex-col gap-2.5">
-          <h3 className="m-0 text-sm">{t('profile.vars')}</h3>
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4">
-            {varColumns(varNames, (v) => (isObject(profile.vars) ? profile.vars[v] : undefined)).map(({ name: v, locale }) => (
-              <Field key={`${v}\u0000${locale}`} label={locale === null ? v : `${v} · ${locale}`} issues={issuesAt(issues, `vars.${v}`)}>
-                {(a11y) => (
-                  <input
-                    {...a11y}
-                    className="field"
+        {varNames.length > 0 && (
+          <div className="flex flex-col gap-3">
+            <Heading level={3} size="title">
+              {t('profile.vars')}
+            </Heading>
+            <div className={grid}>
+              {varColumns(varNames, (v) => (isObject(profile.vars) ? profile.vars[v] : undefined)).map(({ name: v, locale }) => (
+                <IssueField key={`${v}\u0000${locale}`} label={locale === null ? v : `${v} · ${locale}`} issues={issue(`vars.${v}`)}>
+                  <TextInput
+                    className="w-full"
                     value={localizedValue(isObject(profile.vars) ? profile.vars[v] : undefined, locale)}
                     placeholder={t('profile.empty')}
                     onChange={(e) => onPatch({ vars: setVar(profile.vars, v, locale, e.target.value, locales) })}
                   />
-                )}
-              </Field>
-            ))}
+                </IssueField>
+              ))}
+            </div>
+            <p className="m-0 text-sub text-ui-muted">{t('profile.varsHint')}</p>
           </div>
-          <p className="m-0 text-xs text-muted">{t('profile.varsHint')}</p>
-        </div>
-      )}
+        )}
 
-      {hasShots && (
-        <div className="flex flex-col gap-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="m-0 text-sm">
-              {preset?.constraints?.maxCount !== undefined
-                ? t('profile.shotsMax', { n: shots.length, max: preset.constraints.maxCount })
-                : t('profile.shots', { n: shots.length })}
-            </h3>
-            <button
-              type="button"
-              className="btn"
-              disabled={preset?.constraints?.maxCount !== undefined && shots.length >= preset.constraints.maxCount}
-              onClick={addShot}
-            >
-              {t('profile.addShot')}
-            </button>
-          </div>
-          {issuesAt(issues, 'shots').length > 0 && <Issues messages={issuesAt(issues, 'shots')} />}
-          <ol className="m-0 flex list-none flex-col gap-3 p-0">
-            {shots.map((shot, index) => {
-              const id = typeof shot.id === 'string' ? shot.id : ''
-              const label = id || String(index + 1)
-              const shotSlots = slotsOf(shotTemplates[index])
-              const shotVars = unique([...varsOf(shotTemplates[index]), ...Object.keys(isObject(shot.vars) ? shot.vars : {})])
-              return (
-                <li key={index} className="flex flex-col gap-3 rounded-[10px] border border-line p-3.5">
-                  <div className="flex flex-wrap items-end gap-3">
-                    <Field
-                      label={t('profile.shotId', { n: index + 1 })}
-                      issues={issuesAt(issues, `shots.${index}.id`)}
-                      className="flex-[1_1_140px]"
-                    >
-                      {(a11y) => (
-                        <input
-                          {...a11y}
-                          className="field font-mono"
+        {hasShots && (
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Heading level={3} size="title">
+                {preset?.constraints?.maxCount !== undefined
+                  ? t('profile.shotsMax', { n: shots.length, max: preset.constraints.maxCount })
+                  : t('profile.shots', { n: shots.length })}
+              </Heading>
+              <Button
+                size="sm"
+                color="neutral"
+                disabled={preset?.constraints?.maxCount !== undefined && shots.length >= preset.constraints.maxCount}
+                onClick={addShot}
+              >
+                {t('profile.addShot')}
+              </Button>
+            </div>
+            {issue('shots').length > 0 && <Issues messages={issue('shots')} />}
+            <ol className="m-0 flex list-none flex-col gap-3 p-0">
+              {shots.map((shot, index) => {
+                const id = typeof shot.id === 'string' ? shot.id : ''
+                const label = id || String(index + 1)
+                const shotSlots = slotsOf(shotTemplates[index])
+                const shotVars = unique([...varsOf(shotTemplates[index]), ...Object.keys(isObject(shot.vars) ? shot.vars : {})])
+                return (
+                  <li key={index} className="flex flex-col gap-4 rounded-ui border border-ui-border p-4">
+                    <div className="flex flex-wrap items-end gap-2">
+                      <IssueField
+                        label={t('profile.shotId', { n: index + 1 })}
+                        issues={issue(`shots.${index}.id`)}
+                        className="flex-[1_1_140px]"
+                      >
+                        <TextInput
+                          className="w-full"
                           value={id}
                           spellCheck={false}
                           onChange={(e) => patchShot(index, { id: e.target.value })}
                         />
+                      </IssueField>
+                      {id && shotTemplates[index] && (
+                        <Button
+                          color="neutral"
+                          aria-label={t('profile.editShotTemplate', { shot: id })}
+                          href={editorPath(project, shotTemplates[index]!, { profile: name, shot: id })}
+                        >
+                          {t('profile.editTemplate')}
+                        </Button>
                       )}
-                    </Field>
-                    {id && shotTemplates[index] && (
-                      <Link
-                        className="btn"
-                        aria-label={t('profile.editShotTemplate', { shot: id })}
-                        to={editorPath(project, shotTemplates[index]!, { profile: name, shot: id })}
-                      >
-                        {t('profile.editTemplate')}
-                      </Link>
-                    )}
-                    <button
-                      type="button"
-                      className="btn"
-                      aria-label={t('profile.removeShot', { id: label })}
-                      onClick={() => removeShot(index)}
-                    >
-                      ✕
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-3">
-                    {shotSlots.map((slot) => (
-                      <Field
-                        key={`s-${slot}`}
-                        label={t('profile.shotSource', { shot: label, slot })}
-                        issues={issuesAt(issues, `shots.${index}.sources.${slot}`)}
-                      >
-                        {(a11y) => (
-                          <input
-                            {...a11y}
-                            className="field font-mono"
+                      <IconButton
+                        label={t('profile.removeShot', { id: label })}
+                        icon={<SystemIcon name="close" />}
+                        onClick={() => removeShot(index)}
+                      />
+                    </div>
+                    <div className={grid}>
+                      {shotSlots.map((slot) => (
+                        <IssueField
+                          key={`s-${slot}`}
+                          label={t('profile.shotSource', { shot: label, slot })}
+                          issues={issue(`shots.${index}.sources.${slot}`)}
+                        >
+                          <TextInput
+                            className="w-full"
                             value={isObject(shot.sources) && typeof shot.sources[slot] === 'string' ? shot.sources[slot] : ''}
                             placeholder={
                               isObject(profile.sources) && typeof profile.sources[slot] === 'string' ? profile.sources[slot] : slot
@@ -502,33 +427,30 @@ export function ProfileForm(props: ProfileFormProps) {
                             spellCheck={false}
                             onChange={(e) => patchShot(index, { sources: setMapping(shot.sources, slot, e.target.value) })}
                           />
-                        )}
-                      </Field>
-                    ))}
-                    {varColumns(shotVars, (v) => (isObject(shot.vars) ? shot.vars[v] : undefined)).map(({ name: v, locale }) => (
-                      <Field
-                        key={`v-${v}\u0000${locale}`}
-                        label={locale === null ? `${label} · ${v}` : `${label} · ${v} · ${locale}`}
-                        issues={issuesAt(issues, `shots.${index}.vars.${v}`)}
-                      >
-                        {(a11y) => (
-                          <input
-                            {...a11y}
-                            className="field"
+                        </IssueField>
+                      ))}
+                      {varColumns(shotVars, (v) => (isObject(shot.vars) ? shot.vars[v] : undefined)).map(({ name: v, locale }) => (
+                        <IssueField
+                          key={`v-${v}\u0000${locale}`}
+                          label={locale === null ? `${label} · ${v}` : `${label} · ${v} · ${locale}`}
+                          issues={issue(`shots.${index}.vars.${v}`)}
+                        >
+                          <TextInput
+                            className="w-full"
                             value={localizedValue(isObject(shot.vars) ? shot.vars[v] : undefined, locale)}
                             placeholder={t('profile.empty')}
                             onChange={(e) => patchShot(index, { vars: setVar(shot.vars, v, locale, e.target.value, locales) })}
                           />
-                        )}
-                      </Field>
-                    ))}
-                  </div>
-                </li>
-              )
-            })}
-          </ol>
-        </div>
-      )}
-    </section>
+                        </IssueField>
+                      ))}
+                    </div>
+                  </li>
+                )
+              })}
+            </ol>
+          </div>
+        )}
+      </CardBody>
+    </Card>
   )
 }

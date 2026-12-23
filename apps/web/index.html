@@ -1,19 +1,21 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-ui-density="comfortable" data-ui-theme="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
+    <!-- react-aria 가 단추를 처음 그릴 때 넣는 <style> 을 끈다. 서버 CSP(style-src 'self')가 막아 콘솔 오류만 남는다. 같은 규칙이 @develma/ui/styles.css 에 있다. -->
+    <meta id="react-aria-pressable-style" />
     <title>mintage-stamp</title>
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="alternate" type="text/markdown" href="/llms.txt" />
   </head>
-  <body>
+  <body class="ui-root">
     <!-- 앱이 그려지면 이 안내는 사라지고 로그인 화면의 안내가 잇는다. 스크립트를 돌리지 않고 글만 읽는 에이전트용이다. -->
     <div id="root">
-      <p class="p-6 text-muted">에이전트는 이 서비스의 사용법을 <a href="/llms.txt">/llms.txt</a> 에서 읽어요.</p>
+      <p class="p-6 text-ui-muted">에이전트는 이 서비스의 사용법을 <a class="underline" href="/llms.txt">/llms.txt</a> 에서 읽어요.</p>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

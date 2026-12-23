@@ -6,7 +6,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 
 import { EditorPage } from '../src/editor/EditorPage.tsx'
 import { PreviewPane } from '../src/editor/PreviewPane.tsx'
-import { fakeApi, json, type Call } from './fake-api.tsx'
+import { fakeApi, fileInput, isOff, json, withUi, type Call } from './fake-api.tsx'
 
 const createObjectURL = vi.fn(() => 'blob:preview')
 beforeEach(() => {
@@ -74,7 +74,7 @@ const body = (call: Call) => JSON.parse(String(call.init.body)) as unknown
 
 function renderEditor(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const router = createMemoryRouter([{ path: '/p/:p/templates/:name/edit', element: <EditorPage builtin={false} /> }], {
+  const router = createMemoryRouter(withUi([{ path: '/p/:p/templates/:name/edit', element: <EditorPage builtin={false} /> }]), {
     initialEntries: [path],
   })
   render(
@@ -91,6 +91,11 @@ async function pickLayer(user: ReturnType<typeof userEvent.setup>, name: RegExp)
 }
 
 const props = () => screen.getByRole('region', { name: '속성' })
+/** 「이 장의 캡처 올리기」 단추가 대신 누르는 파일 입력. */
+const captureInput = () => {
+  expect(within(props()).getByRole('button', { name: '이 장의 캡처 올리기' })).toBeTruthy()
+  return fileInput(props())
+}
 /** 레이어 목록의 줄(고르기 버튼), 위가 앞. */
 const rows = () =>
   within(screen.getByRole('list', { name: '레이어 순서' }))
@@ -129,9 +134,9 @@ test('typed text applies without leaving the field', async () => {
   expect(document.activeElement).toBe(text)
   expect(within(screen.getByRole('region', { name: '캔버스' })).getByText('Hi')).toBeTruthy()
 
-  await user.click(screen.getByRole('button', { name: '↶ 되돌리기' }))
+  await user.click(screen.getByRole('button', { name: '되돌리기' }))
   expect((within(props()).getByLabelText('문구') as HTMLTextAreaElement).value).toBe('Shared')
-  await user.click(screen.getByRole('button', { name: '↷ 다시 하기' }))
+  await user.click(screen.getByRole('button', { name: '다시 하기' }))
   expect((within(props()).getByLabelText('문구') as HTMLTextAreaElement).value).toBe('Hi')
 
   await user.click(within(props()).getByLabelText('문구'))
@@ -152,7 +157,7 @@ test('save commits the property field being edited', async () => {
   await user.clear(color)
   await user.type(color, '#112233')
   // 실제 브라우저는 꺼진 버튼의 클릭을 버린다 — 입력 중에도 저장은 켜져 있어야 하고, 칸을 떠나지 않은 채 눌러도 반영해야 한다.
-  expect((screen.getByRole('button', { name: '저장' }) as HTMLButtonElement).disabled).toBe(false)
+  expect(isOff(screen.getByRole('button', { name: '저장' }))).toBe(false)
   // 「저장 안 된 변경」 도 입력 중에 이미 보인다 — 누르는 사이에 나타나면 툴바가 줄바꿈돼 버튼이 mouseup 전에 자리를 옮긴다.
   expect(screen.getByText('저장 안 된 변경')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: '저장' }))
@@ -278,7 +283,7 @@ test('upload capture maps slot to shot and uploads locale version', async () => 
   renderEditor('/p/demo/templates/frame/edit?profile=appstore&shot=home&locale=en')
   await pickLayer(user, /screen/)
   const file = new File([new Uint8Array([9])], 'home.png', { type: 'image/png' })
-  await user.upload(within(props()).getByLabelText('이 장의 캡처 올리기'), file)
+  await user.upload(captureInput(), file)
 
   await waitFor(() => expect(a.find('PUT', '/projects/demo/sources/screen-home')).toHaveLength(1))
   const put = a.find('PUT', '/projects/demo/sources/screen-home')[0]!
@@ -299,10 +304,7 @@ test('preview carries the unsaved capture mapping', async () => {
   const user = userEvent.setup()
   renderEditor('/p/demo/templates/frame/edit?profile=appstore&shot=home&locale=en')
   await pickLayer(user, /screen/)
-  await user.upload(
-    within(props()).getByLabelText('이 장의 캡처 올리기'),
-    new File([new Uint8Array([9])], 'home.png', { type: 'image/png' }),
-  )
+  await user.upload(captureInput(), new File([new Uint8Array([9])], 'home.png', { type: 'image/png' }))
   await waitFor(() => expect(a.find('PUT', '/projects/demo/sources/screen-home')).toHaveLength(1))
 
   // 매핑은 아직 저장하지 않았지만 미리보기는 그 매핑으로 그려 달라고 한다.
@@ -426,7 +428,7 @@ test('reorder by buttons is keyboard reachable', async () => {
   renderEditor('/p/demo/templates/frame/edit?profile=appstore&shot=home')
   await pickLayer(user, /배경/)
   const layers = screen.getByRole('region', { name: '레이어' })
-  expect((within(layers).getByRole('button', { name: '뒤로' }) as HTMLButtonElement).disabled).toBe(true)
+  expect(isOff(within(layers).getByRole('button', { name: '뒤로' }))).toBe(true)
   const forward = within(layers).getByRole('button', { name: '앞으로' })
   forward.focus()
   await user.keyboard('{Enter}')
@@ -445,14 +447,14 @@ test('opening the rename field alone is not an unsaved change', async () => {
   await pickLayer(user, /title/)
   const layers = screen.getByRole('region', { name: '레이어' })
   const save = screen.getByRole('button', { name: '저장' })
-  expect((save as HTMLButtonElement).disabled).toBe(true)
+  expect(isOff(save)).toBe(true)
   await user.click(within(layers).getByRole('button', { name: '이름 바꾸기' }))
   const name = within(layers).getByLabelText('레이어 이름')
-  expect((save as HTMLButtonElement).disabled).toBe(true)
+  expect(isOff(save)).toBe(true)
   await user.type(name, 'x')
-  expect((save as HTMLButtonElement).disabled).toBe(false)
+  expect(isOff(save)).toBe(false)
   await user.type(name, '{Backspace}')
-  expect((save as HTMLButtonElement).disabled).toBe(true)
+  expect(isOff(save)).toBe(true)
 })
 
 test('layer list renames, locks, duplicates and adds layers', async () => {

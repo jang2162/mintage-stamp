@@ -1,8 +1,8 @@
-import { useEffect } from 'react'
+import { ConfirmDialog } from '@develma/ui'
+import { useEffect, useRef } from 'react'
 import { useBlocker } from 'react-router'
 
 import { t } from '../strings.ts'
-import { Dialog } from './Dialog.tsx'
 
 /**
  * 저장하지 않은 변경이 있으면 떠나기 전에 묻는다. 앱 안 이동은 useBlocker(data router 필요)로 막고 대화상자를 띄우며,
@@ -21,18 +21,25 @@ export function LeaveGuard({ dirty, body }: { dirty: boolean; body: string }) {
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [dirty])
 
+  // 확인 창은 확인한 뒤에도 onOpenChange(false) 를 부른다. 떠나기로 한 이동을 그때 되돌리면 안 된다.
+  const leaving = useRef(false)
   if (blocker.state !== 'blocked') return null
   return (
-    <Dialog title={t('leave.title')} onClose={() => blocker.reset()}>
-      <p className="m-0 text-[13px] text-muted">{body}</p>
-      <div className="flex justify-end gap-2.5">
-        <button type="button" className="btn" onClick={() => blocker.reset()}>
-          {t('leave.stay')}
-        </button>
-        <button type="button" className="btn btn-danger" onClick={() => blocker.proceed()}>
-          {t('leave.go')}
-        </button>
-      </div>
-    </Dialog>
+    <ConfirmDialog
+      isOpen
+      tone="danger"
+      title={t('leave.title')}
+      description={body}
+      confirmLabel={t('leave.go')}
+      cancelLabel={t('leave.stay')}
+      onConfirm={() => {
+        leaving.current = true
+        blocker.proceed()
+      }}
+      onOpenChange={() => {
+        if (leaving.current) leaving.current = false
+        else blocker.reset()
+      }}
+    />
   )
 }
