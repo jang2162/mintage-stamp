@@ -174,7 +174,7 @@ function TemplateCard({
                       : undefined
                   }
                 >
-                  <span aria-hidden="true" className="p-1">
+                  <span aria-hidden="true" className="p-1 whitespace-nowrap">
                     {sizeText(template.size)}
                   </span>
                 </div>
@@ -498,7 +498,7 @@ function UploadForm({ project, templates }: { project: string; templates: Templa
               {t('templates.submit')}
             </Button>
           </div>
-          <p aria-live="polite" className="m-0 text-sub text-ui-muted empty:hidden">
+          <p aria-live="polite" className="m-0 text-sub text-ui-muted">
             {upload.isPending && t('templates.uploading')}
             {upload.isSuccess &&
               t(upload.data.unchanged ? 'templates.unchanged' : 'templates.uploaded', {

@@ -1,6 +1,7 @@
 import { Alert, Button, Spinner } from '@develma/ui'
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 
+import { pageTitle } from '../layout/PageHeader.tsx'
 import { t } from '../strings.ts'
 
 /** 화면이나 그 한 부분을 불러오는 중. */
@@ -15,12 +16,20 @@ export function Loading() {
 
 /** 화면이나 그 한 부분을 불러오지 못했다. */
 export function LoadError({ message, busy, onRetry }: { message: string; busy?: boolean; onRetry: () => void }) {
+  const retry = useRef<HTMLButtonElement>(null)
+  // 다시 불러오면 이 상자가 사라진다. 누른 단추에 있던 초점을 화면 제목으로 옮긴다. DOM 에서 빠지기 전에 읽어야 해서 layout effect 다.
+  useLayoutEffect(() => {
+    const button = retry.current
+    return () => {
+      if (button !== null && document.activeElement === button) pageTitle.current?.focus()
+    }
+  }, [])
   return (
     <Alert
       color="danger"
       live="assertive"
       action={
-        <Button size="sm" color="neutral" loading={busy} onClick={onRetry}>
+        <Button ref={retry} size="sm" color="neutral" loading={busy} disabledMode="aria" onClick={onRetry}>
           {t('config.retry')}
         </Button>
       }

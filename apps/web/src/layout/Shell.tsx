@@ -6,6 +6,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router'
 import { onUnauthorized, request } from '../api.ts'
 import { LoadError, Loading } from '../components/feedback.tsx'
 import { t } from '../strings.ts'
+import { useIsNarrow } from '../useIsNarrow.ts'
 import { Logo } from './Logo.tsx'
 import { Nav, NavDrawer } from './Nav.tsx'
 import { PageBoundary } from './PageBoundary.tsx'
@@ -17,12 +18,16 @@ export function Shell() {
   const navigate = useNavigate()
   const location = useLocation()
   const queryClient = useQueryClient()
+  const isNarrow = useIsNarrow()
   const [menuOpen, setMenuOpen] = useState(false)
   const session = useQuery({
     queryKey: SESSION_QUERY,
     queryFn: () => request<{ authenticated: boolean }>('GET', '/session'),
   })
   const authenticated = session.data?.authenticated === true
+
+  // 뒤로 가기로 화면이 바뀌거나 넓은 화면이 되어 메뉴 단추가 사라지면 서랍도 닫는다.
+  useEffect(() => setMenuOpen(false), [location.pathname, isNarrow])
 
   useEffect(() => {
     if (session.data && !session.data.authenticated) onUnauthorized()
