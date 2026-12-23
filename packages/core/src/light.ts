@@ -1,5 +1,5 @@
-// CLI 가 번들하는 가벼운 진입점. 렌더러·글꼴·생성기(sharp·satori·resvg·fontkit)를 가져오지 않는다.
-export { sha256Hex } from './hash.ts'
+// CLI 와 웹이 번들하는 가벼운 진입점. 렌더러·글꼴·생성기(sharp·satori·resvg·fontkit)와 node 내장을 가져오지 않는다.
+// node:crypto 를 쓰는 해시는 @mintage/core/hash 로 따로 낸다.
 export { LOCALE_PATTERN } from './locale.ts'
 export { ConfigError, parseProjectConfig, PROJECT_PATTERN, SLOT_PATTERN } from './project-config.ts'
 export type { ConfigIssue, ProfileConfig, ProjectConfig, ShotDecl } from './project-config.ts'

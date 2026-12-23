@@ -1,5 +1,6 @@
 import type { Command } from 'commander'
-import { sha256Hex, type OutputInfo } from '@mintage/core/light'
+import { sha256Hex } from '@mintage/core/hash'
+import type { OutputInfo } from '@mintage/core/light'
 import { ApiClient } from '../client.ts'
 import { readToken } from '../credentials.ts'
 import { CliError } from '../errors.ts'

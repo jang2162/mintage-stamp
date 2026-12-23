@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./light": "./src/light.ts"
+    "./light": "./src/light.ts",
+    "./hash": "./src/hash.ts"
   },
   "dependencies": {
     "@realfavicongenerator/generate-favicon": "0.9.0",

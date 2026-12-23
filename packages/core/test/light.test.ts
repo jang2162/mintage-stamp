@@ -5,7 +5,7 @@ import * as light from '../src/light.ts'
 
 const HEAVY = ['sharp', 'satori', '@resvg/resvg-js', 'fontkit', '@realfavicongenerator/']
 
-/** light.ts 에서 시작해 상대 import/export 를 따라가며 외부 모듈 지정자를 모은다. */
+/** light.ts 에서 시작해 상대 import/export 를 따라가며 외부 모듈 지정자를 모은다. 타입만 가져오는 문은 실행 때 사라지므로 건너뛴다. */
 function externalSpecifiers(entry: string): Set<string> {
   const external = new Set<string>()
   const seen = new Set<string>()
@@ -13,7 +13,7 @@ function externalSpecifiers(entry: string): Set<string> {
     if (seen.has(file)) return
     seen.add(file)
     const src = readFileSync(file, 'utf8')
-    for (const m of src.matchAll(/(?:import|export)\s[^'"]*?from\s*['"]([^'"]+)['"]|import\s*['"]([^'"]+)['"]/g)) {
+    for (const m of src.matchAll(/(?:import|export)\s+(?!type\b)[^'"]*?from\s*['"]([^'"]+)['"]|import\s*['"]([^'"]+)['"]/g)) {
       const spec = m[1] ?? m[2]!
       if (spec.startsWith('.')) visit(resolve(dirname(file), spec))
       else external.add(spec)
@@ -28,6 +28,12 @@ describe('@mintage/core/light', () => {
     const entry = resolve(dirname(fileURLToPath(import.meta.url)), '../src/light.ts')
     const specs = [...externalSpecifiers(entry)]
     expect(specs.filter((s) => HEAVY.some((h) => s === h || s.startsWith(h)))).toEqual([])
+  })
+
+  // 웹의 개발 서버는 node 내장을 빈 모듈로 바꾸고, 그것을 읽는 화면은 열자마자 오류가 난다. 빌드본은 안 쓰는 import 를 지워 멀쩡해 보인다.
+  it('light does not import node builtins', () => {
+    const entry = resolve(dirname(fileURLToPath(import.meta.url)), '../src/light.ts')
+    expect([...externalSpecifiers(entry)].filter((s) => s.startsWith('node:'))).toEqual([])
   })
 
   it('light does not import fontkit', () => {
@@ -65,7 +71,6 @@ describe('@mintage/core/light', () => {
         'resolveOutputPath',
         'setShotSource',
         'setTextValue',
-        'sha256Hex',
         'sourceRef',
         'suggestOutputPath',
         'suggestOutputs',
