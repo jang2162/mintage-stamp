@@ -91,9 +91,13 @@
 
 
 # START Ruler Generated Files
+/.agents/skills
 /.claude/skills
+/.codex/config.toml
 /.mcp.json
+/.opencode/skills
 /AGENTS.md
+/opencode.json
 # END Ruler Generated Files
 
 # 에이전트 전달 문서와 세션 스크래치
