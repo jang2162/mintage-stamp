@@ -11,8 +11,6 @@ import {
   Field,
   Heading,
   IconButton,
-  List,
-  ListItem,
   NativeSelect,
   Row as TableRow,
   SystemIcon,
@@ -42,7 +40,6 @@ import { JsonPane } from '../config/JsonEditor.tsx'
 import { PageHeader, pageTitle } from '../layout/PageHeader.tsx'
 import { queryKeys, seg } from '../queries.ts'
 import { t, type StringKey } from '../strings.ts'
-import { useIsNarrow } from '../useIsNarrow.ts'
 
 type Filter = 'all' | 'builtin' | 'custom'
 
@@ -188,7 +185,6 @@ function PresetTable({
   onEdit: (p: PresetInfo) => void
   onClone: (p: PresetInfo) => void
 }) {
-  const isNarrow = useIsNarrow()
   if (presets.length === 0) return <EmptyState title={t('presets.empty')} className="flex-[3_1_600px]" />
 
   const kind = (p: PresetInfo) => (
@@ -209,37 +205,8 @@ function PresetTable({
       <span className="text-sub text-ui-muted">{t('presets.noClone')}</span>
     )
 
-  // TODO(develma-ui): 좁은 화면에서 줄마다 접히는 Table 이 생기면 지운다(토큰 화면과 같다).
-  if (isNarrow) {
-    return (
-      <Card className="min-w-0 basis-full">
-        <CardBody>
-          <List aria-label={t('presets.table')} wrap divider flush>
-            {presets.map((p) => (
-              <ListItem
-                key={p.id}
-                title={
-                  <span className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono">{p.id}</span> {kind(p)}
-                  </span>
-                }
-                action={action(p)}
-              >
-                <span className="block">{p.title}</span>
-                <span className="block">{sizeLines(p).join(' · ')}</span>
-                <span className="block">{constraintText(p)}</span>
-                <span className="block">
-                  {t('presets.colUsedBy')}: {p.usedBy.length}
-                </span>
-              </ListItem>
-            ))}
-          </List>
-        </CardBody>
-      </Card>
-    )
-  }
   return (
-    <Table aria-label={t('presets.table')} verticalAlign="top" className="min-w-0 flex-[3_1_600px]">
+    <Table aria-label={t('presets.table')} narrow="stack" verticalAlign="top" className="min-w-0 flex-[3_1_600px]">
       <TableHeader>
         <Column isRowHeader>{t('presets.colName')}</Column>
         <Column>{t('presets.colOutputs')}</Column>
@@ -264,7 +231,7 @@ function PresetTable({
             </Cell>
             <Cell>{constraintText(p)}</Cell>
             <Cell>{p.usedBy.length}</Cell>
-            <Cell align="end" nowrap>
+            <Cell align="end" nowrap label="">
               {action(p)}
             </Cell>
           </TableRow>

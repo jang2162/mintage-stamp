@@ -1,18 +1,11 @@
 import { Breadcrumb, BreadcrumbItem, Heading } from '@develma/ui'
-import type { ReactNode } from 'react'
+import { createRef, type ReactNode } from 'react'
 
 import { seg } from '../queries.ts'
 import { t } from '../strings.ts'
 
-/**
- * 창을 연 단추가 지운 항목과 함께 사라졌을 때 초점이 갈 화면 제목. 창이 닫힐 때 읽는다.
- * TODO(develma-ui): Heading 이 ref 를 받으면 제목에 직접 단다. 0.8.0 에는 없다.
- */
-export const pageTitle = {
-  get current() {
-    return document.querySelector<HTMLElement>('main h1')
-  },
-}
+/** 지금 화면의 제목. 창을 연 단추가 지운 항목과 함께 사라졌을 때 초점이 간다. 화면마다 PageHeader 가 하나라 함께 쓴다. */
+export const pageTitle = createRef<HTMLHeadingElement>()
 
 /** 화면의 머리: 제목, 설명(children), 오른쪽 단추. project 를 주면 그 프로젝트까지의 경로를 위에 보인다. */
 export function PageHeader(props: { title: string; project?: string; actions?: ReactNode; children?: ReactNode }) {
@@ -27,7 +20,7 @@ export function PageHeader(props: { title: string; project?: string; actions?: R
             <BreadcrumbItem href={title === project ? undefined : `/p/${seg(project)}`}>{project}</BreadcrumbItem>
           </Breadcrumb>
         )}
-        <Heading level={1} tabIndex={-1} className="wrap-anywhere">
+        <Heading ref={pageTitle} level={1} tabIndex={-1} className="wrap-anywhere">
           {title}
         </Heading>
         {children}

@@ -6,7 +6,6 @@ import { Link, MemoryRouter, Route, Routes } from 'react-router'
 
 import { Tokens } from '../src/pages/Tokens.tsx'
 import { fakeApi, json, renderRoute } from './fake-api.tsx'
-import { matchMediaStub } from './setup.ts'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -168,20 +167,6 @@ test('a blocked clipboard keeps the token on screen, selected, and says so', asy
   await user.click(within(secret.closest('section')!).getByRole('button', { name: '복사' }))
   expect((await within(secret.closest('section')!).findByRole('status')).textContent).toContain('복사하지 못했어요')
   expect(secret.value.slice(secret.selectionStart, secret.selectionEnd)).toBe(SECRET)
-})
-
-test('on a narrow screen tokens are a list that still offers revoke', async () => {
-  vi.stubGlobal('matchMedia', matchMediaStub(true))
-  const api = fakeApi({ ...ROUTES, 'DELETE /tokens/t1': () => new Response(null, { status: 204 }) })
-  const user = userEvent.setup()
-  renderRoute('/tokens', '/tokens', <Tokens />)
-  const list = await screen.findByRole('list', { name: '토큰 목록' })
-  expect(screen.queryByRole('grid')).toBeNull()
-  const [first] = within(list).getAllByRole('listitem')
-  expect(first!.textContent).toContain('tote-notes CI')
-  await user.click(within(first!).getByRole('button', { name: '폐기' }))
-  await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '폐기' }))
-  await waitFor(() => expect(api.find('DELETE', '/tokens/t1')).toHaveLength(1))
 })
 
 test('revoke asks confirmation', async () => {

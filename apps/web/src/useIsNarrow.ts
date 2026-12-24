@@ -9,7 +9,7 @@ const subscribe = (onChange: () => void) => {
   return () => query.removeEventListener('change', onChange)
 }
 
-/** 표를 목록으로 바꿔 보일 만큼 좁은가. CSS 로 감추면 같은 단추가 두 벌 생겨, 하나만 그리려고 스크립트로 잰다. */
+/** 메뉴를 서랍으로 접을 만큼 좁은가. */
 export function useIsNarrow(): boolean {
   return useSyncExternalStore(subscribe, () => window.matchMedia(QUERY).matches)
 }

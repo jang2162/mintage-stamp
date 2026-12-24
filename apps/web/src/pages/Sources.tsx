@@ -382,7 +382,7 @@ function errorText(err: unknown): string {
   return err instanceof ApiRequestError ? err.message : t('error.network')
 }
 
-/** 고른 자리·언어에 파일 하나를 끌어다 놓거나 골라 올린다. 형식은 거르지 않는다 — FileUpload 가 거른 파일은 아무 말 없이 사라져, 서버가 까닭을 말하게 둔다. */
+/** 고른 자리·언어에 파일 하나를 끌어다 놓거나 골라 올린다. 형식은 거르지 않는다 — 서버가 내용으로 판정하고 까닭을 말한다. */
 function Upload({ project, slot, locale, onUploaded }: { project: string; slot: string; locale: string; onUploaded: () => void }) {
   const upload = useUpload(project, onUploaded)
   return (

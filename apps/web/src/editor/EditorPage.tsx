@@ -357,7 +357,7 @@ function Editor(props: {
                 <IconButton
                   label={t('editor.redo')}
                   tooltip={editor.redoLabel ? t('editor.redoWhat', { label: editor.redoLabel }) : undefined}
-                  icon={REDO_ICON}
+                  icon={<SystemIcon name="redo" />}
                   disabled={!editor.canRedo}
                   onClick={editor.redo}
                 />
@@ -663,10 +663,3 @@ function DuplicateDialog(props: {
     </FormDialog>
   )
 }
-
-/** ui 의 내장 아이콘에는 되돌리기만 있다. 같은 그림(lucide undo-2)을 뒤집는다. TODO(develma-ui): SystemIcon 에 다시 하기가 생기면 지운다. */
-const REDO_ICON = (
-  <span className="flex -scale-x-100">
-    <SystemIcon name="undo" />
-  </span>
-)

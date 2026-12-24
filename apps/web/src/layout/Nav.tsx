@@ -69,7 +69,9 @@ export function NavDrawer(props: { isOpen: boolean; onOpenChange: (isOpen: boole
   const { isOpen, onOpenChange, onLogout } = props
   const { project, global, ofProject } = useMenu()
   const headingId = useId()
-  const item = ({ to, label, isHere }: MenuItem) => <ListItem key={to} href={to} isCurrent={isHere} title={label} />
+  const item = ({ to, label, isHere }: MenuItem) => (
+    <ListItem key={to} href={to} isCurrent={isHere} title={label} onClick={() => onOpenChange(false)} />
+  )
   return (
     <Drawer
       placement="start"
@@ -84,14 +86,7 @@ export function NavDrawer(props: { isOpen: boolean; onOpenChange: (isOpen: boole
         </Button>
       }
     >
-      <nav
-        aria-label={t('nav.label')}
-        className="flex flex-col gap-4"
-        // ListItem 의 링크는 onClick 을 받지 않아 여기서 받는다. 키보드로 눌러도 click 이 올라온다.
-        onClick={(e) => {
-          if (e.target instanceof Element && e.target.closest('a')) onOpenChange(false)
-        }}
-      >
+      <nav aria-label={t('nav.label')} className="flex flex-col gap-4">
         <List flush>{global.map(item)}</List>
         {project !== undefined && (
           <div className="flex flex-col gap-1">

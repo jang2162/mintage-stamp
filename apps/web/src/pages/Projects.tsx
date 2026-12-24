@@ -35,7 +35,6 @@ export function Projects() {
               placeholder={t('projects.search')}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              onClear={() => setQuery('')}
               className="w-full sm:w-60"
             />
             <Button onClick={() => setCreating(true)}>{t('projects.new')}</Button>

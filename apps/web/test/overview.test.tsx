@@ -93,6 +93,9 @@ test('delete button stays disabled until the typed name matches', async () => {
   await user.clear(input)
   await user.type(input, 'demo')
   expect(isOff(confirm)).toBe(false)
+  // 이름을 다 치고 습관으로 누른 Enter 로는 지우지 않는다.
+  await user.keyboard('{Enter}')
+  expect(api.find('DELETE', '/projects/demo')).toHaveLength(0)
   await user.click(within(dialog).getByRole('button', { name: '취소' }))
   expect(screen.queryByRole('alertdialog')).toBeNull()
   expect(api.find('DELETE', '/projects/demo')).toHaveLength(0)

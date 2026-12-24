@@ -12,8 +12,6 @@ import {
   EmptyState,
   Field,
   Heading,
-  List,
-  ListItem,
   NativeSelect,
   Row,
   Table,
@@ -32,7 +30,6 @@ import { formatTime } from '../format.ts'
 import { PageHeader, pageTitle } from '../layout/PageHeader.tsx'
 import { queryKeys, seg } from '../queries.ts'
 import { t } from '../strings.ts'
-import { useIsNarrow } from '../useIsNarrow.ts'
 
 /** POST /tokens 의 답. token 은 평문이고 이때 한 번만 온다. */
 type Issued = { id: string; name: string; scope: 'read' | 'push'; project: string | null; token: string }
@@ -197,7 +194,6 @@ function Secret({ issued }: { issued: Issued }) {
 }
 
 function TokenTable({ tokens, onRevoke }: { tokens: TokenInfo[]; onRevoke: (token: TokenInfo) => void }) {
-  const isNarrow = useIsNarrow()
   const scope = (token: TokenInfo) => <Tag tone={token.scope === 'read' ? 'none' : 'wait'}>{token.scope}</Tag>
   const lastUsed = (token: TokenInfo) => (token.lastUsedAt ? formatTime(token.lastUsedAt) : t('tokens.neverUsed'))
   const revoke = (token: TokenInfo) => (
@@ -205,38 +201,9 @@ function TokenTable({ tokens, onRevoke }: { tokens: TokenInfo[]; onRevoke: (toke
       {t('tokens.revoke')}
     </Button>
   )
-  // TODO(develma-ui): 좁은 화면에서 줄마다 접히는 Table 이 생기면 지운다. 0.8.0 의 Table 은 옆으로 밀려 폐기 단추가 화면 밖에 있다.
-  if (isNarrow) {
-    return (
-      <Card>
-        <CardBody>
-          <List aria-label={t('tokens.list')} wrap divider flush>
-            {tokens.map((token) => (
-              <ListItem
-                key={token.id}
-                title={
-                  <span className="flex flex-wrap items-center gap-2">
-                    {token.name} {scope(token)}
-                  </span>
-                }
-                action={revoke(token)}
-              >
-                <span className="block">{token.project ?? t('tokens.allProjects')}</span>
-                <span className="block">
-                  {t('tokens.lastUsed')}: {lastUsed(token)}
-                </span>
-                <span className="block">
-                  {t('tokens.created')}: {formatTime(token.createdAt)}
-                </span>
-              </ListItem>
-            ))}
-          </List>
-        </CardBody>
-      </Card>
-    )
-  }
   return (
-    <Table aria-label={t('tokens.list')}>
+    // 표는 놓인 자리가 640px 보다 좁아야 접힌다. 이 표는 그보다 넓어도 폐기 단추가 밀려나므로, 좁은 화면에서는 폭을 묶어 접히게 한다.
+    <Table aria-label={t('tokens.list')} narrow="stack" className="max-md:max-w-[640px]">
       <TableHeader>
         <Column isRowHeader>{t('tokens.name')}</Column>
         <Column>{t('tokens.scope')}</Column>
@@ -255,7 +222,9 @@ function TokenTable({ tokens, onRevoke }: { tokens: TokenInfo[]; onRevoke: (toke
             <Cell nowrap>{token.project ?? t('tokens.allProjects')}</Cell>
             <Cell nowrap>{lastUsed(token)}</Cell>
             <Cell nowrap>{formatTime(token.createdAt)}</Cell>
-            <Cell align="end">{revoke(token)}</Cell>
+            <Cell align="end" label="">
+              {revoke(token)}
+            </Cell>
           </Row>
         ))}
       </TableBody>
