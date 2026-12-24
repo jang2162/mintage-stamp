@@ -66,7 +66,8 @@ function sizeLines(p: PresetInfo): string[] {
 
 function constraintText(p: PresetInfo): string {
   const parts = [...new Set(p.outputs.map((o) => o.format.toUpperCase()))]
-  const formats = parts.length > 0 ? [parts.join('·')] : []
+  // 가운뎃점 뒤에서 줄이 바뀌게 폭 없는 공백을 둔다. 붙여 쓰면 좁은 표에서 단추를 밀어낸다.
+  const formats = parts.length > 0 ? [parts.join('·\u200B')] : []
   const alpha = p.outputs.some((o) => !o.alpha) ? [t('presets.noAlpha')] : []
   const c = p.constraints
   const count =
