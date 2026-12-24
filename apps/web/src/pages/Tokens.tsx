@@ -212,7 +212,7 @@ function TokenTable({ tokens, onRevoke }: { tokens: TokenInfo[]; onRevoke: (toke
     </Button>
   )
   return (
-    // 표는 놓인 자리가 640px 보다 좁아야 접힌다. 거기서도 폐기 단추가 밀려나지 않게 이름과 시각이 줄을 바꾼다.
+    // 표는 놓인 자리가 640px 보다 좁아야 접힌다. 접히지 않은 표에서도 폐기 단추가 밀려나지 않게 이름과 시각이 줄을 바꾼다.
     <Table aria-label={t('tokens.list')} narrow="stack">
       <TableHeader>
         <Column isRowHeader>{t('tokens.name')}</Column>

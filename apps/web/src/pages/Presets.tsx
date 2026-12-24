@@ -219,13 +219,13 @@ function PresetTable({
       <TableBody>
         {presets.map((p) => (
           <TableRow key={p.id} id={p.id}>
-            {/* 붙임표에서 줄을 바꾸는지가 엔진마다 달라, 긴 이름이 단추를 표 밖으로 밀지 않게 어디서든 바꾼다. */}
+            {/* 붙임표에서 줄을 바꾸는지가 엔진마다 달라, 긴 이름과 기기 ID 가 단추를 표 밖으로 밀지 않게 어디서든 바꾼다. */}
             <Cell className="min-w-[9em] wrap-anywhere">
               <div className="font-mono">{p.id}</div>
               <div className="mb-1 text-sub text-ui-muted">{p.title}</div>
               {kind(p)}
             </Cell>
-            <Cell nowrap>
+            <Cell className="min-w-[12em] wrap-anywhere">
               {sizeLines(p).map((line) => (
                 <div key={line}>{line}</div>
               ))}
