@@ -3,8 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { sha256Hex } from '@mintage/core'
 import type { ConfigSaveResponse, JobsResponse, OutputInfo } from '@mintage/core'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { start, type Running } from '../src/main.ts'
+
+vi.mock('@hono/node-server', () => import('./loopback.ts'))
 
 const FIXTURES = new URL('../../../packages/core/test/fixtures/', import.meta.url)
 const fixture = (path: string): Uint8Array<ArrayBuffer> => new Uint8Array(readFileSync(new URL(path, FIXTURES)))

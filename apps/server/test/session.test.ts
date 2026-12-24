@@ -9,6 +9,8 @@ import { openDb } from '../src/db.ts'
 import { start } from '../src/main.ts'
 import { JobQueue } from '../src/worker.ts'
 
+vi.mock('@hono/node-server', () => import('./loopback.ts'))
+
 const ADMIN = 'a'.repeat(32)
 const P = 'proj-a'
 const SELF = 'https://stamp.example.com'
