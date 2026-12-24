@@ -21,7 +21,7 @@ import {
 } from '@develma/ui'
 import type { ProjectSummary, TokenInfo } from '@mintage/core/light'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useId, useState, type FormEvent } from 'react'
+import { Fragment, useId, useState, type FormEvent } from 'react'
 
 import { ApiRequestError, request } from '../api.ts'
 import { FieldError, LoadError, Loading } from '../components/feedback.tsx'
@@ -195,15 +195,25 @@ function Secret({ issued }: { issued: Issued }) {
 
 function TokenTable({ tokens, onRevoke }: { tokens: TokenInfo[]; onRevoke: (token: TokenInfo) => void }) {
   const scope = (token: TokenInfo) => <Tag tone={token.scope === 'read' ? 'none' : 'wait'}>{token.scope}</Tag>
-  const lastUsed = (token: TokenInfo) => (token.lastUsedAt ? formatTime(token.lastUsedAt) : t('tokens.neverUsed'))
+  // 날짜와 시각 사이에서만 줄이 바뀐다.
+  const time = (iso: string) =>
+    formatTime(iso)
+      .split(/ (?=오전|오후)/)
+      .map((part, i) => (
+        <Fragment key={part}>
+          {i > 0 && ' '}
+          <span className="whitespace-nowrap">{part}</span>
+        </Fragment>
+      ))
+  const lastUsed = (token: TokenInfo) => (token.lastUsedAt ? time(token.lastUsedAt) : t('tokens.neverUsed'))
   const revoke = (token: TokenInfo) => (
     <Button size="sm" color="danger" onClick={() => onRevoke(token)}>
       {t('tokens.revoke')}
     </Button>
   )
   return (
-    // 표는 놓인 자리가 640px 보다 좁아야 접힌다. 이 표는 그보다 넓어도 폐기 단추가 밀려나므로, 좁은 화면에서는 폭을 묶어 접히게 한다.
-    <Table aria-label={t('tokens.list')} narrow="stack" className="max-md:max-w-[640px]">
+    // 표는 놓인 자리가 640px 보다 좁아야 접힌다. 거기서도 폐기 단추가 밀려나지 않게 이름과 시각이 줄을 바꾼다.
+    <Table aria-label={t('tokens.list')} narrow="stack">
       <TableHeader>
         <Column isRowHeader>{t('tokens.name')}</Column>
         <Column>{t('tokens.scope')}</Column>
@@ -217,11 +227,11 @@ function TokenTable({ tokens, onRevoke }: { tokens: TokenInfo[]; onRevoke: (toke
       <TableBody>
         {tokens.map((token) => (
           <Row key={token.id} id={token.id}>
-            <Cell wide>{token.name}</Cell>
+            <Cell className="min-w-[6em] wrap-anywhere xl:min-w-[16em]">{token.name}</Cell>
             <Cell>{scope(token)}</Cell>
-            <Cell nowrap>{token.project ?? t('tokens.allProjects')}</Cell>
-            <Cell nowrap>{lastUsed(token)}</Cell>
-            <Cell nowrap>{formatTime(token.createdAt)}</Cell>
+            <Cell className="min-w-[6em] wrap-anywhere">{token.project ?? t('tokens.allProjects')}</Cell>
+            <Cell>{lastUsed(token)}</Cell>
+            <Cell>{time(token.createdAt)}</Cell>
             <Cell align="end" label="">
               {revoke(token)}
             </Cell>
