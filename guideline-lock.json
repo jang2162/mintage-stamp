@@ -1,7 +1,7 @@
 {
   "version": 3,
   "revisions": {
-    "default": 54
+    "default": 58
   },
   "sources": {
     "default:mcp/codegraph": "8ac143155467a0e5d254026b1543abed9100c46229b0172102d16ef1d746e041",
@@ -88,7 +88,7 @@
     "default:rules/ruler/SETUP.md": "4ec303a0399bc671a5309fdad1852456ca3ee40fd2486a73fad6f2c03a27cb9f",
     "default:rules/web/00-llms-txt.md": "c80b61d7636a5140b0a037a41360ae073d62b85a42ae23f650d1c5ae9ef48ddb",
     "default:rules/wording/00-copy.md": "5685e70d283d8017840d71df18ce1811d48527d05f7a7cf7eff9dd6d2795ef17",
-    "default:rules/wording/01-terms.md": "bd444286346201b9600eaf72d60c91ea369f2903f259179811027e847857b928",
+    "default:rules/wording/01-terms.md": "2eadae644a2a967afce985cdb962f24539161675c7c3f02052d7bfc202a8b306",
     "default:rules/wording/SETUP.md": "44a9d7e1ac7ec3feed8a7b99d4aae4c658596591dc6116d50b416d0524ece692",
     "default:skills/guideline-export": "c2f53367c5fa9bcbe3ddb1506d90220b7f28fe9b802a8ca6f7ac65d800c26494",
     "default:skills/guideline-sync": "34eb20af84575bb1d0d75780d04fbd612a9e0e66bea8d19691a03c3da096abc9",
@@ -709,7 +709,7 @@
       "items": [
         "default:rules/wording/01-terms.md"
       ],
-      "hash": "bd444286346201b9600eaf72d60c91ea369f2903f259179811027e847857b928"
+      "hash": "2eadae644a2a967afce985cdb962f24539161675c7c3f02052d7bfc202a8b306"
     },
     {
       "path": ".guideline/rules/wording/SETUP.md",
