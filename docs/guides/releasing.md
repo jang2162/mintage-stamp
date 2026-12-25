@@ -59,51 +59,16 @@ GitHub 쪽은 `npm` 환경이 `v*` 태그만 받고, `v*` 태그의 ruleset 이 
 > **등록하고 이틀 안에 워크플로의 첫 공개가 성공해야 한다.** 넘기면 설정이 만료되어 지우고 다시 만들어야 한다. 연습과 손으로 한 공개는
 > 들지 않는다. 그래서 등록은 다음 버전의 태그를 밀기 직전에 한다.
 
-## 첫 버전(0.1.0)
+## 아직 남은 설정
 
-npm 은 이미 있는 패키지에만 Trusted Publishing 을 걸 수 있다. 첫 버전은 사람이 자기 터미널에서 올린다. npm 계정에 2단계 인증이 켜져 있어야
-하고, `npm trust` 는 npm 11.15 이상이 필요하다.
+Trusted Publishing 이 npm 에 등록돼 있지 않다. 등록하기 전에 태그를 밀면 `publish` 잡이 인증에서 멈춘다. 둘 다 끝나면 이 절을 지운다.
 
-1. 작업 중인 것이 섞이지 않게 따로 꺼낸 자리에서 묶음을 만든다. `release:pack` 은 묶음을 열어 검사하고, 빈 폴더에 설치해 실행한 뒤 경로와
-   해시를 찍는다.
-
-   ```bash
-   git fetch origin
-   git worktree add --detach .worktrees/npm-publish origin/main
-   cd .worktrees/npm-publish
-   pnpm install --frozen-lockfile
-   pnpm release:pack
-   ```
-
-2. 로그인하고, 올릴 내용을 본 뒤 올린다.
+1. 다음 버전의 태그를 밀기 직전에 사람이 등록한다. npm 11.15 이상과 2단계 인증이 필요하다.
 
    ```bash
    npm login
-   npm publish ./temp/release/mintage-stamp-0.1.0.tgz --access public --dry-run
-   npm publish ./temp/release/mintage-stamp-0.1.0.tgz --access public
-   ```
-
-3. 공개됐는지 본다. `release:pack` 이 찍은 해시와 같아야 한다.
-
-   ```bash
-   npm view mintage-stamp@0.1.0 version dist.integrity
-   ```
-
-4. `v0.1.0` 태그는 워크플로를 끈 채로 민다. 켜져 있으면 이미 있는 버전이라며 실패한 실행이 남는다. 태그는 묶음을 만든 커밋에 단다.
-
-   ```bash
-   gh workflow disable release.yml
-   git tag -a v0.1.0 -m "0.1.0" <묶음을 만든 커밋>
-   git push origin v0.1.0
-   gh workflow enable release.yml
-   gh release create v0.1.0 --verify-tag --latest --title v0.1.0 --notes-file <0.1.0 절을 옮긴 파일>
-   ```
-
-5. 다음 버전의 태그를 밀기 직전에 Trusted Publishing 을 등록한다.
-
-   ```bash
    npm trust github mintage-stamp --repo jang2162/mintage-stamp --file release.yml --env npm --allow-publish
    ```
 
-6. 워크플로가 처음 공개에 성공하면 npm 의 패키지 설정에서 Publishing access 를 「Require two-factor authentication and disallow tokens」 로
+2. 워크플로가 처음 공개에 성공하면 npm 의 패키지 설정에서 Publishing access 를 「Require two-factor authentication and disallow tokens」 로
    바꾼다.
