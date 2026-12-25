@@ -16,17 +16,21 @@
     "mintage-server": "node --env-file-if-exists=.env.local --import ./apps/server/src/instrument.ts apps/server/src/cli.ts",
     "gen:config": "node apps/server/src/config-files.ts",
     "dev:web": "pnpm --filter @mintage/web dev",
+    "captures": "pnpm build:web && vitest run -c vitest.captures.config.ts",
     "release:pack": "node scripts/release-pack.mjs",
     "prepare": "if git rev-parse --git-dir >/dev/null 2>&1; then lefthook install && guideline apply; fi"
   },
   "devDependencies": {
     "@intellectronica/ruler": "0.3.44",
     "@types/node": "24.19.4",
+    "capturebound": "0.3.1",
+    "capturebound-mcp": "0.3.1",
     "guideline-manage": "0.30.0",
     "lefthook": "2.2.4",
     "mintage-stamp": "0.1.0",
     "oxfmt": "0.81.0",
     "oxlint": "1.96.0",
+    "playwright": "1.66.1",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
   },

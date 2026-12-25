@@ -1,0 +1,217 @@
+/**
+ * 이 앱의 화면을 찍어 `temp/captures/` 에 둔다. 폴더 안의 경로가 Capturebound 의 화면 키다(`docs/guides/captures.md`).
+ *
+ * 코드가 같으면 그림도 같아야 한다. 조금이라도 다르면 고치지 않은 화면이 새 버전으로 올라간다.
+ * 그래서 서버와 브라우저의 시계를 세우고, 포트를 열지 않고 요청을 이 프로세스의 앱에 바로 넘긴다.
+ * 자료는 모두 지어낸 것이다. 올린 캡처는 지울 수 없다.
+ */
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+import { chromium, type Browser, type BrowserContextOptions, type Page } from 'playwright'
+import { onTestFinished, vi } from 'vitest'
+
+import { createApp } from '../../server/src/app.ts'
+import { BlobStorage } from '../../server/src/blobs.ts'
+import { loadConfig } from '../../server/src/config.ts'
+import { JobQueue } from '../../server/src/worker.ts'
+import { serverDb } from '../../server/test/pg.ts'
+
+const OUT = fileURLToPath(new URL('../../../temp/captures', import.meta.url))
+const WEB = fileURLToPath(new URL('../dist', import.meta.url))
+const ORIGIN = 'https://stamp.example.com'
+const ADMIN = 'example-admin-token-not-real-0000000000'
+const PROFILES: Record<string, BrowserContextOptions> = {
+  'desktop-1440': { viewport: { width: 1440, height: 900 } },
+  'mobile-390': { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true },
+}
+/** 자료의 첫 시각과 화면을 보는 시각 */
+const SEEDED = Date.parse('2026-01-05T01:00:00Z')
+const NOW = Date.parse('2026-01-06T03:00:00Z')
+
+/** 화면의 제목이 나왔다. */
+const titled = (page: Page) => page.getByRole('heading', { level: 1 }).waitFor()
+
+/** 화면 키, 주소, 다 그려졌다는 표시(없으면 제목). 키는 한 번 올리면 바꾸지 않는다. 이름은 `capturebound.yaml` 에 적는다. */
+const SHOTS: [key: string, path: string, ready?: (page: Page) => Promise<void>][] = [
+  ['login', '/login'],
+  ['projects', '/'],
+  ['presets', '/presets'],
+  ['tokens', '/tokens'],
+  ['project/overview', '/p/bookshop'],
+  ['project/sources', '/p/bookshop/sources'],
+  ['project/config', '/p/bookshop/config'],
+  ['project/outputs', '/p/bookshop/outputs'],
+  ['project/outputs@empty', '/p/new-app/outputs'],
+  ['project/templates', '/p/bookshop/templates'],
+  // 서버가 그린 미리보기는 0.5초 뒤에 부른다. 좁은 화면에서는 숨은 탭에 있다.
+  [
+    'project/template-editor',
+    '/p/bookshop/templates/store-frame/edit',
+    (page) => page.getByAltText('미리보기').waitFor({ state: 'attached' }),
+  ],
+  ['project/connect', '/p/bookshop/connect'],
+]
+
+type App = ReturnType<typeof createApp>
+
+async function startApp(): Promise<{ app: App; queue: JobQueue }> {
+  const data = await mkdtemp(join(tmpdir(), 'mintage-captures-'))
+  onTestFinished(() => rm(data, { recursive: true, force: true }))
+  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, PUBLIC_URL: ORIGIN, MINTAGE_WEB_DIR: WEB })
+  const db = await serverDb()
+  const blobs = new BlobStorage(data)
+  // 하나씩 만들어야 끝나는 순서가 늘 같다.
+  const queue = new JobQueue({ db, blobs, concurrency: 1 })
+  await queue.start()
+  onTestFinished(() => queue.stop())
+  return { app: createApp({ config, db, blobs, queue }), queue }
+}
+
+const logo = (back: string, front: string) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><rect width="512" height="512" rx="112" fill="${back}"/><path d="M116 150c56-22 104-16 140 16 36-32 84-38 140-16v212c-56-22-104-16-140 16-36-32-84-38-140-16z" fill="${front}"/><path d="M256 166v212" stroke="${back}" stroke-width="20"/></svg>`
+
+const phone = (back: string, accent: string, rows: number[]) => {
+  const items = rows.map((width, i) => {
+    const y = 300 + i * 170
+    return `<rect x="40" y="${y}" width="580" height="146" rx="28" fill="#fff"/><circle cx="106" cy="${y + 73}" r="34" fill="${accent}"/><rect x="164" y="${y + 40}" width="${width}" height="26" rx="8" fill="#374151"/><rect x="164" y="${y + 84}" width="${width * 0.7}" height="20" rx="8" fill="#9ca3af"/>`
+  })
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 1434" width="660" height="1434"><rect width="660" height="1434" fill="${back}"/><rect x="40" y="110" width="280" height="44" rx="12" fill="#1f2937"/><rect x="40" y="190" width="580" height="72" rx="24" fill="#e5e7eb"/>${items.join('')}</svg>`
+}
+
+async function seed(app: App, queue: JobQueue) {
+  let at = SEEDED
+  const call = async (method: string, path: string, body?: string | object, headers: Record<string, string> = {}, token = ADMIN) => {
+    vi.setSystemTime((at += 7 * 60_000))
+    const isJson = typeof body === 'object'
+    const res = await app.request(`/api/v1${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${token}`, ...(isJson ? { 'content-type': 'application/json' } : {}), ...headers },
+      body: isJson ? JSON.stringify(body) : body,
+    })
+    const text = await res.text()
+    if (!res.ok) throw new Error(`준비하지 못했다: ${method} ${path} ${res.status} ${text}`)
+    await queue.drain()
+    return text ? JSON.parse(text) : undefined
+  }
+  const create = { 'If-None-Match': '*' }
+  const source = (project: string, slot: string, svg: string, locale = '*') =>
+    call('PUT', `/projects/${project}/sources/${slot}?locale=${encodeURIComponent(locale)}`, svg)
+  const config = (project: string, version: number, value: object) =>
+    call('PUT', `/projects/${project}/config`, value, { 'If-Match': `"v${version}"` })
+
+  for (const project of ['bookshop', 'pocket-atlas', 'rainlog', 'new-app']) await call('PUT', `/projects/${project}`)
+  await source('pocket-atlas', 'logo', logo('#1d4ed8', '#dbeafe'))
+  await config('pocket-atlas', 1, {
+    locales: ['en'],
+    defaultLocale: 'en',
+    profiles: { logo: { preset: 'logo' }, og: { preset: 'web/og', vars: { title: 'Pocket Atlas' } } },
+  })
+  await source('rainlog', 'logo', logo('#7c3aed', '#ede9fe'))
+  await config('rainlog', 1, {
+    locales: ['ko'],
+    defaultLocale: 'ko',
+    profiles: { og: { preset: 'web/og', vars: { title: '오늘의 비' } } },
+  })
+
+  await source('bookshop', 'logo', logo('#0f766e', '#ccfbf1'))
+  await source('bookshop', 'logo', logo('#7c2d12', '#fed7aa'))
+  await source('bookshop', 'screen-home', phone('#f3f4f6', '#ea580c', [300, 240, 330, 260, 290, 220]), 'ko')
+  await source('bookshop', 'screen-home', phone('#f3f4f6', '#0ea5e9', [260, 330, 240, 290, 220, 300]), 'en')
+  await source('bookshop', 'screen-list', phone('#fff7ed', '#f59e0b', [220, 300, 260, 330, 240, 290]))
+  const frame = await call('GET', '/templates/builtin/appstore-frame')
+  frame.layers[0].fill = '#fed7aa'
+  frame.layers[1].color = '#431407'
+  await call('PUT', '/projects/bookshop/templates/store-frame', frame, create)
+  const web = {
+    favicon: { preset: 'favicon', sources: { icon: 'logo' } },
+    og: { preset: 'web/og', template: 'builtin/og-basic', vars: { title: { ko: '골목 끝 작은 책방', en: 'A small bookshop' } } },
+  }
+  const locales = { locales: ['ko', 'en'], defaultLocale: 'ko' }
+  await config('bookshop', 1, { ...locales, profiles: web })
+  const shots = [
+    { id: 'home', sources: { screen: 'screen-home' }, vars: { title: { ko: '이번 주에 들어온 책', en: 'New this week' } } },
+    // 영어 문구가 없어 산출물 하나가 실패한다.
+    { id: 'list', sources: { screen: 'screen-list' }, vars: { title: { ko: '서가에서 바로 찾기' } } },
+  ]
+  const appstore = { preset: 'appstore', devices: ['iphone-6.9'], template: 'project/store-frame', shots }
+  await config('bookshop', 2, { ...locales, profiles: { ...web, appstore } })
+
+  const outputs = [{ name: 'cover', width: 1600, height: 900, format: 'jpeg', alpha: false }]
+  await call(
+    'PUT',
+    '/presets/custom/blog-cover',
+    { title: '블로그 표지', localized: true, defaultTemplate: 'builtin/og-basic', outputs },
+    create,
+  )
+  await call('POST', '/tokens', { name: 'bookshop CI', scope: 'read', project: 'bookshop' })
+  const { token } = await call('POST', '/tokens', { name: '디자인 노트북', scope: 'push' })
+  await call('GET', '/projects', undefined, {}, token)
+}
+
+/** 요청을 앱에 바로 넘기는 탭. 바깥으로 나가는 요청은 막는다. */
+async function open(browser: Browser, app: App, options: BrowserContextOptions, session: string | undefined): Promise<Page> {
+  const context = await browser.newContext({
+    ...options,
+    baseURL: ORIGIN,
+    locale: 'ko-KR',
+    timezoneId: 'Asia/Seoul',
+    reducedMotion: 'reduce',
+  })
+  await context.route('**/*', async (route) => {
+    const request = route.request()
+    if (new URL(request.url()).origin !== ORIGIN) return route.abort()
+    const res = await app.request(request.url(), {
+      method: request.method(),
+      headers: { ...request.headers(), ...(session ? { cookie: session } : {}) },
+      body: request.postDataBuffer() as BodyInit | null,
+    })
+    await route.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: Buffer.from(await res.arrayBuffer()) })
+  })
+  const page = await context.newPage()
+  await page.clock.setFixedTime(NOW)
+  return page
+}
+
+/** 그림과 글꼴이 다 오고 움직임이 멎은 뒤에 찍는다. */
+async function snap(page: Page, path: string) {
+  await page.waitForLoadState('networkidle')
+  await page.evaluate(async () => {
+    await document.fonts.ready
+    await Promise.all(Array.from(document.images, (image) => image.decode().catch(() => undefined)))
+  })
+  await mkdir(dirname(path), { recursive: true })
+  await page.screenshot({ path, animations: 'disabled', fullPage: true })
+}
+
+test('captures', async () => {
+  await rm(OUT, { recursive: true, force: true })
+  vi.useFakeTimers({ toFake: ['Date'], now: SEEDED })
+  onTestFinished(() => void vi.useRealTimers())
+  const { app, queue } = await startApp()
+  await seed(app, queue)
+  vi.setSystemTime(NOW)
+  const login = await app.request('/api/v1/session', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ token: ADMIN, remember: true }),
+  })
+  const session = login.headers.get('set-cookie')!.split(';')[0]!
+
+  // 바뀐 자리만 다시 그리면 그림이 오는 순서에 따라 가장자리의 색이 1~2 달라진다.
+  const browser = await chromium.launch({ args: ['--disable-partial-raster', '--num-raster-threads=1', '--disable-gpu'] })
+  onTestFinished(() => browser.close())
+  await Promise.all(
+    Object.entries(PROFILES).map(async ([profile, options]) => {
+      for (const [key, path, ready = titled] of SHOTS) {
+        const page = await open(browser, app, options, key === 'login' ? undefined : session)
+        await page.goto(path)
+        await ready(page)
+        await snap(page, `${OUT}/${key}~${profile}.png`)
+        await page.context().close()
+      }
+    }),
+  )
+})
