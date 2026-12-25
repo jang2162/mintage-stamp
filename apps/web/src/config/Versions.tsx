@@ -3,7 +3,7 @@ import type { ConfigSaveResponse, ConfigVersionInfo } from '@mintage/core/light'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
-import { ApiRequestError, request } from '../api.ts'
+import { ApiRequestError, request, requestList } from '../api.ts'
 import { LoadError, Loading } from '../components/feedback.tsx'
 import { formatTime } from '../format.ts'
 import { queryKeys, seg } from '../queries.ts'
@@ -25,7 +25,7 @@ export function Versions(props: {
   const [target, setTarget] = useState<number | null>(null)
   const versions = useQuery({
     queryKey: queryKeys.configVersions(project),
-    queryFn: () => request<ConfigVersionInfo[]>('GET', `/projects/${seg(project)}/config/versions`),
+    queryFn: () => requestList<ConfigVersionInfo>(`/projects/${seg(project)}/config/versions`),
   })
 
   return (

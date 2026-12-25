@@ -61,6 +61,22 @@ export type ConfigVersionInfo = { version: number; createdAt: string; tokenName:
 
 export type ApiError = { error: { code: string; message: string; issues?: { path: string; message: string }[] } }
 
+/** 지금 받는 조직의 주소. 조직은 아직 하나다. */
+export const ORG_BASE = '/api/v1/orgs/default'
+
+/**
+ * 오류 본문을 한 모양으로 읽는다. 조직 주소의 `application/problem+json` 과 로그인·토큰의 `{ error }` 를 모두 받는다. 둘 다 아니면 undefined.
+ * 412 의 판이나 409 의 쓰는 곳처럼 덧붙은 필드는 맨 위에 그대로 둔다.
+ */
+export function readApiError(body: unknown): (ApiError & Record<string, unknown>) | undefined {
+  if (typeof body !== 'object' || body === null) return undefined
+  if ('error' in body) return body as ApiError & Record<string, unknown>
+  const { code, title, userMessage, issues, ...extra } = body as Record<string, unknown>
+  if (typeof code !== 'string') return undefined
+  const message = typeof userMessage === 'string' ? userMessage : typeof title === 'string' ? title : code
+  return { ...extra, error: { code, message, ...(issues ? { issues: issues as { path: string; message: string }[] } : {}) } }
+}
+
 /** 프리셋을 설정에서 쓰는 자리. */
 export type PresetUser = { project: string; profile: string }
 

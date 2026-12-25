@@ -1,4 +1,5 @@
 import type { Command } from 'commander'
+import { ORG_BASE } from '@mintage/core/light'
 import type { ConfigResponse, JobsResponse, OutputInfo, SourceInfo } from '@mintage/core/light'
 import { ApiClient } from '../client.ts'
 import { readToken } from '../credentials.ts'
@@ -46,10 +47,10 @@ export function registerStatus(program: Command, io: Io): void {
       const server = resolveServer({ flag: opts.server, repo, env: io.env })
       const client = new ApiClient(server, readToken(server, io.env), io.fetch)
       await client.checkApi()
-      const base = `/api/v1/projects/${repo.project}`
+      const base = `${ORG_BASE}/projects/${repo.project}`
       const [outputs, sources, jobs, config] = await Promise.all([
-        client.getJson<OutputInfo[]>(`${base}/outputs`),
-        client.getJson<SourceInfo[]>(`${base}/sources`),
+        client.getList<OutputInfo>(`${base}/outputs`),
+        client.getList<SourceInfo>(`${base}/sources`),
         client.getJson<JobsResponse>(`${base}/jobs`),
         client.getJson<ConfigResponse>(`${base}/config`),
       ])

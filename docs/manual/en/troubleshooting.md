@@ -34,6 +34,11 @@ Find an error message, its cause and the fix. This page is for people using the 
 - **Cause:** the CLI and the server are too far apart in version.
 - **Fix:** upgrade the side the hint names. For the CLI, upgrade the `mintage-stamp` package in your repository.
 
+### `server … is too old for this CLI`
+
+- **Cause:** the CLI is 0.2.0 or later and the server is 0.1.0. An older CLI works with a newer server, but not the other way around.
+- **Fix:** ask the server operator to upgrade the server, or use `mintage-stamp@0.1.0` until then.
+
 ## Web admin
 
 ### Sign-in works but every change fails with `csrf`

@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import type { Command } from 'commander'
 import {
+  ORG_BASE,
   CUSTOM_PRESET_PREFIX,
   SLOT_PATTERN,
   type CustomPresetResponse,
@@ -28,7 +29,7 @@ async function connect(io: Io, flag: string | undefined): Promise<ApiClient> {
   return client
 }
 
-const customPath = (name: string) => `/api/v1/presets/custom/${encodeURIComponent(name)}`
+const customPath = (name: string) => `${ORG_BASE}/presets/custom/${encodeURIComponent(name)}`
 
 /** 412 본문의 최상위 version. 0 이나 없으면 null. */
 function currentVersion(body: unknown): number | null {
@@ -51,7 +52,7 @@ export function registerPreset(program: Command, io: Io): void {
         if (!res) throw new CliError(2, `no preset ${id}`, 'see mintage presets')
         file = { version: res.version, preset: res.preset }
       } else {
-        const res = await client.getJsonOrNull<PresetInfo>(`/api/v1/presets/${encodeURIComponent(id)}`)
+        const res = await client.getJsonOrNull<PresetInfo>(`${ORG_BASE}/presets/${encodeURIComponent(id)}`)
         if (!res) throw new CliError(2, `no preset ${id}`, 'see mintage presets')
         // 묶음 프리셋은 사용자 프리셋으로 만들 수 없다(템플릿 종류만 올라간다). 복제 모양을 내지 않는다.
         if (res.kind !== 'template') {
@@ -101,7 +102,7 @@ export function registerPreset(program: Command, io: Io): void {
       if (res.status === 405) {
         throw new CliError(2, `${id} is a built-in preset name and cannot be written`, 'pick another name')
       }
-      if (res.status === 422 && isRecord(res.body) && isRecord(res.body.error) && res.body.error.code === 'preset_breaks_config') {
+      if (res.status === 422 && isRecord(res.body) && res.body.code === 'preset_breaks_config') {
         // 이 프리셋을 쓰는 프로젝트 설정이 새 정의로는 검증을 지나지 못한다 — 프로젝트별로 보인다.
         const projects = (res.body.projects ?? []) as { project: string; issues: { path: string; message: string }[] }[]
         const lines = projects.map((p) => `  ${p.project}:\n${issueLines(p.issues).replace(/^/gm, '  ')}`).join('\n')

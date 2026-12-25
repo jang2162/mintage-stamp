@@ -1,5 +1,5 @@
 import type { Command } from 'commander'
-import { SLOT_PATTERN, type TemplateSaveResponse, type TemplateVersionInfo } from '@mintage/core/light'
+import { SLOT_PATTERN, type ListResponse, type TemplateSaveResponse, type TemplateVersionInfo } from '@mintage/core/light'
 import { CliError, NAME_RULE } from '../errors.ts'
 import type { Io } from '../io.ts'
 import { readJsonFile } from '../json-file.ts'
@@ -33,7 +33,7 @@ export function registerTemplate(program: Command, io: Io): void {
       // 레포의 파일이 정본이다: 판을 적지 않으면 지금 서버의 판을 읽어 그 판으로 덮는다(없으면 새로 만든다).
       let expected: number | null
       if (opts.ifVersion !== undefined) expected = Number(opts.ifVersion)
-      else expected = (await client.getJson<TemplateVersionInfo[]>(`${path}/versions`))[0]?.version ?? null
+      else expected = (await client.getJson<ListResponse<TemplateVersionInfo>>(`${path}/versions?limit=1`)).data[0]?.version ?? null
       const headers: Record<string, string> = expected === null ? { 'If-None-Match': '*' } : { 'If-Match': `"v${expected}"` }
 
       // 검증은 서버가 한다(422 는 이슈 줄과 종료 코드 2).

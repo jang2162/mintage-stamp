@@ -1,4 +1,4 @@
-import { ApiRequestError, request, requestWithEtag, setLoginRedirect, takeReturnPath } from '../src/api.ts'
+import { ApiRequestError, apiUrl, request, requestList, requestWithEtag, setLoginRedirect, takeReturnPath } from '../src/api.ts'
 
 function jsonResponse(status: number, body: unknown, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } })
@@ -30,12 +30,12 @@ test('request adds web header on writes', async () => {
   await request('PUT', '/projects/demo', { body: { a: 1 } })
 
   const [getUrl, getInit] = fetchMock.mock.calls[0] as [string, RequestInit]
-  expect(getUrl).toBe('/api/v1/projects')
+  expect(getUrl).toBe('/api/v1/orgs/default/projects')
   expect(getInit.credentials).toBe('same-origin')
   expect(sentHeaders(0).has('X-Mintage-Client')).toBe(false)
 
   const [putUrl, putInit] = fetchMock.mock.calls[1] as [string, RequestInit]
-  expect(putUrl).toBe('/api/v1/projects/demo')
+  expect(putUrl).toBe('/api/v1/orgs/default/projects/demo')
   expect(putInit.method).toBe('PUT')
   expect(putInit.credentials).toBe('same-origin')
   expect(sentHeaders(1).get('X-Mintage-Client')).toBe('web')
@@ -105,4 +105,38 @@ test('requestWithEtag returns the ETag header', async () => {
   const { data, etag } = await requestWithEtag<{ version: number }>('/projects/demo/config')
   expect(data.version).toBe(4)
   expect(etag).toBe('"v4"')
+})
+
+test('login and tokens are outside the organization, everything else is inside', () => {
+  expect(apiUrl('/session')).toBe('/api/v1/session')
+  expect(apiUrl('/tokens/abc')).toBe('/api/v1/tokens/abc')
+  expect(apiUrl('/projects/tokens')).toBe('/api/v1/orgs/default/projects/tokens')
+  expect(apiUrl('/presets?format=table')).toBe('/api/v1/orgs/default/presets?format=table')
+})
+
+test('requestList follows nextCursor to the end', async () => {
+  fetchMock
+    .mockResolvedValueOnce(jsonResponse(200, { data: [1, 2], nextCursor: '5-a b' }))
+    .mockResolvedValueOnce(jsonResponse(200, { data: [3], nextCursor: null }))
+  expect(await requestList<number>('/projects/demo/assets')).toEqual([1, 2, 3])
+  expect(fetchMock.mock.calls.map((c) => c[0])).toEqual([
+    '/api/v1/orgs/default/projects/demo/assets',
+    '/api/v1/orgs/default/projects/demo/assets?cursor=5-a%20b',
+  ])
+})
+
+test('ApiRequestError reads problem+json into the same shape', async () => {
+  const issues = [{ path: 'profiles.og', message: '없는 프리셋' }]
+  const problem = {
+    type: 'about:blank',
+    title: 'Version conflict',
+    status: 412,
+    code: 'version_conflict',
+    requestId: 'r',
+    userMessage: '판이 다르다',
+  }
+  fetchMock.mockResolvedValueOnce(jsonResponse(412, { ...problem, version: 3, issues }, { 'content-type': 'application/problem+json' }))
+  const err = (await request('PUT', '/projects/demo/config', { body: {} }).catch((e: unknown) => e)) as ApiRequestError
+  expect(err.message).toBe('판이 다르다')
+  expect(err.body).toMatchObject({ error: { code: 'version_conflict', message: '판이 다르다', issues }, version: 3 })
 })

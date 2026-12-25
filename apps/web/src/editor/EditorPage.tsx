@@ -30,7 +30,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 
-import { ApiRequestError, request, requestWithEtag } from '../api.ts'
+import { ApiRequestError, request, requestList, requestWithEtag } from '../api.ts'
 import { FieldError, LoadError, Loading } from '../components/feedback.tsx'
 import { FormDialog } from '../components/FormDialog.tsx'
 import { LeaveGuard } from '../components/LeaveGuard.tsx'
@@ -102,7 +102,7 @@ export function EditorPage({ builtin }: { builtin: boolean }) {
     refetchOnMount: 'always',
   })
   const config = useQuery({ queryKey: queryKeys.configWithEtag(p), queryFn: () => loadConfig(p), refetchOnMount: 'always' })
-  const presets = useQuery({ queryKey: queryKeys.presets, queryFn: () => request<PresetInfo[]>('GET', '/presets') })
+  const presets = useQuery({ queryKey: queryKeys.presets, queryFn: () => requestList<PresetInfo>('/presets') })
   const registry = useMemo(() => (presets.data ? presetRegistry(presets.data) : null), [presets.data])
 
   const error = template.error ?? config.error ?? presets.error
@@ -229,10 +229,10 @@ function Editor(props: {
     setSearch(comboSearch(fitted), { replace: true, state: location.state })
   }
 
-  const fonts = useQuery({ queryKey: queryKeys.fonts, queryFn: () => request<FontInfo[]>('GET', '/fonts') })
+  const fonts = useQuery({ queryKey: queryKeys.fonts, queryFn: () => requestList<FontInfo>('/fonts') })
   const sources = useQuery({
     queryKey: queryKeys.sources(project),
-    queryFn: () => request<SourceInfo[]>('GET', `/projects/${seg(project)}/sources`),
+    queryFn: () => requestList<SourceInfo>(`/projects/${seg(project)}/sources`),
   })
   const missing = useMemo(() => {
     if (!sources.data) return null
@@ -612,7 +612,7 @@ function DuplicateDialog(props: {
   // 저장하지 않고 떠난 복제본이 남아 있으면 같은 기본 이름이 거부된다. 목록을 받으면 빈 이름으로 바꾼다(사람이 친 뒤에는 그대로).
   const templates = useQuery({
     queryKey: queryKeys.templates(project),
-    queryFn: () => request<TemplateInfo[]>('GET', `/projects/${seg(project)}/templates`),
+    queryFn: () => requestList<TemplateInfo>(`/projects/${seg(project)}/templates`),
   })
   const newName = typed ?? copyName(name, templates.data?.filter((x) => !x.builtin).map((x) => x.name) ?? [])
   const [problem, setProblem] = useState<string | null>(null)

@@ -37,14 +37,14 @@ describe('ApiClient', () => {
   it('checks the API level and reads with a valid token', async () => {
     const client = new ApiClient(server.url, server.pushToken)
     expect((await client.checkApi()).api).toBe(API_LEVEL)
-    expect(Array.isArray(await client.getJson('/api/v1/presets'))).toBe(true)
+    expect((await client.getList('/api/v1/orgs/default/presets')).length).toBeGreaterThan(5)
   })
 
   it('puts JSON and bytes', async () => {
     const client = new ApiClient(server.url, server.pushToken)
-    await client.putJson('/api/v1/projects/cli-test', {})
+    await client.putJson('/api/v1/orgs/default/projects/cli-test', {})
     const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>')
-    const info = await client.putBytes<{ hash: string }>('/api/v1/projects/cli-test/sources/logo', svg, 'image/svg+xml')
+    const info = await client.putBytes<{ hash: string }>('/api/v1/orgs/default/projects/cli-test/sources/logo', svg, 'image/svg+xml')
     expect(info.hash).toMatch(/^[0-9a-f]{64}$/)
   })
 
@@ -61,10 +61,10 @@ describe('ApiClient', () => {
       const client = new ApiClient('https://wrong.example.com', 'ms_secret', html)
       const calls = [
         () => client.checkApi(),
-        () => client.getJson('/api/v1/presets'),
-        () => client.getJsonOrNull('/api/v1/presets/x'),
-        () => client.putJson('/api/v1/projects/p', {}),
-        () => client.putBytes('/api/v1/projects/p/sources/logo', new Uint8Array([1]), 'image/png'),
+        () => client.getJson('/api/v1/orgs/default/presets'),
+        () => client.getJsonOrNull('/api/v1/orgs/default/presets/x'),
+        () => client.putJson('/api/v1/orgs/default/projects/p', {}),
+        () => client.putBytes('/api/v1/orgs/default/projects/p/sources/logo', new Uint8Array([1]), 'image/png'),
       ]
       for (const call of calls) {
         const e = await rejection(call())
@@ -77,7 +77,7 @@ describe('ApiClient', () => {
     })
 
     it('wrong token exits 2 with a login hint', async () => {
-      const e = await rejection(new ApiClient(server.url, 'ms_wrong').getJson('/api/v1/presets'))
+      const e = await rejection(new ApiClient(server.url, 'ms_wrong').getJson('/api/v1/orgs/default/presets'))
       expect(e.code).toBe(2)
       expect(e.message).toContain('unauthorized')
       expect(e.hint).toContain('mintage login')
@@ -90,16 +90,19 @@ describe('ApiClient', () => {
         body: JSON.stringify({ name: 'r', scope: 'read' }),
       })
       const { token } = (await issued.json()) as { token: string }
-      const e = await rejection(new ApiClient(server.url, token).putJson('/api/v1/projects/nope', {}))
+      const e = await rejection(new ApiClient(server.url, token).putJson('/api/v1/orgs/default/projects/nope', {}))
       expect(e.code).toBe(2)
     })
 
     it('422 exits 2 with issue lines', async () => {
       const client = new ApiClient(server.url, server.pushToken)
-      await client.putJson('/api/v1/projects/cli-test', {})
-      const res = await client.call('PUT', '/api/v1/projects/cli-test/config', { json: { nope: true }, headers: { 'If-Match': '"v1"' } })
+      await client.putJson('/api/v1/orgs/default/projects/cli-test', {})
+      const res = await client.call('PUT', '/api/v1/orgs/default/projects/cli-test/config', {
+        json: { nope: true },
+        headers: { 'If-Match': '"v1"' },
+      })
       expect(res.status).toBe(422)
-      const e = client.failure('PUT', '/api/v1/projects/cli-test/config', res)
+      const e = client.failure('PUT', '/api/v1/orgs/default/projects/cli-test/config', res)
       expect(e.code).toBe(2)
       expect(
         e.message
@@ -110,7 +113,7 @@ describe('ApiClient', () => {
     })
 
     it('missing resource (404) exits 1', async () => {
-      const e = await rejection(new ApiClient(server.url, server.pushToken).getJson('/api/v1/nowhere'))
+      const e = await rejection(new ApiClient(server.url, server.pushToken).getJson('/api/v1/orgs/default/nowhere'))
       expect(e.code).toBe(1)
     })
 
@@ -124,6 +127,26 @@ describe('ApiClient', () => {
       const e2 = await rejection(new ApiClient('http://fake.invalid', null, old).checkApi())
       expect(e2.code).toBe(2)
       expect(e2.hint).toContain('server')
+
+      // 0.1.0 은 api 가 같지만 조직 주소가 없다.
+      const first = (async () => Response.json({ ok: true, version: '0.1.0', api: API_LEVEL, core: 'x', renderer: 'x' })) as typeof fetch
+      const e3 = await rejection(new ApiClient('http://fake.invalid', null, first).checkApi())
+      expect(e3).toMatchObject({
+        code: 2,
+        message: 'server 0.1.0 is too old for this CLI',
+        hint: 'the server is older; upgrade the server',
+      })
+    })
+
+    it('follows nextCursor to the end of a list', async () => {
+      const seen: string[] = []
+      const paged = (async (url: string) => {
+        seen.push(url)
+        const next = url.includes('cursor=a%2Fb') ? null : 'a/b'
+        return Response.json({ data: next ? [1, 2] : [3], nextCursor: next })
+      }) as unknown as typeof fetch
+      expect(await new ApiClient('http://fake.invalid', null, paged).getList('/list')).toEqual([1, 2, 3])
+      expect(seen).toEqual(['http://fake.invalid/list', 'http://fake.invalid/list?cursor=a%2Fb'])
     })
   })
 })

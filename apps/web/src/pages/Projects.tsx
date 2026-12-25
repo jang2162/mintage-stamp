@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 
-import { ApiRequestError, request } from '../api.ts'
+import { ApiRequestError, request, requestList } from '../api.ts'
 import { FieldError, LoadError, Loading } from '../components/feedback.tsx'
 import { FormDialog } from '../components/FormDialog.tsx'
 import { OutputsTag } from '../components/status.tsx'
@@ -19,7 +19,7 @@ export function Projects() {
   const [creating, setCreating] = useState(false)
   const projects = useQuery({
     queryKey: queryKeys.projects,
-    queryFn: () => request<ProjectSummary[]>('GET', '/projects'),
+    queryFn: () => requestList<ProjectSummary>('/projects'),
   })
   const q = query.trim()
   const shown = projects.data?.filter((p) => p.name.includes(q)) ?? []

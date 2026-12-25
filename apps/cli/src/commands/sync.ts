@@ -1,4 +1,5 @@
 import { InvalidArgumentError, type Command } from 'commander'
+import { ORG_BASE } from '@mintage/core/light'
 import type { JobsResponse } from '@mintage/core/light'
 import { ApiClient } from '../client.ts'
 import { readToken } from '../credentials.ts'
@@ -29,7 +30,7 @@ async function waitJobs(io: Io, client: ApiClient, project: string, timeout: num
   const deadline = Date.now() + timeout * 1000
   for (;;) {
     const left = Math.floor((deadline - Date.now()) / 1000)
-    const jobs = await client.getJson<JobsResponse>(`/api/v1/projects/${project}/jobs?wait=${Math.max(0, Math.min(MAX_WAIT, left))}`)
+    const jobs = await client.getJson<JobsResponse>(`${ORG_BASE}/projects/${project}/jobs?wait=${Math.max(0, Math.min(MAX_WAIT, left))}`)
     if (jobs.done) return jobs
     io.stderr(`waiting: ${jobs.pending} pending\n`)
     if (Date.now() >= deadline || left <= 0) return jobs

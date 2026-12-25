@@ -14,18 +14,44 @@ export function json(body: unknown, status = 200): Response {
 }
 
 /**
- * `"GET /projects"` 처럼 메서드와 API_BASE 뒤 경로(검색어 빼고)로 응답을 고르는 가짜 fetch.
+ * 서버가 조직의 주소에서 내는 모양으로 바꾼다. 시험은 배열과 `{ error }` 로 짧게 쓴다.
+ * 이 모양이 서버의 실제 답과 같은지는 apps/server/test/shape.test.ts 가 본다.
+ */
+async function asOrgAnswer(res: Response): Promise<Response> {
+  if (!res.headers.get('content-type')?.includes('application/json')) return res
+  const body: unknown = await res.clone().json()
+  const again = (next: unknown, type: string) =>
+    new Response(JSON.stringify(next), { status: res.status, headers: { ...Object.fromEntries(res.headers), 'content-type': type } })
+  if (Array.isArray(body)) return again({ data: body, nextCursor: null }, 'application/json')
+  if (res.ok || typeof body !== 'object' || body === null || !('error' in body)) return res
+  const { error, ...extra } = body as { error: { code: string; message: string; issues?: unknown } }
+  const { message, ...rest } = error
+  const problem = { ...extra, type: 'about:blank', title: 'Error', status: res.status, requestId: 'test', ...rest, userMessage: message }
+  return again(problem, 'application/problem+json')
+}
+
+/**
+ * `"GET /projects"` 처럼 메서드와 조직의 주소 뒤 경로(검색어 빼고)로 응답을 고르는 가짜 fetch.
  * 값이 함수가 아니면 JSON 으로 낸다. 없는 경로는 404 다.
  */
 export function fakeApi(routes: Record<string, unknown>) {
   const calls: Call[] = []
   const fetchMock = vi.fn(async (input: string, init: RequestInit = {}) => {
     const url = new URL(input, 'http://localhost')
-    const call: Call = { method: init.method ?? 'GET', path: url.pathname.replace(/^\/api\/v1/, ''), search: url.searchParams, init }
+    const call: Call = {
+      method: init.method ?? 'GET',
+      path: url.pathname.replace(/^\/api\/v1(\/orgs\/default)?/, ''),
+      search: url.searchParams,
+      init,
+    }
     calls.push(call)
     const route = routes[`${call.method} ${call.path}`]
-    if (route === undefined) return json({ error: { code: 'not_found', message: `없음: ${call.path}` } }, 404)
-    return typeof route === 'function' ? (route as Handler)(call) : json(route)
+    const inOrg = url.pathname.startsWith('/api/v1/orgs/default/')
+    // 로그인과 토큰만 조직 없이 부른다. 다른 것을 옛 주소로 부르면 여기서 드러난다.
+    if (inOrg === /^\/(session|tokens)(\/|$)/.test(call.path)) throw new Error(`주소가 틀렸다: ${url.pathname}`)
+    const missing = () => json({ error: { code: 'not_found', message: `없음: ${call.path}` } }, 404)
+    const res = route === undefined ? missing() : typeof route === 'function' ? await (route as Handler)(call) : json(route)
+    return inOrg ? asOrgAnswer(res) : res
   })
   vi.stubGlobal('fetch', fetchMock)
   setLoginRedirect(() => {})

@@ -55,7 +55,7 @@ export { missingInputs, setShotSource, setTextValue, templateReferences, templat
 export type { MissingCombo } from './config-edit.ts'
 export type { ExpandContext, ExpandedOutput, OutputKey, SourceIndex } from './expand.ts'
 
-export { API_LEVEL } from './api.ts'
+export { API_LEVEL, ORG_BASE, readApiError } from './api.ts'
 export type {
   ApiError,
   AssetInfo,
@@ -65,6 +65,7 @@ export type {
   CustomPresetResponse,
   FontInfo,
   HealthResponse,
+  ListResponse,
   JobsResponse,
   ManifestPushResponse,
   OutputFile,

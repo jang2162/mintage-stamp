@@ -53,7 +53,7 @@ export async function push(io: Io, opts: PushOptions): Promise<PushResult> {
     }
   }
 
-  const remote = new Map((await client.getJson<SourceInfo[]>(`${base}/sources`)).map((s) => [`${s.slot}\u0000${s.locale}`, s.hash]))
+  const remote = new Map((await client.getList<SourceInfo>(`${base}/sources`)).map((s) => [`${s.slot}\u0000${s.locale}`, s.hash]))
   const uploaded: PushResult['uploaded'] = []
   for (const s of pending) {
     if (remote.get(`${s.slot}\u0000${s.locale}`) === sha256Hex(s.bytes)) continue

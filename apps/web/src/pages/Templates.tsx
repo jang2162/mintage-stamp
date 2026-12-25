@@ -13,7 +13,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router'
 
-import { ApiRequestError, request } from '../api.ts'
+import { ApiRequestError, request, requestList } from '../api.ts'
 import { FieldError, IssueList, LoadError, Loading } from '../components/feedback.tsx'
 import { FileButton } from '../components/FileButton.tsx'
 import { FormDialog } from '../components/FormDialog.tsx'
@@ -56,7 +56,7 @@ export function Templates() {
   const p = useParams().p!
   const templates = useQuery({
     queryKey: queryKeys.templates(p),
-    queryFn: () => request<TemplateInfo[]>('GET', `/projects/${seg(p)}/templates`),
+    queryFn: () => requestList<TemplateInfo>(`/projects/${seg(p)}/templates`),
   })
   const [action, setAction] = useState<Action | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -383,7 +383,7 @@ function presetSizes(presets: PresetInfo[]): { label: string; size: [number, num
 function NewTemplateDialog({ project, onClose }: { project: string; onClose: () => void }) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
-  const presets = useQuery({ queryKey: queryKeys.presets, queryFn: () => request<PresetInfo[]>('GET', '/presets') })
+  const presets = useQuery({ queryKey: queryKeys.presets, queryFn: () => requestList<PresetInfo>('/presets') })
   const sizes = presets.data ? presetSizes(presets.data) : []
   const [name, setName] = useState('')
   const [sizeIndex, setSizeIndex] = useState(0)

@@ -23,7 +23,7 @@ import type { ProjectSummary, TokenInfo } from '@mintage/core/light'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Fragment, useId, useState, type FormEvent } from 'react'
 
-import { ApiRequestError, request } from '../api.ts'
+import { ApiRequestError, request, requestList } from '../api.ts'
 import { FieldError, LoadError, Loading } from '../components/feedback.tsx'
 import { Tag } from '../components/Tag.tsx'
 import { formatTime } from '../format.ts'
@@ -70,7 +70,7 @@ export function Tokens() {
 
 function IssueForm({ onIssued }: { onIssued: (issued: Issued) => void }) {
   const queryClient = useQueryClient()
-  const projects = useQuery({ queryKey: queryKeys.projects, queryFn: () => request<ProjectSummary[]>('GET', '/projects') })
+  const projects = useQuery({ queryKey: queryKeys.projects, queryFn: () => requestList<ProjectSummary>('/projects') })
   const formId = useId()
   const [name, setName] = useState('')
   const [scope, setScope] = useState<(typeof SCOPES)[number]>('read')

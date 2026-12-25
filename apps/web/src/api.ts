@@ -1,7 +1,8 @@
-import type { ApiError } from '@mintage/core/light'
+import { ORG_BASE, readApiError } from '@mintage/core/light'
+import type { ApiError, ListResponse } from '@mintage/core/light'
 
-/** 모든 API 경로의 앞부분. request 의 path 는 이 뒤에 붙는 부분(`/projects` 등)이다. */
-export const API_BASE = '/api/v1'
+/** 로그인과 토큰만 조직 없이 부른다. 나머지 path(`/projects` 등)는 조직의 주소 뒤에 붙는다. */
+const WITHOUT_ORG = /^\/(session|tokens)(\/|$)/
 
 // 로그인 요청 자체의 401 은 「토큰이 틀렸다」이지 「세션이 끝났다」가 아니라서 로그인으로 보내지 않는다.
 const SESSION_PATH = '/session'
@@ -9,7 +10,7 @@ const RETURN_KEY = 'mintage.returnTo'
 
 export type ApiErrorBody = ApiError & Record<string, unknown>
 
-/** 실패한 API 요청. body 는 서버의 ApiError 를 그대로(412 의 판 정보 같은 덧붙은 필드도) 담는다. */
+/** 실패한 API 요청. body 는 서버의 오류를 한 모양으로 읽은 것이다(`readApiError`). 412 의 판 정보 같은 덧붙은 필드도 담는다. */
 export class ApiRequestError extends Error {
   readonly status: number
   readonly body: ApiErrorBody
@@ -62,16 +63,16 @@ export function takeReturnPath(): string | null {
   }
 }
 
-/** img·a 의 href 처럼 fetch 를 거치지 않는 자리에 쓸 주소. */
+/** path 의 실제 주소. img·a 의 href 처럼 fetch 를 거치지 않는 자리에도 쓴다. */
 export function apiUrl(path: string): string {
-  return API_BASE + path
+  return (WITHOUT_ORG.test(path) ? '/api/v1' : ORG_BASE) + path
 }
 
 async function errorBody(res: Response): Promise<ApiErrorBody> {
   const text = await res.text().catch(() => '')
   try {
-    const parsed: unknown = JSON.parse(text)
-    if (parsed && typeof parsed === 'object' && 'error' in parsed) return parsed as ApiErrorBody
+    const error = readApiError(JSON.parse(text))
+    if (error) return error
   } catch {
     // 프록시가 낸 HTML 같은 것이다. 아래에서 감싼다.
   }
@@ -91,7 +92,7 @@ async function send(method: string, path: string, opts: RequestOptions = {}): Pr
   // 서버의 CSRF 검사는 쿠키로 인증된 GET·HEAD 외 요청에 이 헤더를 요구한다.
   if (method !== 'GET' && method !== 'HEAD') headers.set('X-Mintage-Client', 'web')
 
-  const res = await fetch(API_BASE + path, { method, headers, body, credentials: 'same-origin', signal: opts.signal })
+  const res = await fetch(apiUrl(path), { method, headers, body, credentials: 'same-origin', signal: opts.signal })
   if (res.ok) return res
   if (res.status === 401 && path !== SESSION_PATH) onUnauthorized()
   throw new ApiRequestError(res.status, await errorBody(res))
@@ -107,6 +108,19 @@ async function parse<T>(res: Response): Promise<T> {
 /** 같은 출처로 API 를 부른다. 성공하면 JSON(또는 글자, 204 면 undefined), 실패하면 ApiRequestError 를 던진다. */
 export async function request<T>(method: string, path: string, opts?: RequestOptions): Promise<T> {
   return parse<T>(await send(method, path, opts))
+}
+
+/** 조직의 목록을 GET 한다. 서버가 나눠 주면 끝까지 받아 한 배열로 돌려준다. */
+export async function requestList<T>(path: string): Promise<T[]> {
+  const items: T[] = []
+  let cursor: string | null = null
+  do {
+    const query: string = cursor === null ? '' : `?cursor=${encodeURIComponent(cursor)}`
+    const page: ListResponse<T> = await request<ListResponse<T>>('GET', path + query)
+    items.push(...page.data)
+    cursor = page.nextCursor
+  } while (cursor !== null)
+  return items
 }
 
 /** GET 하고 ETag 도 함께 돌려준다. 저장할 때 If-Match 로 되보낸다. */

@@ -1,4 +1,4 @@
-import { API_LEVEL, type ApiError, type HealthResponse } from '@mintage/core/light'
+import { API_LEVEL, readApiError, type HealthResponse, type ListResponse } from '@mintage/core/light'
 import { CliError, issueLines } from './errors.ts'
 
 /** 서버 HTTP API 를 부른다. 실패는 모두 CliError(종료 코드 1·2)로 바꾼다. 토큰은 메시지에 넣지 않는다. */
@@ -13,7 +13,7 @@ export class ApiClient {
     this.#fetch = fetchImpl
   }
 
-  /** health 의 api 수준이 이 CLI 와 같은지 본다. 다르면 종료 코드 2. */
+  /** 서버가 이 CLI 의 상대가 되는지 본다. health 의 api 수준이 다르거나 조직 주소가 없으면(0.1.0) 종료 코드 2. */
   async checkApi(): Promise<HealthResponse> {
     const health = await this.getJson<HealthResponse>('/api/v1/health')
     if (typeof health?.api !== 'number') throw new CliError(1, `${this.server} did not answer like a mintage-stamp server`)
@@ -24,11 +24,29 @@ export class ApiClient {
           : 'the server is older; upgrade the server'
       throw new CliError(2, `API level mismatch: server ${health.api}, CLI ${API_LEVEL}`, hint)
     }
+    if (health.orgPaths !== true) {
+      throw new CliError(2, `server ${health.version} is too old for this CLI`, 'the server is older; upgrade the server')
+    }
     return health
   }
 
   async getJson<T>(path: string): Promise<T> {
     return this.#json<T>(path, await this.#send('GET', path))
+  }
+
+  /** 목록. 서버가 나눠 주면 끝까지 받아 한 배열로 돌려준다. */
+  async getList<T>(path: string): Promise<T[]> {
+    const items: T[] = []
+    let cursor: string | null = null
+    do {
+      const query: string = cursor === null ? '' : `?cursor=${encodeURIComponent(cursor)}`
+      const page: ListResponse<T> = await this.getJson<ListResponse<T>>(path + query)
+      // 앞 버전의 서버나 다른 서버면 배열이거나 다른 모양이다.
+      if (!Array.isArray(page?.data)) throw new CliError(1, `${this.server}${path} did not answer with a list`, 'check the server version')
+      items.push(...page.data)
+      cursor = page.nextCursor
+    } while (cursor !== null)
+    return items
   }
 
   /** 404 면 null. 그 밖의 실패는 다른 호출과 같이 CliError 다. */
@@ -76,7 +94,7 @@ export class ApiClient {
 
   /** call 의 결과 중 부르는 쪽이 따로 다루지 않은 실패를 다른 호출과 같은 CliError 로 바꾼다. */
   failure(method: string, path: string, res: { status: number; statusText: string; body: unknown }): CliError {
-    const err = (res.body as Partial<ApiError> | null)?.error
+    const err = readApiError(res.body)?.error
     const message = err?.message ?? res.statusText
     const where = `${method} ${path}`
     if (res.status === 401) return new CliError(2, `unauthorized: ${message}`, `run mintage login --server ${this.server}`)
@@ -137,7 +155,7 @@ export class ApiClient {
     try {
       body = await res.json()
     } catch {
-      // 본문이 ApiError 가 아니면 상태 코드만으로 알린다.
+      // 본문이 서버의 오류 모양이 아니면 상태 코드만으로 알린다.
     }
     return this.failure(method, path, { status: res.status, statusText: res.statusText, body })
   }

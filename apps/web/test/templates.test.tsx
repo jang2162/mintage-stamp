@@ -45,7 +45,7 @@ test('template preview falls back to placeholder', async () => {
   // 쓰는 산출물의 이미지가 있으면 그것을 쓰고 자리표시는 없다.
   expect(within(banner).queryByRole('img', { name: '1280×320 자리표시' })).toBeNull()
   const img = within(banner).getByRole('img', { name: 'builtin/banner-basic' })
-  expect(img.getAttribute('src')).toBe('/api/v1/projects/demo/outputs/readme-banner%2F-%2F-%2Fen/files?name=readme-banner.png')
+  expect(img.getAttribute('src')).toBe('/api/v1/orgs/default/projects/demo/outputs/readme-banner%2F-%2F-%2Fen/files?name=readme-banner.png')
   expect(within(banner).getByText('쓰는 곳: readme-banner')).toBeTruthy()
 
   const frame = screen.getByText('project/frame-dark').closest('article')!

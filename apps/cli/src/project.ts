@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
-import { ConfigError, parseRepoConfig, type RepoConfig } from '@mintage/core/light'
+import { ORG_BASE, ConfigError, parseRepoConfig, type RepoConfig } from '@mintage/core/light'
 import { ApiClient } from './client.ts'
 import { readDefaultServer, readToken } from './credentials.ts'
 import { CliError, issueLines } from './errors.ts'
@@ -93,5 +93,5 @@ export async function connectProject(
   const server = resolveServer({ flag, repo, env: io.env })
   const client = new ApiClient(server, readToken(server, io.env), io.fetch)
   await client.checkApi()
-  return { root, repo, client, base: `/api/v1/projects/${repo.project}` }
+  return { root, repo, client, base: `${ORG_BASE}/projects/${repo.project}` }
 }

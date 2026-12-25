@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import type { Command } from 'commander'
-import { PROJECT_PATTERN, suggestOutputs, type ConfigResponse, type OutputInfo } from '@mintage/core/light'
+import { ORG_BASE, PROJECT_PATTERN, suggestOutputs, type ConfigResponse, type OutputInfo } from '@mintage/core/light'
 import { ApiClient } from '../client.ts'
 import { readToken } from '../credentials.ts'
 import { CliError } from '../errors.ts'
@@ -43,7 +43,7 @@ export function registerInit(program: Command, io: Io): void {
 
       const client = new ApiClient(server, readToken(server, io.env), io.fetch)
       await client.checkApi()
-      const base = `/api/v1/projects/${project}`
+      const base = `${ORG_BASE}/projects/${project}`
       // 있으면 그대로 쓰고(설정 판도 그대로 — read 토큰으로도 연결된다), 없을 때만 기본 설정 판 1 로 만든다.
       let existing = await client.getJsonOrNull<ConfigResponse>(`${base}/config`)
       if (!existing) {
@@ -51,7 +51,7 @@ export function registerInit(program: Command, io: Io): void {
         existing = await client.getJson<ConfigResponse>(`${base}/config`)
       }
       const { config } = existing
-      const listed = await client.getJson<OutputInfo[]>(`${base}/outputs`)
+      const listed = await client.getList<OutputInfo>(`${base}/outputs`)
       const outputs = suggestOutputs(listed)
       // 전개된 산출물이 없어 제안하지 못한 프로필은 따로 알린다.
       const pending = Object.keys(config.profiles)

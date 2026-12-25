@@ -15,7 +15,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react'
 
-import { ApiRequestError, request } from '../api.ts'
+import { ApiRequestError, request, requestList } from '../api.ts'
 import { FileButton, IMAGE_TYPES } from '../components/FileButton.tsx'
 import { queryKeys, seg } from '../queries.ts'
 import { t } from '../strings.ts'
@@ -139,7 +139,7 @@ function TextProps(props: {
   const { editor, layer, set, focus, onFocused } = props
   const readOnly = useContext(ReadOnlyContext)
   const { config, combo } = editor.state
-  const fonts = useQuery({ queryKey: queryKeys.fonts, queryFn: () => request<FontInfo[]>('GET', '/fonts') })
+  const fonts = useQuery({ queryKey: queryKeys.fonts, queryFn: () => requestList<FontInfo>('/fonts') })
   const names = [...new Set((fonts.data ?? []).map((f) => f.name))]
   const value = comboVars(config, combo)[layer.var]
   const profile = config.profiles[combo.profile]
@@ -354,7 +354,7 @@ function ImageProps(props: {
   const readOnly = useContext(ReadOnlyContext)
   const assets = useQuery({
     queryKey: queryKeys.assets(project),
-    queryFn: () => request<AssetInfo[]>('GET', `/projects/${seg(project)}/assets`),
+    queryFn: () => requestList<AssetInfo>(`/projects/${seg(project)}/assets`),
   })
   // 자산으로 바꾸려면 자산을 골라야 해서, 고르기 전까지는 보기만 자산 쪽으로 둔다.
   const [mode, setMode] = useState<'slot' | 'asset'>(layer.asset !== undefined ? 'asset' : 'slot')

@@ -43,6 +43,16 @@ describe('@mintage/core/light', () => {
     expect(light.resolveFontNames({ ko: 'A', '*': 'B' }, 'en')).toEqual(['B'])
   })
 
+  it('readApiError reads both error shapes and nothing else', () => {
+    const old = { error: { code: 'version_conflict', message: 'm', issues: [{ path: 'p', message: 'q' }] }, version: 3 }
+    const { error, ...extra } = old
+    const problem = { ...extra, type: 'about:blank', title: 'T', status: 412, code: error.code, userMessage: 'm', issues: error.issues }
+    expect(light.readApiError(old)).toEqual(old)
+    expect(light.readApiError(problem)).toMatchObject(old)
+    expect(light.readApiError({ title: 'Not found', code: 'not_found' })?.error).toEqual({ code: 'not_found', message: 'Not found' })
+    for (const other of [null, 'x', [], {}, { message: 'proxy' }]) expect(light.readApiError(other)).toBeUndefined()
+  })
+
   it('exposes the lightweight surface', () => {
     expect(Object.keys(light).sort()).toEqual(
       [
@@ -50,6 +60,7 @@ describe('@mintage/core/light', () => {
         'CUSTOM_PRESET_PREFIX',
         'ConfigError',
         'LOCALE_PATTERN',
+        'ORG_BASE',
         'PROJECT_PATTERN',
         'SLOT_PATTERN',
         'builtinPresets',
@@ -66,6 +77,7 @@ describe('@mintage/core/light', () => {
         'presetSlots',
         'profileAxes',
         'profileTemplateId',
+        'readApiError',
         'requiredSourceSlots',
         'resolveFontNames',
         'resolveOutputPath',

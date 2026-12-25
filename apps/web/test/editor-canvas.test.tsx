@@ -263,10 +263,10 @@ test('image layers use blob urls and a gray placeholder when the source is missi
     },
     sources: [{ slot: 'home-shot', locale: '*', hash, version: 1, contentType: 'image/png', updatedAt: '2026-12-01T00:00:00Z' }],
   })
-  await waitFor(() => expect(layerEl(0).getAttribute('src')).toBe(`/api/v1/projects/demo/blobs/${hash}`))
+  await waitFor(() => expect(layerEl(0).getAttribute('src')).toBe(`/api/v1/orgs/default/projects/demo/blobs/${hash}`))
   expect(layerEl(1).tagName).toBe('DIV')
   expect(layerEl(1).style.backgroundColor).toBe('rgb(71, 85, 105)')
-  expect(layerEl(2).getAttribute('src')).toBe(`/api/v1/projects/demo/blobs/${'c'.repeat(64)}`)
+  expect(layerEl(2).getAttribute('src')).toBe(`/api/v1/orgs/default/projects/demo/blobs/${'c'.repeat(64)}`)
 })
 
 test('canvas registers only the fonts its text layers use', async () => {

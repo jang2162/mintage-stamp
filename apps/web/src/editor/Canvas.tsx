@@ -18,7 +18,7 @@ import {
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 
-import { apiUrl, request } from '../api.ts'
+import { apiUrl, requestList } from '../api.ts'
 import { queryKeys, seg } from '../queries.ts'
 import { t } from '../strings.ts'
 import { ensureFonts } from './fonts.ts'
@@ -166,10 +166,10 @@ export function Canvas(props: {
   const { state } = editor
   const { template, config, combo, selection } = state
 
-  const fonts = useQuery({ queryKey: queryKeys.fonts, queryFn: () => request<FontInfo[]>('GET', '/fonts') })
+  const fonts = useQuery({ queryKey: queryKeys.fonts, queryFn: () => requestList<FontInfo>('/fonts') })
   const sources = useQuery({
     queryKey: queryKeys.sources(project),
-    queryFn: () => request<SourceInfo[]>('GET', `/projects/${seg(project)}/sources`),
+    queryFn: () => requestList<SourceInfo>(`/projects/${seg(project)}/sources`),
   })
 
   const { out, device } = comboOutput(config, registry, combo, template)

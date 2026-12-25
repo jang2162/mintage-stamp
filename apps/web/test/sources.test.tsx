@@ -157,7 +157,7 @@ test('version history expands', async () => {
   expect(items[1].textContent).toContain('v2')
   // 사용자가 올린 SVG 를 앱 출처의 문서로 열지 않는다(리뷰 C1). 새 탭이 아니라 내려받기다.
   const link = within(items[0]).getByRole('link')
-  expect(link.getAttribute('href')).toBe(`/api/v1/projects/demo/blobs/${VERSIONS[0].hash}`)
+  expect(link.getAttribute('href')).toBe(`/api/v1/orgs/default/projects/demo/blobs/${VERSIONS[0].hash}`)
   expect(link.getAttribute('download')).toBe('logo-v3.svg')
   expect(link.getAttribute('target')).toBeNull()
 })

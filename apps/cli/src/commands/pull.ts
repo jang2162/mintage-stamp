@@ -1,5 +1,6 @@
 import type { Command } from 'commander'
 import { sha256Hex } from '@mintage/core/hash'
+import { ORG_BASE } from '@mintage/core/light'
 import type { OutputInfo } from '@mintage/core/light'
 import { ApiClient } from '../client.ts'
 import { readToken } from '../credentials.ts'
@@ -72,7 +73,7 @@ export async function pull(io: Io, opts: PullOptions): Promise<PullResult> {
   const server = resolveServer({ flag: opts.server, repo, env: io.env })
   const client = new ApiClient(server, readToken(server, io.env), io.fetch)
   await client.checkApi()
-  const outputs = await client.getJson<OutputInfo[]>(`/api/v1/projects/${repo.project}/outputs`)
+  const outputs = await client.getList<OutputInfo>(`${ORG_BASE}/projects/${repo.project}/outputs`)
   const lock = readLock(root)
   const plan: PullPlan = planPull(outputs, repo, lock, diskHasher(root))
   const old = lock?.files ?? {}
@@ -110,7 +111,7 @@ export async function pull(io: Io, opts: PullOptions): Promise<PullResult> {
     try {
       const deleted = old[d.path] !== undefined && disk(d.path) === null
       const abs = resolveInside(root, d.path)
-      const bytes = await client.getBytes(`/api/v1/projects/${repo.project}/blobs/${d.hash}`)
+      const bytes = await client.getBytes(`${ORG_BASE}/projects/${repo.project}/blobs/${d.hash}`)
       if (sha256Hex(bytes) !== d.hash) throw new CliError(1, `hash mismatch for ${d.path}`)
       writeFileAtomic(abs, bytes)
       files[d.path] = { outputId: d.outputId, hash: d.hash, filesFingerprint: d.filesFingerprint }

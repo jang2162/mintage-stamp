@@ -116,7 +116,7 @@ test('preset filter shows builtin or own presets', async () => {
   await user.click(screen.getByRole('button', { name: '내장 2' }))
   expect(screen.queryByRole('row', { name: /custom\/spare/ })).toBeNull()
   expect(screen.getByRole('button', { name: '내장 2' }).getAttribute('aria-pressed')).toBe('true')
-  expect(screen.getByRole('link', { name: '규격표 내보내기' }).getAttribute('href')).toBe('/api/v1/presets?format=table')
+  expect(screen.getByRole('link', { name: '규격표 내보내기' }).getAttribute('href')).toBe('/api/v1/orgs/default/presets?format=table')
 })
 
 test('clone copies a builtin template preset into a new custom preset', async () => {

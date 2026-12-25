@@ -33,8 +33,8 @@ test('fonts registered from font file route', async () => {
   const { made, add } = fakeFontFace()
   await ensureFonts([font({ hash: '1'.repeat(64), weight: 700 }), font({ name: 'Noto', hash: '2'.repeat(64), style: 'italic' })])
   expect(made.map((m) => [m.family, m.source, m.descriptors])).toEqual([
-    ['Pretendard', `url("/api/v1/fonts/${'1'.repeat(64)}/file")`, { weight: '700', style: 'normal' }],
-    ['Noto', `url("/api/v1/fonts/${'2'.repeat(64)}/file")`, { weight: '400', style: 'italic' }],
+    ['Pretendard', `url("/api/v1/orgs/default/fonts/${'1'.repeat(64)}/file")`, { weight: '700', style: 'normal' }],
+    ['Noto', `url("/api/v1/orgs/default/fonts/${'2'.repeat(64)}/file")`, { weight: '400', style: 'italic' }],
   ])
   expect(add).toHaveBeenCalledTimes(2)
   expect(made.every((m) => m.load.mock.calls.length === 1)).toBe(true)

@@ -48,6 +48,8 @@ test('failed output shows reason text', async () => {
   // 프로필마다 묶고, 파일은 내려받기 링크로 낸다.
   const banner = screen.getByRole('region', { name: 'readme-banner' })
   const link = within(banner).getByRole('link', { name: /readme-banner\.png/ })
-  expect(link.getAttribute('href')).toBe('/api/v1/projects/demo/outputs/readme-banner%2F-%2F-%2Fen/files?name=readme-banner.png')
+  expect(link.getAttribute('href')).toBe(
+    '/api/v1/orgs/default/projects/demo/outputs/readme-banner%2F-%2F-%2Fen/files?name=readme-banner.png',
+  )
   expect(link.hasAttribute('download')).toBe(true)
 })

@@ -29,7 +29,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/rea
 import { useId, useState } from 'react'
 import { useParams } from 'react-router'
 
-import { apiUrl, ApiRequestError, request } from '../api.ts'
+import { ApiRequestError, apiUrl, request, requestList } from '../api.ts'
 import { FieldError, LoadError, Loading } from '../components/feedback.tsx'
 import { FormDialog } from '../components/FormDialog.tsx'
 import { Panel } from '../components/Panel.tsx'
@@ -104,12 +104,12 @@ export function Sources() {
   })
   const sources = useQuery({
     queryKey: queryKeys.sources(p),
-    queryFn: () => request<SourceInfo[]>('GET', `/projects/${seg(p)}/sources`),
+    queryFn: () => requestList<SourceInfo>(`/projects/${seg(p)}/sources`),
   })
 
   const presetList = useQuery({
     queryKey: queryKeys.presets,
-    queryFn: () => request<PresetInfo[]>('GET', '/presets'),
+    queryFn: () => requestList<PresetInfo>('/presets'),
   })
   const registry = presetList.data ? presetRegistry(presetList.data) : null
   const templateIds = config.data && registry ? usedTemplateIds(config.data.config, registry) : []
@@ -418,7 +418,7 @@ function versionFileName(slot: string, v: SourceVersionInfo): string {
 function History({ project, slot, defaultLocale }: { project: string; slot: string; defaultLocale: string }) {
   const versions = useQuery({
     queryKey: queryKeys.sourceVersions(project, slot),
-    queryFn: () => request<SourceVersionInfo[]>('GET', `/projects/${seg(project)}/sources/${seg(slot)}/versions`),
+    queryFn: () => requestList<SourceVersionInfo>(`/projects/${seg(project)}/sources/${seg(slot)}/versions`),
   })
   if (versions.isPending) return <Loading />
   if (versions.isError) {

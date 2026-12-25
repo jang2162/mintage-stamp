@@ -32,7 +32,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 
-import { ApiRequestError, apiUrl, request, requestWithEtag } from '../api.ts'
+import { ApiRequestError, apiUrl, request, requestList, requestWithEtag } from '../api.ts'
 import { FieldError, IssueList, Issues, LoadError, Loading } from '../components/feedback.tsx'
 import { IssueField } from '../components/IssueField.tsx'
 import { Tag } from '../components/Tag.tsx'
@@ -85,7 +85,7 @@ function constraintText(p: PresetInfo): string {
 
 /** 프리셋: 내장·사용자 프리셋 표, 거르기, 사용자 프리셋 만들기·고치기·지우기, 내장 템플릿 프리셋 복제, 규격표 내보내기. */
 export function Presets() {
-  const presets = useQuery({ queryKey: queryKeys.presets, queryFn: () => request<PresetInfo[]>('GET', '/presets') })
+  const presets = useQuery({ queryKey: queryKeys.presets, queryFn: () => requestList<PresetInfo>('/presets') })
   const [filter, setFilter] = useState<Filter>('all')
   const [panel, setPanel] = useState<Panel | null>(null)
   const [notice, setNotice] = useState<string | null>(null)

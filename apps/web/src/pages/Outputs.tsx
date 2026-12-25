@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useId, type ReactNode } from 'react'
 import { useParams } from 'react-router'
 
-import { apiUrl, request } from '../api.ts'
+import { apiUrl, requestList } from '../api.ts'
 import { LoadError, Loading } from '../components/feedback.tsx'
 import { OutputTag } from '../components/status.tsx'
 import { Tag } from '../components/Tag.tsx'
@@ -29,7 +29,7 @@ export function previewFile(output: OutputInfo): OutputFile | undefined {
 export function useOutputs(project: string, poll = false) {
   return useQuery({
     queryKey: queryKeys.outputs(project),
-    queryFn: () => request<OutputInfo[]>('GET', `/projects/${seg(project)}/outputs`),
+    queryFn: () => requestList<OutputInfo>(`/projects/${seg(project)}/outputs`),
     refetchInterval: poll ? (query) => (query.state.data?.some((o) => o.status === 'pending') ? POLL_MS : false) : false,
   })
 }

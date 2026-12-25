@@ -12,7 +12,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { useParams } from 'react-router'
 
-import { ApiRequestError, request, requestWithEtag } from '../api.ts'
+import { ApiRequestError, request, requestList, requestWithEtag } from '../api.ts'
 import { FieldError, IssueList, Issues, LoadError, Loading } from '../components/feedback.tsx'
 import { FormDialog } from '../components/FormDialog.tsx'
 import { LeaveGuard } from '../components/LeaveGuard.tsx'
@@ -62,10 +62,10 @@ export function Config() {
       return { data, etag: etag ?? `"v${data.version}"` }
     },
   })
-  const presets = useQuery({ queryKey: queryKeys.presets, queryFn: () => request<PresetInfo[]>('GET', '/presets') })
+  const presets = useQuery({ queryKey: queryKeys.presets, queryFn: () => requestList<PresetInfo>('/presets') })
   const templates = useQuery({
     queryKey: queryKeys.templates(p),
-    queryFn: () => request<TemplateInfo[]>('GET', `/projects/${seg(p)}/templates`),
+    queryFn: () => requestList<TemplateInfo>(`/projects/${seg(p)}/templates`),
   })
 
   const server = config.data

@@ -1,3 +1,4 @@
+import { ORG_BASE } from '@mintage/core/light'
 import type { Command } from 'commander'
 import { saveToken } from '../credentials.ts'
 import { ApiClient } from '../client.ts'
@@ -25,7 +26,7 @@ export function registerLogin(program: Command, io: Io): void {
 
       const client = new ApiClient(server, token, io.fetch)
       await client.checkApi()
-      await client.getJson('/api/v1/presets') // 401 이면 여기서 CliError(2), 저장하지 않는다.
+      await client.getJson(`${ORG_BASE}/presets`) // 401 이면 여기서 CliError(2), 저장하지 않는다.
       saveToken(server, token, io.env)
       io.stdout(`logged in to ${server}\n`)
     })
