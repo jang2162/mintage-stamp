@@ -28,6 +28,7 @@
         "rules/public-docs",
         "rules/ruler",
         "rules/web",
+        "rules/wording",
         "skills/guideline-export",
         "skills/guideline-sync",
         "skills/orca-worker"
