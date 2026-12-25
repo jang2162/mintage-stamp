@@ -4,8 +4,8 @@
 
 ## 배포 전에 사람이 정하거나 할 일
 
-- [ ] **운영 서버를 0.2.0 으로 옮긴다.** 순서와 확인 목록은 `docs/ops/postgres-cutover.md`. 끝나면 그 문서를 지운다.
-- [ ] npm 에 0.2.0 을 낸다. 운영 서버는 0.2.0 이라 바로 낼 수 있다. 순서는 `docs/guides/releasing.md`.
+- [ ] 0.1.0 으로 되돌릴 일이 없다고 정하면 `docs/ops/postgres-cutover.md` 를 지운다. 되돌리는 순서와 쓰지 않는 SQLite 파일의 정리가 거기 있다.
+- [ ] npm 의 Publishing access 를 바꾼다. `docs/guides/releasing.md` 의 「아직 남은 설정」.
 - [ ] GitHub 릴리스 점검 — About 을 `README.md` 의 한 줄 설명과 같게, npm 에서 설치해 보기, 라이트/다크 화면(`docs/guideline/public-docs/07-release-check.md`).
 - [ ] **`MINTAGE_TOKEN` 의 전달 범위를 정한다.** 지금은 `MINTAGE_TOKEN` 이 있으면 `mintage.json` 의 `server` 가 가리키는 어떤 호스트에도 그 토큰을 보낸다. CI 에서 `mintage.json` 을 바꾸는 PR 로 토큰을 빼낼 수 있는 경로다. 스펙이 정한 우선순위의 결과라 리뷰어가 판정하지 않았다. 사용자 문서 「Connect a repository」 의 CI 절에는 경고를 적었다. 토큰을 허용된 origin 에만 보내는 설정을 둘지 정한다.
 

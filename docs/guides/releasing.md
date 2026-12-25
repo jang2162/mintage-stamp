@@ -81,18 +81,13 @@ npm 의 [Trusted Publishing](https://docs.npmjs.com/trusted-publishers) 을 쓴�
 GitHub 쪽은 `npm` 환경이 `v*` 태그만 받고, `v*` 태그의 ruleset 이 만들기·바꾸기·지우기를 관리자로 제한한다.
 
 > **등록하고 이틀 안에 워크플로의 첫 공개가 성공해야 한다.** 넘기면 설정이 만료되어 지우고 다시 만들어야 한다. 연습과 손으로 한 공개는
-> 들지 않는다. 그래서 등록은 다음 버전의 태그를 밀기 직전에 한다.
+> 들지 않는다. 그래서 다시 등록할 때는 다음 버전의 태그를 밀기 직전에 한다. npm 11.15 이상과 2단계 인증이 필요하다.
+
+```bash
+npm login
+npm trust github mintage-stamp --repo jang2162/mintage-stamp --file release.yml --env npm --allow-publish
+```
 
 ## 아직 남은 설정
 
-Trusted Publishing 이 npm 에 등록돼 있지 않다. 등록하기 전에 태그를 밀면 `publish` 잡이 인증에서 멈춘다. 둘 다 끝나면 이 절을 지운다.
-
-1. 다음 버전의 태그를 밀기 직전에 사람이 등록한다. npm 11.15 이상과 2단계 인증이 필요하다.
-
-   ```bash
-   npm login
-   npm trust github mintage-stamp --repo jang2162/mintage-stamp --file release.yml --env npm --allow-publish
-   ```
-
-2. 워크플로가 처음 공개에 성공하면 npm 의 패키지 설정에서 Publishing access 를 「Require two-factor authentication and disallow tokens」 로
-   바꾼다.
+npm 의 패키지 설정에서 Publishing access 를 「Require two-factor authentication and disallow tokens」 로 바꾼다. 끝나면 이 절을 지운다.
