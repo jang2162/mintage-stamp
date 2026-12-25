@@ -51,6 +51,16 @@
     "default:rules/develma-ui/02-missing.md": "04abcce8394d48174f22bb4af0f0056636bf88c45ab8c81553dbe11e5e2123d2",
     "default:rules/develma-ui/03-verify.md": "772b9839f039c7b74d9e2e46fdf7311c6212eae522cabbda0e2da650c113aa10",
     "default:rules/develma-ui/SETUP.md": "523bd0f54eff6cb6ab96ccfb29df7759086bae55f1dc1996d7298771d164e567",
+    "default:rules/github-release/00-release-flow.md": "c3fca49e2e3213a7171befb41c7235b011a97980d893ca0dea2f8b5ce1c39ba6",
+    "default:rules/github-release/01-tag-version.md": "366f3fc7b165c090f4380afce036b45567623c2a30f57e18a5e3e1740a85545e",
+    "default:rules/github-release/02-workflow-security.md": "c5f430c35f1673c0b34a6ee892ca73805e90e9af04bbcdccdea35e49e88bfd5e",
+    "default:rules/github-release/03-publish-assets.md": "2cca3dc185f9bc45b1fa55a576e84c593f13b9656d20e64aec2906e621dcc8f6",
+    "default:rules/github-release/SETUP.md": "35c1d7d9878d963bd5de316639707e25465c76c8650f401768e066b6df2d68c9",
+    "default:rules/github-release/npm/00-trusted-publishing.md": "47a1c97dfc35a85502173133e67862eab2793cb58132beec22e5353f02443dde",
+    "default:rules/github-release/npm/01-manifest.md": "27a6e8a6be3a5846051c71a3133a3f2eea8db76f34726cb34286ac449e063882",
+    "default:rules/github-release/npm/02-publish-job.md": "ebca43c0d00c0afb0425e31b844aa351d3de0aeea7b342817809f9f0ad49c63d",
+    "default:rules/github-release/npm/03-release.md": "27edc6da3c761f654fe4eaf6fd3cba916e05cce007d9ceb5d82f5ae0682d11e2",
+    "default:rules/github-release/npm/SETUP.md": "1d94ec5aa75fc833e1a47a65ebdf71f4b207b57c28b59b1bcae21cbd2242cbdb",
     "default:rules/lefthook/00-toolchain.md": "b223b18adf7298ad28212e27db517bc9735a47de62fe66d8a735bc36a8cd46c8",
     "default:rules/lefthook/01-pre-push.md": "361009804ad9d897de28aaf2fcbf982ab2d2bb6c1c87f27329cc8977aff0e565",
     "default:rules/lefthook/02-post-checkout.md": "169934a65474ff98bd9e2923034e7dc2568cff496632ac34ab439a56c44347b9",
@@ -430,6 +440,76 @@
         "default:rules/develma-ui/SETUP.md"
       ],
       "hash": "523bd0f54eff6cb6ab96ccfb29df7759086bae55f1dc1996d7298771d164e567"
+    },
+    {
+      "path": ".guideline/rules/github-release/00-release-flow.md",
+      "items": [
+        "default:rules/github-release/00-release-flow.md"
+      ],
+      "hash": "c3fca49e2e3213a7171befb41c7235b011a97980d893ca0dea2f8b5ce1c39ba6"
+    },
+    {
+      "path": ".guideline/rules/github-release/01-tag-version.md",
+      "items": [
+        "default:rules/github-release/01-tag-version.md"
+      ],
+      "hash": "366f3fc7b165c090f4380afce036b45567623c2a30f57e18a5e3e1740a85545e"
+    },
+    {
+      "path": ".guideline/rules/github-release/02-workflow-security.md",
+      "items": [
+        "default:rules/github-release/02-workflow-security.md"
+      ],
+      "hash": "c5f430c35f1673c0b34a6ee892ca73805e90e9af04bbcdccdea35e49e88bfd5e"
+    },
+    {
+      "path": ".guideline/rules/github-release/03-publish-assets.md",
+      "items": [
+        "default:rules/github-release/03-publish-assets.md"
+      ],
+      "hash": "2cca3dc185f9bc45b1fa55a576e84c593f13b9656d20e64aec2906e621dcc8f6"
+    },
+    {
+      "path": ".guideline/rules/github-release/SETUP.md",
+      "items": [
+        "default:rules/github-release/SETUP.md"
+      ],
+      "hash": "35c1d7d9878d963bd5de316639707e25465c76c8650f401768e066b6df2d68c9"
+    },
+    {
+      "path": ".guideline/rules/github-release/npm/00-trusted-publishing.md",
+      "items": [
+        "default:rules/github-release/npm/00-trusted-publishing.md"
+      ],
+      "hash": "47a1c97dfc35a85502173133e67862eab2793cb58132beec22e5353f02443dde"
+    },
+    {
+      "path": ".guideline/rules/github-release/npm/01-manifest.md",
+      "items": [
+        "default:rules/github-release/npm/01-manifest.md"
+      ],
+      "hash": "27a6e8a6be3a5846051c71a3133a3f2eea8db76f34726cb34286ac449e063882"
+    },
+    {
+      "path": ".guideline/rules/github-release/npm/02-publish-job.md",
+      "items": [
+        "default:rules/github-release/npm/02-publish-job.md"
+      ],
+      "hash": "ebca43c0d00c0afb0425e31b844aa351d3de0aeea7b342817809f9f0ad49c63d"
+    },
+    {
+      "path": ".guideline/rules/github-release/npm/03-release.md",
+      "items": [
+        "default:rules/github-release/npm/03-release.md"
+      ],
+      "hash": "27edc6da3c761f654fe4eaf6fd3cba916e05cce007d9ceb5d82f5ae0682d11e2"
+    },
+    {
+      "path": ".guideline/rules/github-release/npm/SETUP.md",
+      "items": [
+        "default:rules/github-release/npm/SETUP.md"
+      ],
+      "hash": "1d94ec5aa75fc833e1a47a65ebdf71f4b207b57c28b59b1bcae21cbd2242cbdb"
     },
     {
       "path": ".guideline/rules/lefthook/00-toolchain.md",

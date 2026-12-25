@@ -13,6 +13,8 @@
 /.ruler/codegraph/99-reference.md
 /.ruler/container-deploy/99-reference.md
 /.ruler/develma-ui/99-reference.md
+/.ruler/github-release/99-reference.md
+/.ruler/github-release/npm/99-reference.md
 /.ruler/guideline.md
 /.ruler/lefthook/99-reference.md
 /.ruler/mise/99-reference.md
@@ -70,6 +72,16 @@
 /docs/guideline/develma-ui/02-missing.md
 /docs/guideline/develma-ui/03-verify.md
 /docs/guideline/develma-ui/SETUP.md
+/docs/guideline/github-release/00-release-flow.md
+/docs/guideline/github-release/01-tag-version.md
+/docs/guideline/github-release/02-workflow-security.md
+/docs/guideline/github-release/03-publish-assets.md
+/docs/guideline/github-release/SETUP.md
+/docs/guideline/github-release/npm/00-trusted-publishing.md
+/docs/guideline/github-release/npm/01-manifest.md
+/docs/guideline/github-release/npm/02-publish-job.md
+/docs/guideline/github-release/npm/03-release.md
+/docs/guideline/github-release/npm/SETUP.md
 /docs/guideline/lefthook/00-toolchain.md
 /docs/guideline/lefthook/01-pre-push.md
 /docs/guideline/lefthook/02-post-checkout.md

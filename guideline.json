@@ -20,6 +20,8 @@
         "rules/codegraph",
         "rules/container-deploy",
         "rules/develma-ui",
+        "rules/github-release",
+        "rules/github-release/npm",
         "rules/lefthook",
         "rules/mise",
         "rules/oxc",
