@@ -33,7 +33,7 @@ export function Versions(props: {
       <Heading level={2} size="title">
         {t('config.history')}
       </Heading>
-      {blocked && <p className="m-0 text-sub text-ui-muted">{t('config.revertDirty')}</p>}
+      {blocked && (versions.data?.length ?? 0) > 1 && <p className="m-0 text-sub text-ui-muted">{t('config.revertDirty')}</p>}
       {versions.isPending && <Loading />}
       {versions.isError && (
         <LoadError message={versions.error.message} busy={versions.isFetching} onRetry={() => void versions.refetch()} />
@@ -49,7 +49,13 @@ export function Versions(props: {
                   {formatTime(v.createdAt)} · {v.tokenName ?? t('config.adminToken')}
                 </span>
                 {v.version !== current && (
-                  <Button size="sm" color="neutral" disabled={blocked} onClick={() => setTarget(v.version)}>
+                  <Button
+                    size="sm"
+                    color="neutral"
+                    disabled={blocked}
+                    aria-label={t('config.revertLabel', { v: v.version })}
+                    onClick={() => setTarget(v.version)}
+                  >
                     {t('config.revert')}
                   </Button>
                 )}
@@ -83,7 +89,7 @@ function RevertDialog(props: {
     <ConfirmDialog
       isOpen
       title={t('config.revertTitle', { v: version })}
-      description={t('config.revertBody', { v: version })}
+      description={t('config.revertBody')}
       confirmLabel={t('config.revertConfirm')}
       onConfirm={async () => {
         onReverted(await request<ConfigSaveResponse>('POST', `/projects/${seg(project)}/config/revert`, { body: { version, ifMatch } }))

@@ -26,7 +26,7 @@ export function projectRoutes(): Hono<AppEnv> {
   // 이미 있으면 그대로 둔다. 새로 만들 때는 설정 판 1 을 같은 트랜잭션에서 만든다.
   app.put('/:p', requireScope('push', 'global-write'), async (c) => {
     const slug = c.req.param('p')
-    if (!PROJECT_PATTERN.test(slug)) return apiError(c, 400, 'invalid_request', `프로젝트 slug 가 올바르지 않다: ${slug}`)
+    if (!PROJECT_PATTERN.test(slug)) return apiError(c, 400, 'invalid_request', `프로젝트 이름이 올바르지 않습니다: ${slug}`)
     await c.get('org').run(async (t) => {
       await lockOrg(t, 'shared')
       if (await projects.ensure(t, slug)) await configs.insert(t, slug, JSON.stringify(DEFAULT_CONFIG), c.get('tokenId'))
@@ -40,7 +40,7 @@ export function projectRoutes(): Hono<AppEnv> {
     const slug = c.req.param('p')
     const body = await bodyJson(c)
     const confirm = typeof body === 'object' && body !== null ? (body as { confirm?: unknown }).confirm : undefined
-    if (confirm !== slug) return apiError(c, 400, 'confirm_mismatch', `본문 { "confirm": "${slug}" } 이 프로젝트 이름과 같아야 한다`)
+    if (confirm !== slug) return apiError(c, 400, 'confirm_mismatch', `본문의 confirm이 프로젝트 이름(${slug})과 같아야 합니다`)
     await writeProject(c.get('org'), slug, (t) => projects.remove(t, slug))
     return c.body(null, 204)
   })

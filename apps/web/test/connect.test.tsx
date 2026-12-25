@@ -28,11 +28,11 @@ function renderConnect() {
   return renderRoute('/p/demo/connect', '/p/:p/connect', <Connect />)
 }
 
-const pathInput = (profile: string) => screen.getByRole('textbox', { name: `${profile} 받을 경로` }) as HTMLInputElement
+const pathInput = (profile: string) => screen.getByRole('textbox', { name: `${profile} 저장 경로` }) as HTMLInputElement
 
 test('connect suggests same paths as init', async () => {
   renderConnect()
-  await screen.findByRole('textbox', { name: 'appstore 받을 경로' })
+  await screen.findByRole('textbox', { name: 'appstore 저장 경로' })
 
   const shown = Object.fromEntries(Object.keys(INIT_SUGGESTED).map((profile) => [profile, pathInput(profile).value]))
   expect(shown).toEqual(suggestOutputs(INIT_OUTPUTS))
@@ -42,7 +42,7 @@ test('connect suggests same paths as init', async () => {
   const og = screen.getByRole('checkbox', { name: 'og' }) as HTMLInputElement
   expect(og.disabled).toBe(true)
   expect(og.checked).toBe(false)
-  expect(screen.getByText('아직 산출물이 없어요')).toBeTruthy()
+  expect(screen.getByText('산출물 없음')).toBeTruthy()
 
   expect(screen.getByText('pnpm add -D mintage-stamp')).toBeTruthy()
   expect(screen.queryByText(/아직 npm 에 없어요/)).toBeNull()
@@ -55,12 +55,12 @@ test('connect suggests same paths as init', async () => {
 test('connect flags invalid path', async () => {
   const user = userEvent.setup()
   renderConnect()
-  const input = await screen.findByRole('textbox', { name: 'favicon 받을 경로' })
+  const input = await screen.findByRole('textbox', { name: 'favicon 저장 경로' })
 
   await user.clear(input)
   await user.type(input, 'public/favicon.ico')
   // 한국어 안내가 앞에 오고 core 의 메시지는 자세한 내용으로 그 아래에 둔다.
-  const lead = await screen.findByText('이 경로는 쓸 수 없어요')
+  const lead = await screen.findByText('사용할 수 없는 경로입니다')
   const detail = screen.getByText(/must end with \//)
   const error = lead.closest('[id]')!
   expect(error.contains(detail)).toBe(true)
@@ -71,14 +71,14 @@ test('connect flags invalid path', async () => {
   await user.clear(input)
   await user.type(input, 'public/')
   await waitFor(() => expect(screen.queryByText(/must end with \//)).toBeNull())
-  expect(screen.queryByText('이 경로는 쓸 수 없어요')).toBeNull()
+  expect(screen.queryByText('사용할 수 없는 경로입니다')).toBeNull()
   expect(input.getAttribute('aria-invalid')).not.toBe('true')
 })
 
 test('generated mintage.json parses with parseRepoConfig', async () => {
   const user = userEvent.setup()
   renderConnect()
-  await screen.findByRole('textbox', { name: 'appstore 받을 경로' })
+  await screen.findByRole('textbox', { name: 'appstore 저장 경로' })
 
   await user.click(screen.getByRole('checkbox', { name: 'favicon' }))
   await user.clear(pathInput('readme-banner'))
@@ -97,7 +97,7 @@ test('generated mintage.json parses with parseRepoConfig', async () => {
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
   await user.click(screen.getByRole('button', { name: '복사' }))
   expect(writeText).toHaveBeenCalledWith(text)
-  expect((await within(preview).findByRole('status')).textContent).toBe('복사했어요.')
+  expect((await within(preview).findByRole('status')).textContent).toBe('복사했습니다')
 
   // 내용이 바뀌면 앞에서 복사한 표시가 걷힌다.
   await user.click(screen.getByRole('checkbox', { name: 'favicon' }))
@@ -107,8 +107,8 @@ test('generated mintage.json parses with parseRepoConfig', async () => {
 test('a blocked clipboard is said, not hidden', async () => {
   const user = userEvent.setup()
   renderConnect()
-  await screen.findByRole('textbox', { name: 'appstore 받을 경로' })
+  await screen.findByRole('textbox', { name: 'appstore 저장 경로' })
   Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('denied')) }, configurable: true })
   await user.click(screen.getByRole('button', { name: '복사' }))
-  expect(await screen.findByRole('button', { name: /복사 실패/ })).toBeTruthy()
+  expect(await screen.findByRole('button', { name: /복사하지 못했습니다/ })).toBeTruthy()
 })

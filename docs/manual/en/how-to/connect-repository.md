@@ -18,7 +18,7 @@ Pull an existing project's outputs into a repository, on your machine or in CI. 
    pnpm exec mintage init --project <PROJECT_ID>
    ```
 
-   `init` reads the project's outputs and writes `mintage.json` with a suggested path for each profile. The **레포 연결** (Connect a repo) page of the web admin makes the same file for you to copy.
+   `init` reads the project's outputs and writes `mintage.json` with a suggested path for each profile. The **저장소 연결** (Connect a repository) page of the web admin makes the same file for you to copy.
 
 4. Edit `outputs` in `mintage.json`. Keep only the profiles you want, and change the paths. See [Output paths](../configuration.md#output-paths).
 

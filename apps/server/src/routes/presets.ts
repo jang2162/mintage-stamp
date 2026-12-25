@@ -26,13 +26,13 @@ async function visibleUsers(c: Context<AppEnv>): Promise<Map<string, PresetUser[
 function conflict(c: Context<AppEnv>, version: number) {
   const message =
     version === 0
-      ? '그 사용자 프리셋은 없다. 만들려면 If-None-Match: * 로 보낸다'
-      : `프리셋의 현재 판은 ${version} 이다. 다시 받아 고친 뒤 저장한다`
+      ? '프리셋이 없습니다. 만들려면 If-None-Match: *를 보내세요'
+      : `다른 곳에서 프리셋을 변경했습니다(현재 버전 ${version}). 다시 불러온 뒤 저장하세요`
   return versionConflict(c, version, message)
 }
 
 const badName = (c: Context<AppEnv>, name: string) =>
-  apiError(c, 400, 'invalid_request', `사용자 프리셋 이름이 올바르지 않다(${SLOT_PATTERN.source}): ${name}`)
+  apiError(c, 400, 'invalid_request', `사용자 프리셋 이름이 올바르지 않습니다(${SLOT_PATTERN.source}): ${name}`)
 
 type SaveResult =
   | { ok: true; created: boolean; body: PresetSaveResponse }
@@ -59,21 +59,21 @@ export function presetRoutes(): Hono<AppEnv> {
   app.get('/:id', requireScope('read', 'global-read'), async (c) => {
     const id = c.req.param('id')
     const p = (await c.get('org').run(presets.presetRegistry)).get(id)
-    if (!p) return apiError(c, 404, 'not_found', `프리셋이 없다: ${id}`)
+    if (!p) return apiError(c, 404, 'not_found', `프리셋이 없습니다: ${id}`)
     return c.json(info(p, await visibleUsers(c)))
   })
 
   // 쓰기는 custom/<name> 으로만 한다. 내장 프리셋은 읽기 전용이다.
   app.on(['PUT', 'DELETE'], '/:id', requireScope('admin', 'global-write'), (c) => {
     c.header('Allow', 'GET')
-    return apiError(c, 405, 'method_not_allowed', `내장 프리셋은 고칠 수 없다. 복제해 ${CUSTOM_PRESET_PREFIX}<name> 으로 만든다`)
+    return apiError(c, 405, 'method_not_allowed', `내장 프리셋은 수정할 수 없습니다. ${CUSTOM_PRESET_PREFIX}<name>으로 복제하세요`)
   })
 
   app.get('/custom/:name', requireScope('read', 'global-read'), async (c) => {
     const name = c.req.param('name')
     if (!SLOT_PATTERN.test(name)) return badName(c, name)
     const stored = await c.get('org').run((t) => presets.get(t, name))
-    if (!stored) return apiError(c, 404, 'not_found', `사용자 프리셋이 없다: ${presets.customId(name)}`)
+    if (!stored) return apiError(c, 404, 'not_found', `사용자 프리셋이 없습니다: ${presets.customId(name)}`)
     const body: CustomPresetResponse = { version: stored.version, preset: JSON.parse(stored.json) }
     return c.json(body, 200, { ETag: etag(stored.version) })
   })
@@ -88,11 +88,11 @@ export function presetRoutes(): Hono<AppEnv> {
     const ifMatch = c.req.header('If-Match')
     const create = c.req.header('If-None-Match') === '*'
     if (ifMatch === undefined && !create) {
-      return apiError(c, 428, 'precondition_required', '만들기는 If-None-Match: *, 고치기는 If-Match: "v<판>" 이 필요하다')
+      return apiError(c, 428, 'precondition_required', '만들 때는 If-None-Match: *, 수정할 때는 If-Match: "v<버전>"이 필요합니다')
     }
     const json = await bodyJson(c)
     if (json === undefined) {
-      return apiError(c, 422, 'invalid_preset', '본문이 JSON 이 아니다', [{ path: '', message: 'JSON 을 읽을 수 없습니다' }])
+      return apiError(c, 422, 'invalid_preset', 'JSON 형식이 올바르지 않습니다', [{ path: '', message: 'JSON을 읽을 수 없습니다' }])
     }
     const id = presets.customId(name)
     const result = await c.get('org').run(async (t): Promise<SaveResult> => {
@@ -141,9 +141,9 @@ export function presetRoutes(): Hono<AppEnv> {
       return c.json(result.body, result.created ? 201 : 200, { ETag: etag(result.body.version) })
     }
     if ('conflict' in result) return conflict(c, result.conflict)
-    if ('issues' in result) return apiError(c, 422, 'invalid_preset', '프리셋이 올바르지 않다', result.issues)
+    if ('issues' in result) return apiError(c, 422, 'invalid_preset', '프리셋이 올바르지 않습니다', result.issues)
     const projects = result.broken.map((b) => b.project).join(', ')
-    const message = `이 프리셋을 쓰는 프로젝트 설정이 검증에 실패한다: ${projects}`
+    const message = `이 프리셋을 사용하는 프로젝트의 설정에 오류가 생깁니다: ${projects}`
     return apiError(c, 422, 'preset_breaks_config', message, undefined, { extra: { projects: result.broken } })
   })
 
@@ -151,17 +151,17 @@ export function presetRoutes(): Hono<AppEnv> {
     const name = c.req.param('name')
     if (!SLOT_PATTERN.test(name)) return badName(c, name)
     const ifMatch = c.req.header('If-Match')
-    if (ifMatch === undefined) return apiError(c, 428, 'precondition_required', 'If-Match: "v<판>" 이 필요하다(GET 의 ETag)')
+    if (ifMatch === undefined) return apiError(c, 428, 'precondition_required', 'If-Match: "v<버전>"이 필요합니다(GET의 ETag)')
     const id = presets.customId(name)
     return c.get('org').run(async (t) => {
       await lockOrg(t, 'exclusive')
       const now = await presets.get(t, name)
-      if (!now) return apiError(c, 404, 'not_found', `사용자 프리셋이 없다: ${id}`)
+      if (!now) return apiError(c, 404, 'not_found', `사용자 프리셋이 없습니다: ${id}`)
       if (ifMatch !== etag(now.version)) return conflict(c, now.version)
       const usedBy = await presets.usedBy(t, id)
       if (usedBy.length > 0) {
         const where = usedBy.map((u) => `${u.project}/${u.profile}`).join(', ')
-        return apiError(c, 409, 'preset_in_use', `이 프리셋을 쓰는 설정이 있다: ${where}`, undefined, { extra: { usedBy } })
+        return apiError(c, 409, 'preset_in_use', `사용 중인 프리셋은 삭제할 수 없습니다: ${where}`, undefined, { extra: { usedBy } })
       }
       await presets.remove(t, name, now.version)
       return c.body(null, 204)

@@ -7,7 +7,6 @@ import { useParams } from 'react-router'
 import { apiUrl, requestList } from '../api.ts'
 import { LoadError, Loading } from '../components/feedback.tsx'
 import { OutputTag } from '../components/status.tsx'
-import { Tag } from '../components/Tag.tsx'
 import { formatSize, formatTime } from '../format.ts'
 import { PageHeader } from '../layout/PageHeader.tsx'
 import { queryKeys, seg } from '../queries.ts'
@@ -40,24 +39,24 @@ export function Outputs() {
   const outputs = useOutputs(p, true)
   const list = outputs.data
   const count = (status: OutputInfo['status']) => list?.filter((o) => o.status === status).length ?? 0
-  const polling = count('pending') > 0
+  // 0인 수는 적지 않는다.
+  const summary = (['failed', 'pending', 'done'] as const)
+    .filter((s) => count(s) > 0)
+    .map((s) => t(`outputs.${s}`, { n: count(s) }))
+    .join(' · ')
 
   return (
     <>
       <PageHeader project={p} title={t('nav.outputs')}>
-        {list && (
-          <p className="m-0 text-ui-muted">
-            {t('outputs.summary', { done: count('done'), pending: count('pending'), failed: count('failed') })}
-          </p>
-        )}
-        <p aria-live="polite" className="m-0 text-sub text-ui-warn-text">
-          {polling && t('outputs.polling')}
+        {/* 생성 중인 것이 있으면 저절로 다시 불러오므로, 바뀐 수를 소리 내어 알린다. */}
+        <p aria-live="polite" className="m-0 text-ui-muted">
+          {summary}
         </p>
       </PageHeader>
 
       {outputs.isPending && <Loading />}
       {outputs.isError && <LoadError message={outputs.error.message} busy={outputs.isFetching} onRetry={() => void outputs.refetch()} />}
-      {list && list.length === 0 && <EmptyState title={t('outputs.empty')} />}
+      {list && list.length === 0 && <EmptyState title={t('outputs.empty')}>{t('outputs.emptyHint')}</EmptyState>}
       {list &&
         [...groupOutputsByProfile(list)].map(([profile, rows]) => <ProfileGroup key={profile} project={p} profile={profile} rows={rows} />)}
     </>
@@ -100,11 +99,12 @@ function OutputCard({ project, output }: { project: string; output: OutputInfo }
             )}
           </Preview>
           <span className="font-mono wrap-anywhere">{output.id}</span>
-          <div className="flex flex-wrap items-center gap-2">
-            <OutputTag status={output.status} />
-            {output.bundle && <Tag tone="none">{t('outputs.bundle')}</Tag>}
-            {output.status !== 'done' && preview && <span className="text-sub text-ui-muted">{t('outputs.oldResult')}</span>}
-          </div>
+          {output.status !== 'done' && (
+            <div className="flex flex-wrap items-center gap-2">
+              <OutputTag status={output.status} />
+              {preview && <span className="text-sub text-ui-muted">{t('outputs.oldResult')}</span>}
+            </div>
+          )}
           {output.status === 'failed' && output.error && <p className="m-0 text-sub text-ui-danger-text">{output.error}</p>}
           {output.files.length > 0 && (
             <ul aria-label={t('outputs.files')} className="m-0 flex list-none flex-col gap-1 p-0 text-sub">

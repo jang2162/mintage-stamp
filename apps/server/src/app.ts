@@ -106,11 +106,11 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   }
   if (deps.config.webDir) app.route('/', webRoutes(deps.config.webDir))
   // 모든 오류를 ApiError 모양으로 돌려준다. 원인은 로그에만 남기고 본문에 내부 정보를 싣지 않는다.
-  app.notFound((c) => apiError(c, 404, 'not_found', `없는 경로다: ${c.req.method} ${c.req.path}`))
+  app.notFound((c) => apiError(c, 404, 'not_found', `없는 경로입니다: ${c.req.method} ${c.req.path}`))
   app.onError((err, c) => {
     if (err instanceof HTTPException && err.status < 500) return apiError(c, err.status, 'http_error', err.message)
-    log.error(`[app] ${c.req.method} ${c.req.path} 처리 중 오류 (요청 ${c.get('requestId')})`, err)
-    return apiError(c, 500, 'internal', '서버 내부 오류')
+    log.error(`[app] ${c.req.method} ${c.req.path} 처리하지 못했습니다 (요청 ${c.get('requestId')})`, err)
+    return apiError(c, 500, 'internal', '서버에 문제가 생겼습니다. 다시 시도하세요')
   })
   // 서비스의 경로가 core 의 예약 경로와 겹치면 던진다.
   checkRoutes(app)

@@ -95,7 +95,7 @@ test('form shows device and shot fields only for presets that have them', async 
   // og 는 템플릿 종류라 템플릿·배경·변수 칸이 있고, 원본 자리는 템플릿의 이미지 자리다.
   expect(within(form).getByLabelText('템플릿')).toBeTruthy()
   expect((within(form).getByLabelText('배경색') as HTMLInputElement).value).toBe('#0F172A')
-  expect(within(form).getByLabelText('logo 자리의 원본')).toBeTruthy()
+  expect(within(form).getByLabelText('logo 슬롯')).toBeTruthy()
 
   // 프리셋을 custom 으로 바꾸면 크기 칸이 생긴다.
   await user.selectOptions(within(form).getByLabelText('프리셋'), 'custom')
@@ -113,7 +113,7 @@ test('save sends If-Match of loaded version', async () => {
   await user.clear(bg)
   await user.type(bg, '#FFFFFF')
   expect(screen.getByText(/^저장하지 않은 변경 \d/)).toBeTruthy()
-  await user.click(screen.getByRole('button', { name: 'v4 로 저장' }))
+  await user.click(screen.getByRole('button', { name: '저장' }))
 
   await waitFor(() => expect(a.find('PUT', '/projects/demo/config')).toHaveLength(1))
   const [put] = a.find('PUT', '/projects/demo/config')
@@ -147,7 +147,7 @@ test('422 issue renders next to field', async () => {
 
   const form = await openProfile(user, 'og')
   await user.type(within(form).getByLabelText('배경색'), 'x')
-  await user.click(screen.getByRole('button', { name: 'v4 로 저장' }))
+  await user.click(screen.getByRole('button', { name: '저장' }))
 
   const bg = within(form).getByLabelText('배경색')
   await waitFor(() => expect(bg.getAttribute('aria-invalid')).toBe('true'))
@@ -167,7 +167,7 @@ test('412 keeps local edits and offers reload', async () => {
     'PUT /projects/demo/config': (call: Call) =>
       header(call, 'If-Match') === '"v4"'
         ? json({ version: 5, outputs: 6, queued: 1, unchanged: 5, failed: 0, removed: 0 })
-        : json({ error: { code: 'version_conflict', message: '설정 판이 바뀌었습니다' }, version: 4 }, 412),
+        : json({ error: { code: 'version_conflict', message: '설정 버전이 다릅니다' }, version: 4 }, 412),
   })
   const user = userEvent.setup()
   renderConfig()
@@ -181,26 +181,26 @@ test('412 keeps local edits and offers reload', async () => {
     version: 4,
     config: { ...CONFIG.config, profiles: { ...CONFIG.config.profiles, favicon: { preset: 'favicon' } } },
   }
-  await user.click(screen.getByRole('button', { name: 'v4 로 저장' }))
+  await user.click(screen.getByRole('button', { name: '저장' }))
 
-  const banner = await screen.findByRole('alert', { name: '판 충돌' })
-  expect(banner.textContent).toContain('다른 곳에서 바뀌었어요')
+  const banner = await screen.findByRole('alert', { name: '버전 충돌' })
+  expect(banner.textContent).toContain('다른 곳에서 설정을 변경했습니다')
   expect(banner.textContent).toContain('v4')
   expect((within(form).getByLabelText('배경색') as HTMLInputElement).value).toBe('#123456')
 
   const gets = a.find('GET', '/projects/demo/config').length
-  await user.click(within(banner).getByRole('button', { name: '다시 불러오기' }))
+  await user.click(within(banner).getByRole('button', { name: '최신 버전과 비교' }))
   await waitFor(() => expect(a.find('GET', '/projects/demo/config').length).toBeGreaterThan(gets))
 
   // 서버 판과 내 문서를 나란히 본다. 내 변경은 그대로다.
-  const compare = await screen.findByRole('region', { name: '판 비교' })
+  const compare = await screen.findByRole('region', { name: '버전 비교' })
   expect(within(compare).getByLabelText('서버 v4').textContent).toContain('favicon')
-  expect(within(compare).getByLabelText('내 문서').textContent).toContain('#123456')
+  expect(within(compare).getByLabelText('내 변경 사항').textContent).toContain('#123456')
   expect((within(screen.getByRole('region', { name: '프로필 편집' })).getByLabelText('배경색') as HTMLInputElement).value).toBe('#123456')
 
   // 내 문서로 계속하면 새 판(v4)을 If-Match 로 저장한다.
-  await user.click(within(compare).getByRole('button', { name: '내 문서로 계속' }))
-  await user.click(screen.getByRole('button', { name: 'v5 로 저장' }))
+  await user.click(within(compare).getByRole('button', { name: '내 변경 사항 사용' }))
+  await user.click(screen.getByRole('button', { name: '저장' }))
   await waitFor(() => expect(a.find('PUT', '/projects/demo/config')).toHaveLength(2))
   const [, second] = a.find('PUT', '/projects/demo/config')
   expect(header(second, 'If-Match')).toBe('"v4"')
@@ -213,7 +213,7 @@ test('json view edit round-trips to form', async () => {
   renderConfig()
   await screen.findByRole('region', { name: '프로필 목록' })
 
-  await user.click(screen.getByRole('button', { name: 'JSON 으로 보기' }))
+  await user.click(screen.getByRole('button', { name: 'JSON으로 보기' }))
   const editor = screen.getByLabelText('설정 JSON') as HTMLTextAreaElement
   const doc = JSON.parse(editor.value) as typeof CONFIG.config
   expect(doc).toEqual(CONFIG.config)
@@ -221,12 +221,12 @@ test('json view edit round-trips to form', async () => {
   // 고장 난 JSON 은 저장을 막는다.
   fireEvent.change(editor, { target: { value: '{ "locales": [' } })
   expect(screen.getByRole('alert').textContent).toContain('JSON')
-  expect((screen.getByRole('button', { name: 'v4 로 저장' }) as HTMLButtonElement).disabled).toBe(true)
-  expect((screen.getByRole('button', { name: '폼으로 보기' }) as HTMLButtonElement).disabled).toBe(true)
+  expect((screen.getByRole('button', { name: '저장' }) as HTMLButtonElement).disabled).toBe(true)
+  expect((screen.getByRole('button', { name: '양식으로 보기' }) as HTMLButtonElement).disabled).toBe(true)
 
   const edited = { ...doc, profiles: { ...doc.profiles, og: { ...doc.profiles.og, background: '#ABCDEF' } } }
   fireEvent.change(editor, { target: { value: JSON.stringify(edited, null, 2) } })
-  await user.click(screen.getByRole('button', { name: '폼으로 보기' }))
+  await user.click(screen.getByRole('button', { name: '양식으로 보기' }))
 
   const form = await openProfile(user, 'og')
   expect((within(form).getByLabelText('배경색') as HTMLInputElement).value).toBe('#ABCDEF')
@@ -234,7 +234,7 @@ test('json view edit round-trips to form', async () => {
   // 폼에서 고친 것도 JSON 보기에 그대로 보인다.
   await user.clear(within(form).getByLabelText('배경색'))
   await user.type(within(form).getByLabelText('배경색'), '#000000')
-  await user.click(screen.getByRole('button', { name: 'JSON 으로 보기' }))
+  await user.click(screen.getByRole('button', { name: 'JSON으로 보기' }))
   const again = JSON.parse((screen.getByLabelText('설정 JSON') as HTMLTextAreaElement).value) as typeof CONFIG.config
   expect(again.profiles.og.background).toBe('#000000')
   expect(a.find('PUT', '/projects/demo/config')).toHaveLength(0)
@@ -247,16 +247,16 @@ test('revert posts version with current ifMatch', async () => {
   const user = userEvent.setup()
   renderConfig()
 
-  const history = await screen.findByRole('list', { name: '판 이력' })
+  const history = await screen.findByRole('list', { name: '버전 기록' })
   const items = within(history).getAllByRole('listitem')
   expect(items).toHaveLength(3)
   // 지금 판에는 되돌리기가 없다.
   expect(within(items[0]).queryByRole('button')).toBeNull()
   expect(items[1].textContent).toContain('ci')
 
-  await user.click(within(items[1]).getByRole('button', { name: '이 판으로 되돌리기' }))
-  const dialog = screen.getByRole('dialog', { name: 'v2 로 되돌리기' })
-  await user.click(within(dialog).getByRole('button', { name: '되돌리기' }))
+  await user.click(within(items[1]).getByRole('button', { name: 'v2 버전 복원' }))
+  const dialog = screen.getByRole('dialog', { name: 'v2 버전을 복원할까요?' })
+  await user.click(within(dialog).getByRole('button', { name: '복원' }))
 
   await waitFor(() => expect(a.find('POST', '/projects/demo/config/revert')).toHaveLength(1))
   const [post] = a.find('POST', '/projects/demo/config/revert')
@@ -268,7 +268,7 @@ test('failed reload after 412 keeps the draft and offers retry', async () => {
   let failing = false
   const a = api({
     'GET /projects/demo/config': () => (failing ? json({ error: { code: 'internal', message: '서버 오류' } }, 500) : withEtag(CONFIG)),
-    'PUT /projects/demo/config': () => json({ error: { code: 'version_conflict', message: '설정 판이 바뀌었습니다' }, version: 4 }, 412),
+    'PUT /projects/demo/config': () => json({ error: { code: 'version_conflict', message: '설정 버전이 다릅니다' }, version: 4 }, 412),
   })
   const user = userEvent.setup()
   renderConfig()
@@ -277,20 +277,20 @@ test('failed reload after 412 keeps the draft and offers retry', async () => {
   const bg = within(form).getByLabelText('배경색')
   await user.clear(bg)
   await user.type(bg, '#123456')
-  await user.click(screen.getByRole('button', { name: 'v4 로 저장' }))
-  const banner = await screen.findByRole('alert', { name: '판 충돌' })
+  await user.click(screen.getByRole('button', { name: '저장' }))
+  const banner = await screen.findByRole('alert', { name: '버전 충돌' })
 
   failing = true
   const gets = a.find('GET', '/projects/demo/config').length
-  await user.click(within(banner).getByRole('button', { name: '다시 불러오기' }))
+  await user.click(within(banner).getByRole('button', { name: '최신 버전과 비교' }))
   await waitFor(() => expect(a.find('GET', '/projects/demo/config').length).toBeGreaterThan(gets))
 
   // 화면 전체가 오류로 바뀌지 않고, 초안과 충돌 배너가 그대로 남는다. 비교는 열리지 않는다.
   const loadError = await screen.findByRole('alert', { name: '불러오기 실패' })
   expect(loadError.textContent).toContain('서버 오류')
   expect((within(screen.getByRole('region', { name: '프로필 편집' })).getByLabelText('배경색') as HTMLInputElement).value).toBe('#123456')
-  expect(screen.getByRole('alert', { name: '판 충돌' })).toBeTruthy()
-  expect(screen.queryByRole('region', { name: '판 비교' })).toBeNull()
+  expect(screen.getByRole('alert', { name: '버전 충돌' })).toBeTruthy()
+  expect(screen.queryByRole('region', { name: '버전 비교' })).toBeNull()
 
   // 다시 시도가 성공하면 오류 배너가 사라진다.
   failing = false
@@ -332,15 +332,15 @@ test('shot with its own template shows that template slots and vars', async () =
   const form = await openProfile(user, 'appstore')
 
   // 장의 칸은 그 장이 쓰는 템플릿(core templateFor)의 자리·변수다.
-  expect(await within(form).findByLabelText('promo · badge 자리')).toBeTruthy()
+  expect(await within(form).findByLabelText('promo · badge 슬롯')).toBeTruthy()
   expect(within(form).getByLabelText('promo · subtitle · ko')).toBeTruthy()
-  expect(within(form).queryByLabelText('promo · screen 자리')).toBeNull()
-  expect(within(form).getByLabelText('home · screen 자리')).toBeTruthy()
-  expect(within(form).queryByLabelText('home · badge 자리')).toBeNull()
+  expect(within(form).queryByLabelText('promo · screen 슬롯')).toBeNull()
+  expect(within(form).getByLabelText('home · screen 슬롯')).toBeTruthy()
+  expect(within(form).queryByLabelText('home · badge 슬롯')).toBeNull()
   expect(within(form).queryByLabelText('home · subtitle · ko')).toBeNull()
   // 프로필 칸(모든 장의 기본값)은 장들이 쓰는 템플릿을 모두 센다.
-  expect(within(form).getByLabelText('screen 자리의 원본')).toBeTruthy()
-  expect(within(form).getByLabelText('badge 자리의 원본')).toBeTruthy()
+  expect(within(form).getByLabelText('screen 슬롯')).toBeTruthy()
+  expect(within(form).getByLabelText('badge 슬롯')).toBeTruthy()
   expect(within(form).getByLabelText('subtitle · en')).toBeTruthy()
 })
 
@@ -395,8 +395,8 @@ test('leaving with an unsaved config draft asks, a clean one does not', async ()
   form = await openProfile(user, 'og')
   await user.type(within(form).getByLabelText('배경색'), '0')
   await user.click(within(form).getByRole('link', { name: '템플릿 편집' }))
-  const dialog = await screen.findByRole('alertdialog', { name: '저장하지 않은 변경이 있어요' })
-  await user.click(within(dialog).getByRole('button', { name: '머무르기' }))
+  const dialog = await screen.findByRole('alertdialog', { name: '저장하지 않고 나갈까요?' })
+  await user.click(within(dialog).getByRole('button', { name: '계속 수정' }))
   expect(router.state.location.pathname).toBe('/p/demo/config')
   expect((screen.getByLabelText('배경색') as HTMLInputElement).value).toBe('#0F172A0')
 
@@ -416,9 +416,9 @@ test('json view saves null as null, not the server document', async () => {
   })
   const user = userEvent.setup()
   renderConfig()
-  await user.click(await screen.findByRole('button', { name: 'JSON 으로 보기' }))
+  await user.click(await screen.findByRole('button', { name: 'JSON으로 보기' }))
   fireEvent.change(screen.getByLabelText('설정 JSON'), { target: { value: 'null' } })
-  await user.click(screen.getByRole('button', { name: 'v4 로 저장' }))
+  await user.click(screen.getByRole('button', { name: '저장' }))
   await waitFor(() => expect(a.find('PUT', '/projects/demo/config')).toHaveLength(1))
   expect(body(a.find('PUT', '/projects/demo/config')[0]!)).toBeNull()
 })
@@ -427,11 +427,11 @@ test('json view follows a newer server version until it is edited', async () => 
   let current: ConfigResponse = CONFIG
   const a = api({
     'GET /projects/demo/config': () => withEtag(current),
-    'PUT /projects/demo/config': () => json({ error: { code: 'version_conflict', message: '설정 판이 바뀌었습니다' }, version: 5 }, 412),
+    'PUT /projects/demo/config': () => json({ error: { code: 'version_conflict', message: '설정 버전이 다릅니다' }, version: 5 }, 412),
   })
   const user = userEvent.setup()
   const { client } = renderConfig()
-  await user.click(await screen.findByRole('button', { name: 'JSON 으로 보기' }))
+  await user.click(await screen.findByRole('button', { name: 'JSON으로 보기' }))
   const text = () => (screen.getByLabelText('설정 JSON') as HTMLTextAreaElement).value
   const bump = async (version: number) => {
     current = { version, config: { ...CONFIG.config, profiles: { ...CONFIG.config.profiles, [`v${version}`]: { preset: 'favicon' } } } }
@@ -448,8 +448,8 @@ test('json view follows a newer server version until it is edited', async () => 
   await bump(5)
   expect(text()).toBe(`${typed},`)
   fireEvent.change(screen.getByLabelText('설정 JSON'), { target: { value: typed.replace('"ko"', '"ja"') } })
-  await user.click(screen.getByRole('button', { name: 'v5 로 저장' }))
+  await user.click(screen.getByRole('button', { name: '저장' }))
   await waitFor(() => expect(a.find('PUT', '/projects/demo/config')).toHaveLength(1))
   expect(header(a.find('PUT', '/projects/demo/config')[0]!, 'If-Match')).toBe('"v4"')
-  expect(await screen.findByRole('alert', { name: '판 충돌' })).toBeTruthy()
+  expect(await screen.findByRole('alert', { name: '버전 충돌' })).toBeTruthy()
 })

@@ -62,7 +62,6 @@ export function Login() {
               <TextInput
                 type="password"
                 autoComplete="current-password"
-                placeholder="ms_..."
                 required
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
@@ -87,7 +86,6 @@ export function Login() {
             <Link href="/llms.txt" target="_top">
               /llms.txt
             </Link>
-            {t('login.llmsAfter')}
           </p>
         </CardBody>
       </Card>

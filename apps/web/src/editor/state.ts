@@ -133,7 +133,7 @@ export function setTemplateAt(config: ProjectConfig, at: { profile: string; shot
   let next: ProfileConfig = { ...profile, template: id }
   if (profile.shots && at.shot !== undefined) {
     const i = profile.shots.findIndex((s) => s.id === at.shot)
-    if (i < 0) throw new Error(`프로필 ${at.profile} 에 없는 장입니다: ${at.shot}`)
+    if (i < 0) throw new Error(`${at.profile} 프로필에 없는 장입니다: ${at.shot}`)
     const shots = [...profile.shots]
     shots[i] = { ...shots[i]!, template: id }
     next = { ...profile, shots }

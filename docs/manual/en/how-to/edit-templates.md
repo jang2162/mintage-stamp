@@ -9,7 +9,7 @@ The editor shows one combination of profile, shot, locale and device at a time. 
 - On the **템플릿** (Templates) page, select a template.
 - On the **설정 · 프로필** (Configuration) page, select **템플릿 편집** (Edit template) next to a profile or a shot.
 
-A built-in template is read-only. Select **복제해서 편집** (Duplicate and edit) to copy it into the project.
+A built-in template is read-only. Select **복제 후 편집** (Duplicate and edit) to copy it into the project.
 
 If the shot you opened uses the built-in template, it switches to the copy when you save. A profile without shots switches as a whole. Other shots and profiles keep the built-in template.
 
@@ -19,7 +19,7 @@ If the shot you opened uses the built-in template, it switches to the copy when 
 - Add text, images, rectangles and device frames. An image shows a source slot or an uploaded asset. A rectangle takes a solid color or a linear gradient.
 - Drop an image file on the canvas to add it where you dropped it.
 - Type the text for the current shot and locale in the properties panel.
-- Fill an empty combination from the **비어 있는 조합** (Missing combinations) list. Select an entry to jump to the text field or the capture upload it needs.
+- Fill a missing text or source from the **누락된 항목** (Missing items) list. Select an entry to jump to the text field or the capture upload it needs.
 
 | Key | Action |
 | --- | --- |
@@ -30,7 +30,7 @@ If the shot you opened uses the built-in template, it switches to the copy when 
 
 ## Check the real result
 
-The canvas is an approximation. The **서버 렌더** (Server render) preview is the exact file the server will produce. It refreshes 0.5 seconds after your last change.
+The canvas is an approximation. The **미리보기** (Preview) is the exact file the server will produce. It refreshes 0.5 seconds after your last change.
 
 ## Save
 

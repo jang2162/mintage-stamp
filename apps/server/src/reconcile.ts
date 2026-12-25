@@ -134,7 +134,7 @@ export async function reconcile(t: OrgTx, deps: ReconcileDeps, project: string):
   for (const e of expanded) {
     const cause = e.templateId !== null ? loaded.errors[e.templateId] : undefined
     if (cause !== undefined && e.error !== undefined) {
-      e.error = e.error.replace(`알 수 없는 템플릿입니다: ${e.templateId}`, `템플릿을 읽을 수 없음: ${e.templateId}: ${cause}`)
+      e.error = e.error.replace(`알 수 없는 템플릿입니다: ${e.templateId}`, `템플릿을 읽을 수 없습니다: ${e.templateId}: ${cause}`)
     }
   }
   counts.outputs = expanded.length

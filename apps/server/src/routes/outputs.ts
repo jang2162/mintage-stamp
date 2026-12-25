@@ -72,11 +72,11 @@ export function outputRoutes(): Hono<AppEnv> {
     const { run, blobs } = c.get('org')
     const id = c.req.param('id')
     const name = c.req.query('name')
-    if (name === undefined) return apiError(c, 400, 'invalid_request', 'name 쿼리가 필요하다')
+    if (name === undefined) return apiError(c, 400, 'invalid_request', 'name 쿼리가 필요합니다')
     const row = await run((t) => outputs.get(t, c.req.param('p'), id))
     const file = row ? (JSON.parse(row.filesJson) as OutputFile[]).find((f) => f.name === name) : undefined
     const res = file ? blobResponse(blobs, file) : undefined
-    return res ?? apiError(c, 404, 'not_found', `산출물 파일이 없다: ${id} ${name}`)
+    return res ?? apiError(c, 404, 'not_found', `산출물 파일이 없습니다: ${id} ${name}`)
   })
 
   // CLI pull 과 화면 미리보기가 쓴다. 그 프로젝트가 쓰는 해시가 아니면 blob 이 있어도 404 다(있다는 사실도 알리지 않는다).
@@ -84,7 +84,7 @@ export function outputRoutes(): Hono<AppEnv> {
     const { run, blobs } = c.get('org')
     const hash = c.req.param('hash')
     const contentType = await run((t) => projects.blobContentType(t, c.req.param('p'), hash))
-    if (contentType === undefined || !blobs.has(hash)) return apiError(c, 404, 'not_found', `blob 이 없다: ${hash}`)
+    if (contentType === undefined || !blobs.has(hash)) return apiError(c, 404, 'not_found', `파일이 없습니다: ${hash}`)
     return immutableBlob(blobs, hash, contentType)
   })
   return app
@@ -96,7 +96,7 @@ export function blobRoutes(): Hono<AppEnv> {
   app.get('/:hash', requireScope('read', 'global-write'), (c) => {
     const { blobs } = c.get('org')
     const hash = c.req.param('hash')
-    if (!blobs.has(hash)) return apiError(c, 404, 'not_found', `blob 이 없다: ${hash}`)
+    if (!blobs.has(hash)) return apiError(c, 404, 'not_found', `파일이 없습니다: ${hash}`)
     return immutableBlob(blobs, hash, 'application/octet-stream')
   })
   return app

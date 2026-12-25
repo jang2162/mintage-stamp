@@ -20,7 +20,7 @@ export type RepoConfig = {
 const repoConfigSchema = z.strictObject({
   $schema: z.string().optional(),
   server: z.string(),
-  project: z.string().regex(PROJECT_PATTERN, '소문자·숫자·하이픈, 63자 이하'),
+  project: z.string().regex(PROJECT_PATTERN, '영문 소문자, 숫자, 하이픈(-)만 63자까지 쓸 수 있습니다'),
   capture: z.string().optional(),
   sources: z.record(z.string(), localizedString).default({}),
   outputs: z.record(z.string(), z.string()).default({}),
@@ -43,7 +43,7 @@ function crossCheck(c: RepoConfig): ConfigIssue[] {
   const add = (path: string, message: string) => issues.push({ path, message })
   const checkPath = (path: string, value: string) => {
     const problem = repoPathProblem(value)
-    if (problem) add(path, `레포 안의 상대 경로여야 합니다(${problem}): ${value}`)
+    if (problem) add(path, `저장소 안의 상대 경로여야 합니다(${problem}): ${value}`)
   }
 
   for (const [slot, value] of Object.entries(c.sources)) {

@@ -43,17 +43,17 @@ test('template preview falls back to placeholder', async () => {
 
   const banner = (await screen.findByText('builtin/banner-basic')).closest('article')!
   // 쓰는 산출물의 이미지가 있으면 그것을 쓰고 자리표시는 없다.
-  expect(within(banner).queryByRole('img', { name: '1280×320 자리표시' })).toBeNull()
+  expect(within(banner).queryByRole('img', { name: '1280×320 미리보기 없음' })).toBeNull()
   const img = within(banner).getByRole('img', { name: 'builtin/banner-basic' })
   expect(img.getAttribute('src')).toBe('/api/v1/orgs/default/projects/demo/outputs/readme-banner%2F-%2F-%2Fen/files?name=readme-banner.png')
-  expect(within(banner).getByText('쓰는 곳: readme-banner')).toBeTruthy()
+  expect(within(banner).getByText('사용 중: readme-banner')).toBeTruthy()
 
   const frame = screen.getByText('project/frame-dark').closest('article')!
   expect(within(frame).queryByRole('img', { name: 'project/frame-dark' })).toBeNull()
-  expect(within(frame).getByRole('img', { name: '1290×2796 자리표시' })).toBeTruthy()
+  expect(within(frame).getByRole('img', { name: '1290×2796 미리보기 없음' })).toBeTruthy()
 
   const og = screen.getByText('builtin/og-basic').closest('article')!
-  expect(within(og).getByText('쓰는 곳 없음')).toBeTruthy()
+  expect(within(og).queryByText(/사용 중/)).toBeNull()
 })
 
 test('template upload shows 422 issues', async () => {
@@ -75,12 +75,12 @@ test('template upload shows 422 issues', async () => {
   const user = userEvent.setup()
   renderTemplates()
 
-  const form = await screen.findByRole('form', { name: 'JSON 파일 올리기' })
+  const form = await screen.findByRole('form', { name: 'JSON 파일 업로드' })
   const file = new File(['{"size":[10,10],"layers":[{"type":"x"}]}'], 'frame-light.json', { type: 'application/json' })
   await user.upload(fileInput(form), file)
   // 이름은 파일 이름에서 채운다.
   expect((within(form).getByLabelText('템플릿 이름') as HTMLInputElement).value).toBe('frame-light')
-  await user.click(within(form).getByRole('button', { name: '올리기' }))
+  await user.click(within(form).getByRole('button', { name: '업로드' }))
 
   await waitFor(() => expect(a.find('PUT', '/projects/demo/templates/frame-light')).toHaveLength(1))
   const [put] = a.find('PUT', '/projects/demo/templates/frame-light')
@@ -103,18 +103,18 @@ test('template upload over an existing name sends its listed version', async () 
   const user = userEvent.setup()
   renderTemplates()
 
-  const form = await screen.findByRole('form', { name: 'JSON 파일 올리기' })
+  const form = await screen.findByRole('form', { name: 'JSON 파일 업로드' })
   // 목록이 뜬 뒤에 올린다.
   await screen.findByText('project/frame-dark')
   const file = new File(['{"size":[10,10],"layers":[]}'], 'frame-dark.json', { type: 'application/json' })
   await user.upload(fileInput(form), file)
-  await user.click(within(form).getByRole('button', { name: '올리기' }))
+  await user.click(within(form).getByRole('button', { name: '업로드' }))
 
   await waitFor(() => expect(a.find('PUT', '/projects/demo/templates/frame-dark')).toHaveLength(1))
   const [put] = a.find('PUT', '/projects/demo/templates/frame-dark')
   expect(new Headers(put.init.headers).get('If-Match')).toBe('"v3"')
   expect(new Headers(put.init.headers).get('If-None-Match')).toBeNull()
-  expect(await within(form).findByText('project/frame-dark 로 올렸어요(판 4).')).toBeTruthy()
+  expect(await within(form).findByText('v4: project/frame-dark 템플릿을 업로드했습니다.')).toBeTruthy()
 })
 
 const PRESETS: PresetInfo[] = builtinPresets.list().map((p) => ({ ...p, builtin: true, usedBy: [] }))
@@ -132,13 +132,13 @@ test('templates list shows shot-level usage', async () => {
   fakeApi({ 'GET /projects/demo/templates': TEMPLATES, 'GET /projects/demo/outputs': [], 'GET /presets': PRESETS })
   renderTemplates()
   const frame = (await screen.findByText('project/frame-dark')).closest('article')!
-  expect(within(frame).getByText('쓰는 곳: appstore(home, list)')).toBeTruthy()
+  expect(within(frame).getByText('사용 중: appstore(home, list)')).toBeTruthy()
   // 「편집」 은 쓰는 첫 조합으로 연다.
   const edit = within(frame).getByRole('link', { name: 'project/frame-dark 편집' })
   expect(edit.getAttribute('href')).toBe('/p/demo/templates/frame-dark/edit?profile=appstore&shot=home')
   const banner = screen.getByText('builtin/banner-basic').closest('article')!
-  // 내장 템플릿은 「복제해서 편집」 — 편집기가 먼저 복제를 묻는다.
-  expect(within(banner).getByRole('link', { name: 'builtin/banner-basic 복제해서 편집' }).getAttribute('href')).toBe(
+  // 내장 템플릿은 「복제 후 편집」 — 편집기가 먼저 복제를 묻는다.
+  expect(within(banner).getByRole('link', { name: 'builtin/banner-basic 복제 후 편집' }).getAttribute('href')).toBe(
     '/p/demo/templates/builtin/banner-basic/edit?profile=readme-banner',
   )
   // 내장 템플릿은 지울 수 없다.
@@ -166,13 +166,13 @@ test('delete in-use template shows users', async () => {
   renderTemplates()
   const frame = (await screen.findByText('project/frame-dark')).closest('article')!
   await user.click(within(frame).getByRole('button', { name: 'project/frame-dark 삭제' }))
-  const dialog = screen.getByRole('alertdialog', { name: 'project/frame-dark 삭제' })
+  const dialog = screen.getByRole('alertdialog', { name: '‘project/frame-dark’ 템플릿을 삭제할까요?' })
   await user.click(within(dialog).getByRole('button', { name: '삭제' }))
 
   await waitFor(() => expect(a.find('DELETE', '/projects/demo/templates/frame-dark')).toHaveLength(1))
   expect(header(a.find('DELETE', '/projects/demo/templates/frame-dark')[0]!, 'If-Match')).toBe('"v3"')
   const alert = await within(dialog).findByRole('alert')
-  expect(alert.textContent).toContain('쓰는 곳이 있어 지울 수 없어요')
+  expect(alert.textContent).toContain('사용 중인 템플릿은 삭제할 수 없습니다')
   // 서버가 알린 쓰는 곳을 그대로 보인다(목록의 것이 아니라).
   expect(within(alert).getByText('appstore(home, list)')).toBeTruthy()
   expect(within(alert).getByText('og')).toBeTruthy()
@@ -219,7 +219,7 @@ test('duplicate builtin puts a project copy under a new name', async () => {
   const [put] = a.find('PUT', '/projects/demo/templates/banner')
   expect(header(put!, 'If-None-Match')).toBe('*')
   expect(body(put!)).toEqual(doc)
-  expect(await screen.findByText('builtin/banner-basic 를 project/banner 로 복제했어요.')).toBeTruthy()
+  expect(await screen.findByText('템플릿을 복제했습니다: project/banner')).toBeTruthy()
 })
 
 test('duplicate onto a taken name says so', async () => {
@@ -240,7 +240,7 @@ test('duplicate onto a taken name says so', async () => {
   await user.clear(input)
   await user.type(input, 'frame-dark')
   await user.click(within(dialog).getByRole('button', { name: '복제' }))
-  expect((await within(dialog).findByRole('alert')).textContent).toBe('이미 있는 이름이에요.')
+  expect((await within(dialog).findByRole('alert')).textContent).toBe('이미 있는 이름입니다.')
 })
 
 test('new template creates an empty doc of the preset size and opens the editor', async () => {

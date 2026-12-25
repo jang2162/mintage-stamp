@@ -35,7 +35,7 @@ export class ServerLock {
       if (Date.now() >= deadline) {
         throw new Error('서버를 시작하지 못했습니다. 같은 DB를 쓰는 서버가 이미 실행 중입니다. 그 서버를 중지하고 다시 시작하세요.')
       }
-      if (!told) log.info('[server] 이전 서버가 끝나기를 기다립니다')
+      if (!told) log.info('[server] 이전 서버가 종료되기를 기다립니다')
       told = true
       await new Promise((r) => setTimeout(r, Math.min(500, waitMs)))
     }

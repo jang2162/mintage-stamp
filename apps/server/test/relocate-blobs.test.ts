@@ -150,7 +150,7 @@ describe('mintage-server', () => {
     onTestFinished(() => chmodSync(target, 0o755))
     const result = await run(['migrate'], envOf(dir, db.ownerUrl))
     expect(result.code).toBe(1)
-    expect(result.err).toContain(`${target} 에 쓸 수 없다`)
+    expect(result.err).toContain(`${target}에 쓸 수 없습니다`)
     expect(result.err).toContain(`sudo chown -R ${process.getuid!()} <폴더>`)
     await expectEmpty(pool)
   })

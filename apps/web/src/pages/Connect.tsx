@@ -164,12 +164,7 @@ function RepoConfigForm({ project, profiles, outputs }: { project: string; profi
 
   return (
     <Panel title={t('connect.preview')} className={HALF} bodyClassName="flex flex-col gap-4">
-      <div className="flex flex-wrap items-baseline gap-x-2.5">
-        <Text weight="medium">{t('connect.profiles')}</Text>
-        <Text size="sm" color="muted">
-          {t('connect.profilesHint')}
-        </Text>
-      </div>
+      <Text weight="medium">{t('connect.profiles')}</Text>
       {profiles.length === 0 ? (
         <p className="m-0 text-ui-muted">{t('connect.noProfiles')}</p>
       ) : (
@@ -198,7 +193,7 @@ function RepoConfigForm({ project, profiles, outputs }: { project: string; profi
       )}
       <div className="flex flex-wrap items-center gap-2">
         <CopyButton
-          // 내용이 바뀌면 새로 그려, 앞 내용의 「복사했어요」 가 새 내용에 남지 않게 한다.
+          // 내용이 바뀌면 새로 그려, 앞 내용의 「복사했습니다」 가 새 내용에 남지 않게 한다.
           key={json}
           value={json}
           disabled={blocked}

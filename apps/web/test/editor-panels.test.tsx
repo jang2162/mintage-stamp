@@ -91,9 +91,9 @@ async function pickLayer(user: ReturnType<typeof userEvent.setup>, name: RegExp)
 }
 
 const props = () => screen.getByRole('region', { name: '속성' })
-/** 「이 장의 캡처 올리기」 단추가 대신 누르는 파일 입력. */
+/** 「이 장의 캡처 업로드」 버튼이 대신 누르는 파일 입력. */
 const captureInput = () => {
-  expect(within(props()).getByRole('button', { name: '이 장의 캡처 올리기' })).toBeTruthy()
+  expect(within(props()).getByRole('button', { name: '이 장의 캡처 업로드' })).toBeTruthy()
   return fileInput(props())
 }
 /** 레이어 목록의 줄(고르기 버튼), 위가 앞. */
@@ -134,9 +134,9 @@ test('typed text applies without leaving the field', async () => {
   expect(document.activeElement).toBe(text)
   expect(within(screen.getByRole('region', { name: '캔버스' })).getByText('Hi')).toBeTruthy()
 
-  await user.click(screen.getByRole('button', { name: '되돌리기' }))
+  await user.click(screen.getByRole('button', { name: '실행 취소' }))
   expect((within(props()).getByLabelText('문구') as HTMLTextAreaElement).value).toBe('Shared')
-  await user.click(screen.getByRole('button', { name: '다시 하기' }))
+  await user.click(screen.getByRole('button', { name: '다시 실행' }))
   expect((within(props()).getByLabelText('문구') as HTMLTextAreaElement).value).toBe('Hi')
 
   await user.click(within(props()).getByLabelText('문구'))
@@ -153,15 +153,15 @@ test('save commits the property field being edited', async () => {
   const user = userEvent.setup()
   renderEditor('/p/demo/templates/frame/edit?profile=appstore&shot=home&locale=ko')
   await pickLayer(user, /배경/)
-  const color = within(props()).getByLabelText('색')
+  const color = within(props()).getByLabelText('색상')
   await user.clear(color)
   await user.type(color, '#112233')
   // 실제 브라우저는 꺼진 버튼의 클릭을 버린다 — 입력 중에도 저장은 켜져 있어야 하고, 칸을 떠나지 않은 채 눌러도 반영해야 한다.
   expect(isOff(screen.getByRole('button', { name: '저장' }))).toBe(false)
-  // 「저장 안 된 변경」 도 입력 중에 이미 보인다 — 누르는 사이에 나타나면 툴바가 줄바꿈돼 버튼이 mouseup 전에 자리를 옮긴다.
-  expect(screen.getByText('저장 안 된 변경')).toBeTruthy()
+  // 「저장하지 않은 변경」 도 입력 중에 이미 보인다 — 누르는 사이에 나타나면 툴바가 줄바꿈돼 버튼이 mouseup 전에 자리를 옮긴다.
+  expect(screen.getByText('저장하지 않은 변경')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: '저장' }))
-  await user.click(await screen.findByRole('button', { name: '저장하기' }))
+  await user.click(await screen.findByRole('button', { name: '저장' }))
   await waitFor(() => expect(a.find('PUT', '/projects/demo/templates/frame')).toHaveLength(1))
   expect((body(a.find('PUT', '/projects/demo/templates/frame')[0]!) as TemplateDoc).layers[0]).toMatchObject({ fill: '#112233' })
 
@@ -170,7 +170,7 @@ test('save commits the property field being edited', async () => {
   await user.clear(x)
   await user.type(x, '333')
   fireEvent.click(screen.getByRole('button', { name: '저장' }))
-  await user.click(await screen.findByRole('button', { name: '저장하기' }))
+  await user.click(await screen.findByRole('button', { name: '저장' }))
   await waitFor(() => expect(a.find('PUT', '/projects/demo/templates/frame')).toHaveLength(2))
   expect((body(a.find('PUT', '/projects/demo/templates/frame')[1]!) as TemplateDoc).layers[2]).toMatchObject({ x: 333 })
 })
@@ -187,7 +187,7 @@ test('switching combo keeps the property value being typed', async () => {
   fireEvent.change(within(bar).getByLabelText('장'), { target: { value: 'list' } })
   await waitFor(() => expect((within(bar).getByLabelText('장') as HTMLSelectElement).value).toBe('list'))
   expect((within(props()).getByLabelText('X') as HTMLInputElement).value).toBe('444')
-  expect(screen.getByText('저장 안 된 변경')).toBeTruthy()
+  expect(screen.getByText('저장하지 않은 변경')).toBeTruthy()
 })
 
 test('text field says when this locale has no text', async () => {
@@ -196,7 +196,7 @@ test('text field says when this locale has no text', async () => {
   renderEditor('/p/demo/templates/frame/edit?profile=appstore&shot=home&locale=en')
   await pickLayer(user, /title/)
   expect((within(props()).getByLabelText('문구') as HTMLTextAreaElement).value).toBe('')
-  expect(within(props()).getByText('이 언어 문구 없음')).toBeTruthy()
+  expect(within(props()).getByText('이 언어의 문구가 없습니다')).toBeTruthy()
 })
 
 test('shared text shows which shots share it', async () => {
@@ -204,20 +204,20 @@ test('shared text shows which shots share it', async () => {
   const user = userEvent.setup()
   renderEditor('/p/demo/templates/frame/edit?profile=appstore&shot=home&locale=ko')
   await pickLayer(user, /title/)
-  expect(within(props()).getByText('같은 문구를 쓰는 장: list')).toBeTruthy()
+  expect(within(props()).getByText('같은 문구를 사용하는 장: list')).toBeTruthy()
 
   // 고치면 이 장만 갈라진다.
   const text = within(props()).getByLabelText('문구')
   await user.type(text, '!')
   await user.tab()
-  expect(within(props()).queryByText(/같은 문구를 쓰는 장/)).toBeNull()
-  expect(within(props()).getByText('이 장만 쓰는 문구예요.')).toBeTruthy()
+  expect(within(props()).queryByText(/같은 문구를 사용하는 장/)).toBeNull()
+  expect(within(props()).getByText(/에만 적용됩니다/)).toBeTruthy()
 })
 
 async function saveTemplate(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: '저장' }))
   const dialog = await screen.findByRole('dialog', { name: '템플릿을 저장할까요?' })
-  await user.click(within(dialog).getByRole('button', { name: '저장하기' }))
+  await user.click(within(dialog).getByRole('button', { name: '저장' }))
 }
 
 test('gradient editor updates fill', async () => {
@@ -230,11 +230,11 @@ test('gradient editor updates fill', async () => {
   await user.clear(angle)
   await user.type(angle, '90')
   await user.tab()
-  const color2 = within(props()).getByLabelText('멈춤점 2 색')
+  const color2 = within(props()).getByLabelText('중지점 2 색상')
   await user.clear(color2)
   await user.type(color2, '#22C55E')
   await user.tab()
-  await user.click(within(props()).getByRole('button', { name: '멈춤점 더하기' }))
+  await user.click(within(props()).getByRole('button', { name: '중지점 추가' }))
 
   await saveTemplate(user)
   await waitFor(() => expect(a.find('PUT', '/projects/demo/templates/frame')).toHaveLength(1))
@@ -329,7 +329,7 @@ test('missing panel jumps to combo', async () => {
   })
   const user = userEvent.setup()
   const router = renderEditor('/p/demo/templates/frame/edit?profile=appstore&shot=home&locale=ko')
-  const panel = await screen.findByRole('region', { name: '비어 있는 조합' })
+  const panel = await screen.findByRole('region', { name: '누락된 항목' })
   const item = await within(panel).findByRole('button', { name: /list · en/ })
   expect(item.textContent).toContain('title')
   await user.click(item)
@@ -353,8 +353,8 @@ test('missing var no layer uses links to config page', async () => {
     },
   })
   renderEditor('/p/demo/templates/frame/edit?profile=appstore&shot=home&locale=ko')
-  const panel = await screen.findByRole('region', { name: '비어 있는 조합' })
-  const links = await within(panel).findAllByRole('link', { name: /설정에서 채우기/ })
+  const panel = await screen.findByRole('region', { name: '누락된 항목' })
+  const links = await within(panel).findAllByRole('link', { name: /설정에서 입력/ })
   expect(links.length).toBeGreaterThan(0)
   expect(links[0]!.getAttribute('href')).toBe('/p/demo/config')
   expect(links[0]!.textContent).toContain('subtitle')
@@ -372,8 +372,8 @@ test('missing color var links to config page', async () => {
     },
   })
   renderEditor('/p/demo/templates/frame/edit?profile=appstore&shot=home&locale=ko')
-  const panel = await screen.findByRole('region', { name: '비어 있는 조합' })
-  const links = await within(panel).findAllByRole('link', { name: /설정에서 채우기/ })
+  const panel = await screen.findByRole('region', { name: '누락된 항목' })
+  const links = await within(panel).findAllByRole('link', { name: /설정에서 입력/ })
   expect(links[0]!.getAttribute('href')).toBe('/p/demo/config')
   expect(links[0]!.textContent).toContain('bg')
 })
@@ -392,8 +392,8 @@ test('asset image switched to a slot gets a slot name the template does not use 
   const user = userEvent.setup()
   renderEditor('/p/demo/templates/frame/edit?profile=appstore&shot=home')
   await pickLayer(user, /로고/)
-  await user.selectOptions(within(props()).getByLabelText('그림'), 'slot')
-  expect((within(props()).getByLabelText('자리') as HTMLInputElement).value).toBe('image2')
+  await user.selectOptions(within(props()).getByLabelText('이미지'), 'slot')
+  expect((within(props()).getByLabelText('슬롯') as HTMLInputElement).value).toBe('image2')
 
   await saveTemplate(user)
   await waitFor(() => expect(a.find('PUT', '/projects/demo/templates/frame')).toHaveLength(1))
@@ -407,13 +407,13 @@ test('save confirm lists users and missing count', async () => {
   const user = userEvent.setup()
   renderEditor('/p/demo/templates/frame/edit?profile=appstore&shot=home')
   await pickLayer(user, /배경/)
-  await user.click(within(screen.getByRole('region', { name: '레이어' })).getByRole('button', { name: '고른 레이어 삭제' }))
+  await user.click(within(screen.getByRole('region', { name: '레이어' })).getByRole('button', { name: '삭제' }))
   await user.click(screen.getByRole('button', { name: '저장' }))
 
   const dialog = await screen.findByRole('dialog', { name: '템플릿을 저장할까요?' })
   expect(dialog.textContent).toContain('appstore(home, list)')
   // 원본 screen 은 아무 판도 없어 두 장·두 언어가 모두 비고, list 의 en 은 문구도 빈다.
-  expect(within(dialog).getByText('문구·원본이 비어 있는 조합 4개')).toBeTruthy()
+  expect(within(dialog).getByText('누락된 항목 4개')).toBeTruthy()
   expect(a.find('PUT', '/projects/demo/templates/frame')).toHaveLength(0)
 
   await user.click(within(dialog).getByRole('button', { name: '취소' }))
@@ -434,10 +434,10 @@ test('reorder by buttons is keyboard reachable', async () => {
   await user.keyboard('{Enter}')
   // 위가 앞: 배경이 한 칸 올라가 screen 위에 선다. 고른 것은 배경 그대로다.
   const names = () => rows().map((b) => b.textContent)
-  await waitFor(() => expect(names()).toEqual(['글자 · title', '사각형 · 배경', '기기 프레임 · screen']))
+  await waitFor(() => expect(names()).toEqual(['텍스트 · title', '사각형 · 배경', '기기 프레임 · screen']))
   expect(rows().find((b) => b.getAttribute('aria-pressed') === 'true')?.textContent).toBe('사각형 · 배경')
   await user.keyboard(' ')
-  expect(names()).toEqual(['사각형 · 배경', '글자 · title', '기기 프레임 · screen'])
+  expect(names()).toEqual(['사각형 · 배경', '텍스트 · title', '기기 프레임 · screen'])
 })
 
 test('opening the rename field alone is not an unsaved change', async () => {
@@ -467,8 +467,8 @@ test('layer list renames, locks, duplicates and adds layers', async () => {
   const name = within(layers).getByLabelText('레이어 이름')
   await user.type(name, '제목{Enter}')
   await user.click(within(layers).getByRole('button', { name: '잠금' }))
-  await user.click(within(layers).getByRole('button', { name: '레이어 복제' }))
-  await user.click(within(layers).getByRole('button', { name: '+ 사각형' }))
+  await user.click(within(layers).getByRole('button', { name: '복제' }))
+  await user.click(within(layers).getByRole('button', { name: '사각형' }))
 
   await saveTemplate(user)
   await waitFor(() => expect(a.find('PUT', '/projects/demo/templates/frame')).toHaveLength(1))
@@ -516,7 +516,7 @@ test('preview debounces and aborts previous', async () => {
     device: 'iphone-6.9',
     vars: { title: '안녕' },
   })
-  expect(screen.getByText('그리는 중…')).toBeTruthy()
+  expect(screen.getByText('생성 중…')).toBeTruthy()
 
   rerender(doc(3))
   act(() => vi.advanceTimersByTime(500))
@@ -533,10 +533,10 @@ test('preview shows missing inputs from header', async () => {
       }),
   })
   renderPreview({ size: [1320, 2868], layers: [] })
-  const img = await screen.findByRole('img', { name: '서버 렌더 결과' }, { timeout: 2000 })
+  const img = await screen.findByRole('img', { name: '미리보기' }, { timeout: 2000 })
   expect(img.getAttribute('src')).toBe('blob:preview')
-  expect(screen.getByText('빠진 원본: screen')).toBeTruthy()
-  expect(screen.getByText('빠진 문구: 배지,새')).toBeTruthy()
+  expect(screen.getByText('누락된 원본: screen')).toBeTruthy()
+  expect(screen.getByText('누락된 문구: 배지,새')).toBeTruthy()
 })
 
 test('preview shows why rendering failed', async () => {
@@ -544,5 +544,5 @@ test('preview shows why rendering failed', async () => {
     'POST /projects/demo/render': () => json({ error: { code: 'missing_glyph', message: 'Pretendard 에 없는 글자: 你' } }, 422),
   })
   renderPreview({ size: [1320, 2868], layers: [] })
-  expect(await screen.findByText('그리지 못했어요: Pretendard 에 없는 글자: 你', {}, { timeout: 2000 })).toBeTruthy()
+  expect(await screen.findByText('미리보기를 만들지 못했습니다. Pretendard 에 없는 글자: 你', {}, { timeout: 2000 })).toBeTruthy()
 })

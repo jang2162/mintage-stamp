@@ -245,7 +245,7 @@ describe('sources', () => {
     const newlyFailed = after.filter((o) => o.status === 'failed' && okBefore.has(o.id))
     expect(newlyFailed.map((o) => o.id)).toEqual(expect.arrayContaining((await favicons()).map((o) => o.id)))
     expect((await favicons()).length).toBeGreaterThan(0)
-    for (const o of newlyFailed) expect(o.error).toContain('원본 logo 이 없습니다')
+    for (const o of newlyFailed) expect(o.error).toContain('logo 원본이 없습니다')
     // screen-home 만 쓰는 산출물은 그대로다.
     expect(after.some((o) => o.status === 'pending')).toBe(true)
     // 실패한 산출물의 대기 작업은 닫힌다.

@@ -5,7 +5,7 @@ Use one name for one thing in every document. Screen names follow the web admin,
 | English | 한국어 | Meaning |
 | --- | --- | --- |
 | source | 원본 | An image you upload, such as a logo or a screenshot |
-| slot | 자리 | The name a source is stored under, such as `logo` |
+| slot | 슬롯 | The name a source is stored under, such as `logo` |
 | output | 산출물 | What the server renders for one combination of profile, shot, device and locale |
 | preset | 프리셋 | The sizes and formats a channel requires, such as `web/og` |
 | profile | 프로필 | A named use of a preset in a project |
@@ -15,7 +15,7 @@ Use one name for one thing in every document. Screen names follow the web admin,
 | device | 기기 | A device size in a preset, such as `iphone-6.9` |
 | project | 프로젝트 | The unit on the server that owns sources, a configuration, templates and outputs |
 | project configuration | 프로젝트 설정 | The locales and profiles of a project, kept on the server |
-| version | 판 | The number that goes up each time a configuration, template or source changes |
+| version | 버전 | The number that goes up each time a configuration, template or source changes |
 | lock file | 잠금 파일 | `mintage-lock.json`, the record of downloaded files |
 | admin token | 관리 토큰 | The server operator's token, `MINTAGE_ADMIN_TOKEN` |
 | web admin | 웹 관리 화면 | The screens at the server's address |

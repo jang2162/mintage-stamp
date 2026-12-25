@@ -54,7 +54,7 @@ export async function unknownAssets(t: OrgTx, project: string, doc: TemplateDoc)
   const issues: ConfigIssue[] = []
   doc.layers.forEach((l, i) => {
     if (l.type === 'image' && l.asset !== undefined && !known.has(l.asset)) {
-      issues.push({ path: `layers.${i}.asset`, message: `이 프로젝트에 없는 자산이다: ${l.asset}` })
+      issues.push({ path: `layers.${i}.asset`, message: `이 프로젝트에 없는 파일입니다: ${l.asset}` })
     }
   })
   return issues
@@ -101,17 +101,17 @@ function respond(c: Context<AppEnv>, project: string, name: string, result: Save
   if (result.ok) return c.json(result.body, result.created ? 201 : 200, { ETag: etag(result.body.version) })
   if ('conflict' in result) {
     const message = result.create
-      ? `템플릿 ${PROJECT}${name} 이 이미 있다(판 ${result.conflict}). 고치려면 If-Match: "v<판>" 으로 보낸다`
+      ? `이미 있는 템플릿입니다: ${PROJECT}${name} (버전 ${result.conflict}). 수정하려면 If-Match: "v<버전>"을 보내세요`
       : result.conflict === 0
-        ? `템플릿 ${PROJECT}${name} 이 없다. 만들려면 If-None-Match: * 로 보낸다`
-        : `템플릿의 현재 판은 ${result.conflict} 이다. 다시 받아 고친 뒤 저장한다`
+        ? `템플릿이 없습니다: ${PROJECT}${name}. 만들려면 If-None-Match: *를 보내세요`
+        : `다른 곳에서 템플릿을 변경했습니다(현재 버전 ${result.conflict}). 다시 불러온 뒤 저장하세요`
     return versionConflict(c, result.conflict, message)
   }
-  return apiError(c, 422, 'invalid_template', '템플릿이 올바르지 않다', result.issues)
+  return apiError(c, 422, 'invalid_template', '템플릿이 올바르지 않습니다', result.issues)
 }
 
-const badName = (c: Context<AppEnv>, name: string) => apiError(c, 400, 'invalid_request', `템플릿 이름이 올바르지 않다: ${name}`)
-const notFound = (c: Context<AppEnv>, name: string) => apiError(c, 404, 'not_found', `템플릿이 없다: ${PROJECT}${name}`)
+const badName = (c: Context<AppEnv>, name: string) => apiError(c, 400, 'invalid_request', `템플릿 이름이 올바르지 않습니다: ${name}`)
+const notFound = (c: Context<AppEnv>, name: string) => apiError(c, 404, 'not_found', `템플릿이 없습니다: ${PROJECT}${name}`)
 
 /** 저장된 판의 바이트(정규화한 JSON). blob 이 사라졌으면 undefined. */
 function templateBytes(c: Context<AppEnv>, hash: string): Uint8Array<ArrayBuffer> | undefined {
@@ -171,11 +171,11 @@ export function templateRoutes(): Hono<AppEnv> {
     const ifMatch = c.req.header('If-Match')
     const create = c.req.header('If-None-Match') === '*'
     if (ifMatch === undefined && !create) {
-      return apiError(c, 428, 'precondition_required', '만들기는 If-None-Match: *, 고치기는 If-Match: "v<판>" 이 필요하다')
+      return apiError(c, 428, 'precondition_required', '만들 때는 If-None-Match: *, 수정할 때는 If-Match: "v<버전>"이 필요합니다')
     }
     const json = await bodyJson(c)
     if (json === undefined) {
-      return apiError(c, 422, 'invalid_template', '본문이 JSON 이 아니다', [{ path: '', message: 'JSON 을 읽을 수 없습니다' }])
+      return apiError(c, 422, 'invalid_template', 'JSON 형식이 올바르지 않습니다', [{ path: '', message: 'JSON을 읽을 수 없습니다' }])
     }
     const pre: Precondition = ifMatch !== undefined ? { ifMatch } : { create: true }
     const project = c.req.param('p')
@@ -198,10 +198,10 @@ export function templateRoutes(): Hono<AppEnv> {
     const name = c.req.param('name')
     const v = c.req.param('v')
     if (!SLOT_PATTERN.test(name)) return badName(c, name)
-    if (!/^[1-9][0-9]{0,8}$/.test(v)) return apiError(c, 400, 'invalid_request', `판 번호가 올바르지 않다: ${v}`)
+    if (!/^[1-9][0-9]{0,8}$/.test(v)) return apiError(c, 400, 'invalid_request', `버전 번호가 올바르지 않습니다: ${v}`)
     const row = await c.get('org').run((t) => templates.getVersion(t, c.req.param('p'), name, Number(v)))
     const bytes = row && templateBytes(c, row.hash)
-    if (!row || !bytes) return apiError(c, 404, 'not_found', `템플릿 판이 없다: ${PROJECT}${name} v${v}`)
+    if (!row || !bytes) return apiError(c, 404, 'not_found', `템플릿 버전이 없습니다: ${PROJECT}${name} v${v}`)
     return c.body(bytes, 200, JSON_TYPE)
   })
 
@@ -211,12 +211,12 @@ export function templateRoutes(): Hono<AppEnv> {
     const name = c.req.param('name')
     if (!SLOT_PATTERN.test(name)) return badName(c, name)
     const parsed = RevertBody.safeParse(await bodyJson(c))
-    if (!parsed.success) return apiError(c, 400, 'invalid_request', '본문은 { version: 판 번호, ifMatch: "v<판>" } 이다')
+    if (!parsed.success) return apiError(c, 400, 'invalid_request', '본문은 { version: 버전 번호, ifMatch: "v<버전>" }이어야 합니다')
     const { version, ifMatch } = parsed.data
-    if (ifMatch === undefined) return apiError(c, 428, 'precondition_required', 'ifMatch: "v<판>" 이 필요하다(GET 의 ETag)')
+    if (ifMatch === undefined) return apiError(c, 428, 'precondition_required', 'ifMatch: "v<버전>"이 필요합니다(GET의 ETag)')
     const old = await c.get('org').run((t) => templates.getVersion(t, project, name, version))
     const bytes = old && templateBytes(c, old.hash)
-    if (!old || !bytes) return apiError(c, 404, 'not_found', `템플릿 판이 없다: ${PROJECT}${name} v${version}`)
+    if (!old || !bytes) return apiError(c, 404, 'not_found', `템플릿 버전이 없습니다: ${PROJECT}${name} v${version}`)
     return respond(c, project, name, await save(c, project, name, { ifMatch }, JSON.parse(new TextDecoder().decode(bytes))))
   })
 
@@ -226,19 +226,19 @@ export function templateRoutes(): Hono<AppEnv> {
     const name = c.req.param('name')
     if (!SLOT_PATTERN.test(name)) return badName(c, name)
     const ifMatch = c.req.header('If-Match')
-    if (ifMatch === undefined) return apiError(c, 428, 'precondition_required', 'If-Match: "v<판>" 이 필요하다(GET 의 ETag)')
+    if (ifMatch === undefined) return apiError(c, 428, 'precondition_required', 'If-Match: "v<버전>"이 필요합니다(GET의 ETag)')
     const res = await writeProject(c.get('org'), project, async (t) => {
       const now = await templates.get(t, project, name)
       if (!now) return notFound(c, name)
       if (ifMatch !== etag(now.version)) {
-        return versionConflict(c, now.version, `템플릿의 현재 판은 ${now.version} 이다. 다시 받아 확인한 뒤 지운다`)
+        return versionConflict(c, now.version, `다른 곳에서 템플릿을 변경했습니다(현재 버전 ${now.version}). 다시 확인한 뒤 삭제하세요`)
       }
       // 프리셋과 무관하게 글자 그대로의 참조를 센다(설정 검증과 같은 기준). 읽다가 실패하면 삼키지 않는다 — 500 으로 롤백된다.
       const stored = await configs.current(t, project)
       const usedBy = stored ? templateReferences(JSON.parse(stored.json) as ProjectConfig, `${PROJECT}${name}`) : []
       if (usedBy.length > 0) {
         const where = usedBy.map((u) => (u.shots ? `${u.profile}(${u.shots.join(', ')})` : u.profile)).join(', ')
-        return apiError(c, 409, 'template_in_use', `이 템플릿을 쓰는 프로필이 있다: ${where}`, undefined, { extra: { usedBy } })
+        return apiError(c, 409, 'template_in_use', `사용 중인 템플릿은 삭제할 수 없습니다: ${where}`, undefined, { extra: { usedBy } })
       }
       // 쓰는 곳이 없으니 산출물의 지문은 그대로다 — 재조정하지 않는다.
       await templates.remove(t, project, name)
@@ -254,7 +254,7 @@ export function builtinTemplateRoutes(): Hono<AppEnv> {
   const app = new Hono<AppEnv>()
   app.get('/builtin/:name', requireScope('read', 'global-read'), (c) => {
     const id = `${BUILTIN}${c.req.param('name')}`
-    if (!Object.hasOwn(builtinTemplates, id)) return apiError(c, 404, 'not_found', `내장 템플릿이 없다: ${id}`)
+    if (!Object.hasOwn(builtinTemplates, id)) return apiError(c, 404, 'not_found', `내장 템플릿이 없습니다: ${id}`)
     return c.json(builtinTemplates[id])
   })
   return app

@@ -26,7 +26,7 @@ After more than 10 failed attempts in a minute, sign-in from that address is blo
 | **설정 · 프로필** (Configuration) | Edit locales and profiles |
 | **산출물** (Outputs) | Watch outputs render and open the files |
 | **템플릿** (Templates) | Manage templates and open the editor |
-| **레포 연결** (Connect a repo) | Copy a ready `mintage.json` |
+| **저장소 연결** (Connect a repository) | Copy a ready `mintage.json` |
 
 ## Issue a token
 

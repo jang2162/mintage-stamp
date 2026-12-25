@@ -30,7 +30,7 @@ export function orgResource({ orgOf, resolveOrg }: OrgAccess, routes: Routes[]):
   const checkOrg: MiddlewareHandler<AppEnv> = async (c, next) => {
     const orgId = resolveOrg(c.req.param('orgSlug') ?? '')
     // 다른 404 와 구별되지 않게 한다. 조직이 있는지 알려 주지 않는다.
-    if (!orgId) return apiError(c, 404, 'not_found', '찾을 수 없습니다.')
+    if (!orgId) return apiError(c, 404, 'not_found', '찾을 수 없습니다')
     c.set('org', orgOf(orgId))
     await next()
   }

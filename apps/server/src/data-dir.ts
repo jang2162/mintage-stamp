@@ -17,8 +17,8 @@ export function prepareDataDir(dataDir: string): void {
     if (existsSync(inner)) accessSync((target = inner), constants.W_OK | constants.X_OK)
   } catch {
     const uid = process.getuid?.() ?? '?'
-    const message = `${target} 에 쓸 수 없다(프로세스 uid ${uid} 에 쓰기 권한을 준다)`
+    const message = `${target}에 쓸 수 없습니다. 프로세스(uid ${uid})에 쓰기 권한을 주세요.`
     const fix = `컨테이너라면 이 폴더에 연결한 호스트 폴더에서 sudo chown -R ${uid} <폴더>를 실행하고 다시 시작하세요.`
-    throw new ConfigError([{ key: 'MINTAGE_DATA_DIR', message: `${message}. ${fix}` }])
+    throw new ConfigError([{ key: 'MINTAGE_DATA_DIR', message: `${message} ${fix}` }])
   }
 }

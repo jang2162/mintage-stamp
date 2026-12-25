@@ -85,18 +85,18 @@ function passesCsrf(c: Context<AppEnv>): boolean {
 async function authenticate(c: Context<AppEnv>): Promise<Principal | Response> {
   const auth = c.req.header('Authorization')
   if (auth === undefined) {
-    if (!(await hasValidSession(c))) return apiError(c, 401, 'unauthorized', '인증이 필요하다')
+    if (!(await hasValidSession(c))) return apiError(c, 401, 'unauthorized', '로그인이 필요합니다')
     if (c.req.method !== 'GET' && c.req.method !== 'HEAD' && !passesCsrf(c)) {
-      return apiError(c, 403, 'csrf', '웹 화면에서 보낸 요청이 아니다')
+      return apiError(c, 403, 'csrf', '웹 화면에서 보낸 요청이 아닙니다')
     }
     return { scope: 'admin', row: undefined }
   }
   const token = /^Bearer (\S+)$/.exec(auth)?.[1]
-  if (!token) return apiError(c, 401, 'unauthorized', '인증이 필요하다')
+  if (!token) return apiError(c, 401, 'unauthorized', '로그인이 필요합니다')
   const { config, tokens } = c.get('deps')
   if (safeEqual(token, config.adminToken)) return { scope: 'admin', row: undefined }
   const row = await tokens.find(sha256Token(token))
-  return row ? { scope: row.scope, row } : apiError(c, 401, 'unauthorized', '토큰이 올바르지 않다')
+  return row ? { scope: row.scope, row } : apiError(c, 401, 'unauthorized', '토큰이 올바르지 않습니다')
 }
 
 /** 로그인만 본다. 새 주소에서 조직을 확인하기 전에 건다. */
@@ -118,12 +118,12 @@ export function requireScope(need: Scope, target: Target): MiddlewareHandler<App
     const project = row?.project ?? null
     // 프로젝트가 맞지 않으면 범위와 상관없이 거부한다(남의 프로젝트에 무엇이 되는지 알리지 않는다).
     if (project !== null) {
-      if (target === 'global-write') return apiError(c, 403, 'forbidden_project', '모든 프로젝트 토큰이 필요하다')
+      if (target === 'global-write') return apiError(c, 403, 'forbidden_project', '모든 프로젝트에 쓸 수 있는 토큰이 필요합니다')
       if (target === 'project' && c.req.param('p') !== project) {
-        return apiError(c, 403, 'forbidden_project', `이 토큰은 ${project} 프로젝트 전용이다`)
+        return apiError(c, 403, 'forbidden_project', `이 토큰은 ${project} 프로젝트에만 쓸 수 있습니다`)
       }
     }
-    if (!scopeAllows(scope, need)) return apiError(c, 403, 'forbidden', `${need} 범위가 필요하다`)
+    if (!scopeAllows(scope, need)) return apiError(c, 403, 'forbidden', `${need} 범위의 토큰이 필요합니다`)
     if (row && needsTouch(row)) await c.get('deps').tokens.touch(row)
     c.set('tokenId', row?.id ?? null)
     c.set('tokenProject', project)

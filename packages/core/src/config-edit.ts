@@ -18,9 +18,9 @@ function profileOf(config: ProjectConfig, name: string): ProfileConfig {
 
 function shotIndex(profile: ProfileConfig, profileName: string, shot: string | undefined): number {
   if (!profile.shots) return -1
-  if (shot === undefined) throw new Error(`프로필 ${profileName} 은 장이 있어 장을 골라야 합니다`)
+  if (shot === undefined) throw new Error(`${profileName} 프로필의 장을 선택하세요`)
   const i = profile.shots.findIndex((s) => s.id === shot)
-  if (i < 0) throw new Error(`프로필 ${profileName} 에 없는 장입니다: ${shot}`)
+  if (i < 0) throw new Error(`${profileName} 프로필에 없는 장입니다: ${shot}`)
   return i
 }
 
@@ -72,7 +72,7 @@ export function setShotSource(
 ): { config: ProjectConfig; sourceName: string } {
   const profile = profileOf(config, at.profile)
   const i = shotIndex(profile, at.profile, at.shot)
-  if (i < 0) throw new Error(`프로필 ${at.profile} 에는 장이 없습니다`)
+  if (i < 0) throw new Error(`${at.profile} 프로필에는 장이 없습니다`)
   const shot = profile.shots![i]!
   const existing = shot.sources?.[at.slot]
   if (existing !== undefined) return { config, sourceName: existing }

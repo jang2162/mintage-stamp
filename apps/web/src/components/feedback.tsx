@@ -61,7 +61,7 @@ export function IssueList({ issues }: { issues: { path: string; message: string 
     <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-sub">
       {issues.map((i, n) => (
         <li key={n} className="wrap-anywhere">
-          <span className="font-mono">{i.path || '/'}</span> — {i.message}
+          <span className="font-mono">{i.path || '/'}</span>: {i.message}
         </li>
       ))}
     </ul>

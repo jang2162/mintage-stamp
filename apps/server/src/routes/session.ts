@@ -41,14 +41,14 @@ export function sessionRoutes(): Hono<AppEnv> {
 
   app.post('/api/v1/session', async (c) => {
     const ip = clientIp(c)
-    if (limiter.blocked(ip)) return apiError(c, 429, 'too_many_attempts', '로그인 실패가 너무 많다. 1분 뒤 다시 시도한다')
+    if (limiter.blocked(ip)) return apiError(c, 429, 'too_many_attempts', '로그인에 너무 많이 실패했습니다. 1분 뒤에 다시 시도하세요')
     const parsed = Body.safeParse(await c.req.json().catch(() => undefined))
-    if (!parsed.success) return apiError(c, 400, 'invalid_request', 'token(문자열)과 remember(불리언)이 필요하다')
+    if (!parsed.success) return apiError(c, 400, 'invalid_request', 'token(문자열)과 remember(불리언)이 필요합니다')
     const { config, server } = c.get('deps')
     // 웹은 관리 화면이라 관리 토큰으로만 들어온다. 일반 토큰이 유효해도 401 이다.
     if (!safeEqual(parsed.data.token, config.adminToken)) {
       limiter.fail(ip)
-      return apiError(c, 401, 'unauthorized', '관리 토큰이 아니다')
+      return apiError(c, 401, 'unauthorized', '관리 토큰이 올바르지 않습니다')
     }
     const id = randomBytes(32).toString('base64url')
     const now = new Date()

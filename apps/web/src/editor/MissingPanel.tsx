@@ -36,37 +36,31 @@ export function MissingPanel({
       }
       bodyClassName="flex flex-col gap-3"
     >
-      {items.length === 0 ? (
-        <p className="m-0 text-ui-muted">{t('editor.missingNone')}</p>
-      ) : (
-        <>
-          <p className="m-0 text-ui-muted">{t('editor.missingHint')}</p>
-          <List wrap flush>
-            {items.map((m) => {
-              const unseen = m.vars.filter((v) => !layerVars.includes(v))
-              return (
-                <ListItem
-                  key={comboName(m)}
-                  title={<span className="font-mono">{comboName(m)}</span>}
-                  onClick={() => onPick(m)}
-                  action={
-                    unseen.length > 0 && (
-                      <Link size="sm" href={`/p/${seg(project)}/config`}>
-                        {t('editor.missingConfig', { names: unseen.join(', ') })}
-                      </Link>
-                    )
-                  }
-                >
-                  <span className="flex flex-wrap gap-x-3 text-ui-warn-text">
-                    {m.vars.length > 0 && <span>{t('editor.missingVars', { names: m.vars.join(', ') })}</span>}
-                    {m.slots.length > 0 && <span>{t('editor.missingSlots', { names: m.slots.join(', ') })}</span>}
-                  </span>
-                </ListItem>
-              )
-            })}
-          </List>
-        </>
-      )}
+      <p className="m-0 text-ui-muted">{t('editor.missingHint')}</p>
+      <List wrap flush>
+        {items.map((m) => {
+          const unseen = m.vars.filter((v) => !layerVars.includes(v))
+          return (
+            <ListItem
+              key={comboName(m)}
+              title={<span className="font-mono">{comboName(m)}</span>}
+              onClick={() => onPick(m)}
+              action={
+                unseen.length > 0 && (
+                  <Link size="sm" href={`/p/${seg(project)}/config`}>
+                    {t('editor.missingConfig', { names: unseen.join(', ') })}
+                  </Link>
+                )
+              }
+            >
+              <span className="flex flex-wrap gap-x-3 text-ui-warn-text">
+                {m.vars.length > 0 && <span>{t('editor.missingVars', { names: m.vars.join(', ') })}</span>}
+                {m.slots.length > 0 && <span>{t('editor.missingSlots', { names: m.slots.join(', ') })}</span>}
+              </span>
+            </ListItem>
+          )
+        })}
+      </List>
     </Panel>
   )
 }

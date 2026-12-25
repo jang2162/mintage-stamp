@@ -64,7 +64,7 @@ export function resolveOutputPath(
 }
 
 /**
- * init 과 웹의 「레포 연결」이 함께 내는 제안 경로. 결과는 resolveOutputPath 로 오류 없이 풀려야 한다(테스트가 지킨다).
+ * init 과 웹의 「저장소 연결」이 함께 내는 제안 경로. 결과는 resolveOutputPath 로 오류 없이 풀려야 한다(테스트가 지킨다).
  * format 은 OutputInfo.format 이다 — 묶음이면 쓰지 않는다.
  */
 export function suggestOutputPath(profile: string, info: { bundle: boolean; format: string | null; axes: OutputAxes }): string {
@@ -90,7 +90,7 @@ export function groupOutputsByProfile(outputs: OutputInfo[]): Map<string, Output
 }
 
 /**
- * 서버 산출물로 프로필마다 받을 경로를 제안한다. CLI init 과 웹의 「레포 연결」이 같은 결과를 내야 해서 여기 둔다.
+ * 서버 산출물로 프로필마다 받을 경로를 제안한다. CLI init 과 웹의 「저장소 연결」이 같은 결과를 내야 해서 여기 둔다.
  * 전개에 성공한 산출물(지문이 있음)이 하나도 없는 프로필은 원본이 없어 아직 만들 수 없는 것이라 결과에 넣지 않는다.
  * 축은 실패한 행까지 포함해 센다 — 원본이 일부 언어만 있어도 받을 경로는 모든 언어를 담아야 한다.
  */

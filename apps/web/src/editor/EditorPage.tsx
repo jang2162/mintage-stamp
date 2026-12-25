@@ -168,7 +168,7 @@ function comboSearch(combo: Combo): URLSearchParams {
   return s
 }
 
-/** held: 설정에 바뀐 것이 있었는데 템플릿이 실패해 보내지 않았다 — 「바뀐 것 없음」 이 아니라 「보류」 로 알린다. */
+/** held: 설정에 바뀐 것이 있었는데 템플릿이 실패해 보내지 않았다 — 「변경 없음」 이 아니라 「보류」 로 알린다. */
 function resultText(r: SaveResult, held: boolean): string | null {
   const outcome = (o: SaveResult['template'], kind: Kind) =>
     kind === 'config' && held && o === 'skipped' ? t('editor.outcome.held') : t(`editor.outcome.${o}` as StringKey)
@@ -467,7 +467,9 @@ function Editor(props: {
           </div>
         </div>
 
-        {used && missing && <MissingPanel project={project} items={missing} layerVars={textLayerVars(state.template)} onPick={jumpTo} />}
+        {used && missing && missing.length > 0 && (
+          <MissingPanel project={project} items={missing} layerVars={textLayerVars(state.template)} onPick={jumpTo} />
+        )}
 
         {confirming && (
           <ConfirmDialog
@@ -483,8 +485,6 @@ function Editor(props: {
               <Alert color="warn" title={t('editor.confirmMissing', { n: missing.length })}>
                 {t('editor.confirmMissingHint')}
               </Alert>
-            ) : missing ? (
-              <p className="m-0 text-ui-muted">{t('editor.confirmNoMissing')}</p>
             ) : null}
           </ConfirmDialog>
         )}
@@ -492,7 +492,6 @@ function Editor(props: {
         {asking && (
           <DuplicateDialog
             project={project}
-            id={id}
             name={name}
             template={state.template}
             combo={used && combo.profile ? combo : null}
@@ -600,14 +599,13 @@ function Compare(props: { kind: Kind; version: number; server: unknown; mine: un
 
 function DuplicateDialog(props: {
   project: string
-  id: string
   name: string
   template: TemplateDoc
   combo: Combo | null
   onDone: (name: string) => void
   onDecline: () => void
 }) {
-  const { project, id, name, template, combo, onDone, onDecline } = props
+  const { project, name, template, combo, onDone, onDecline } = props
   const [typed, setTyped] = useState<string | null>(null)
   // 저장하지 않고 떠난 복제본이 남아 있으면 같은 기본 이름이 거부된다. 목록을 받으면 빈 이름으로 바꾼다(사람이 친 뒤에는 그대로).
   const templates = useQuery({
@@ -649,7 +647,7 @@ function DuplicateDialog(props: {
       onSubmit={() => void submit()}
       onClose={onDecline}
     >
-      <p className="m-0 text-ui-muted">{where ? t('editor.duplicateBody', { id, where }) : t('editor.duplicateBodyUnused', { id })}</p>
+      <p className="m-0 text-ui-muted">{where ? t('editor.duplicateBody', { where }) : t('editor.duplicateBodyUnused')}</p>
       <Field label={t('editor.duplicateName')} isInvalid={problem !== null} errorMessage={problem && <FieldError>{problem}</FieldError>}>
         <TextInput
           autoFocus

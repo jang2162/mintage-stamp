@@ -1,7 +1,7 @@
-import { Button, Card, CardBody, ConfirmDialog, EmptyState, Field, Link, List, ListItem, Stat, TextInput } from '@develma/ui'
+import { Button, ConfirmDialog, EmptyState, Field, Link, List, ListItem, TextInput } from '@develma/ui'
 import type { ProjectDetail } from '@mintage/core/light'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useId, useRef, useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 
 import { ApiRequestError, request } from '../api.ts'
@@ -11,17 +11,9 @@ import { JobTag } from '../components/status.tsx'
 import { formatTime } from '../format.ts'
 import { PageHeader, pageTitle } from '../layout/PageHeader.tsx'
 import { queryKeys, seg } from '../queries.ts'
-import { t, type StringKey } from '../strings.ts'
+import { t } from '../strings.ts'
 
-const SHORTCUTS: { sub: string; label: StringKey }[] = [
-  { sub: '/sources', label: 'nav.sources' },
-  { sub: '/config', label: 'nav.config' },
-  { sub: '/outputs', label: 'nav.outputs' },
-  { sub: '/templates', label: 'nav.templates' },
-  { sub: '/connect', label: 'nav.connect' },
-]
-
-/** 개요: 산출물 상태 요약, 최근 작업(실패면 이유까지), 프로젝트 화면 바로가기. */
+/** 개요: 볼 것이 있는 산출물 수, 최근 작업(실패면 이유까지), 프로젝트 삭제. */
 export function Overview() {
   const p = useParams().p!
   const base = `/p/${seg(p)}`
@@ -29,8 +21,6 @@ export function Overview() {
     queryKey: queryKeys.project(p),
     queryFn: () => request<ProjectDetail>('GET', `/projects/${seg(p)}`),
   })
-  const summaryId = useId()
-  const shortcutsId = useId()
   const [deleting, setDeleting] = useState(false)
   const d = detail.data
 
@@ -47,56 +37,29 @@ export function Overview() {
             <Button href={`${base}/config`}>{t('overview.editConfig')}</Button>
           </>
         }
-      />
+      >
+        {d && <Summary detail={d} outputsPath={`${base}/outputs`} />}
+      </PageHeader>
 
       {detail.isPending && <Loading />}
       {detail.isError && <LoadError message={detail.error.message} busy={detail.isFetching} onRetry={() => void detail.refetch()} />}
 
       {d && (
         <>
-          <section aria-labelledby={summaryId} className="flex flex-col gap-3">
-            <h2 id={summaryId} className="sr-only">
-              {t('overview.summary')}
-            </h2>
-            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-              <Summary label={t('overview.done')} value={String(d.outputs.done)} />
-              <Summary label={t('overview.pending')} value={String(d.outputs.pending)} tone={d.outputs.pending > 0 ? 'wait' : undefined} />
-              <Summary label={t('overview.failed')} value={String(d.outputs.failed)} tone={d.outputs.failed > 0 ? 'bad' : undefined} />
-              <Summary label={t('overview.configVersion')} value={`v${d.configVersion}`} />
-            </div>
-            <p className="m-0 text-sub text-ui-muted">{t('overview.slots', { n: d.sourceSlots, time: formatTime(d.updatedAt) })}</p>
-          </section>
-
-          <div className="flex flex-wrap gap-4">
-            <Panel
-              title={t('overview.recentJobs')}
-              actions={<Link href={`${base}/outputs`}>{t('overview.allOutputs')}</Link>}
-              className="min-w-0 flex-[2_1_520px] max-sm:basis-full"
-            >
-              <List wrap divider flush emptyState={<EmptyState title={t('overview.noJobs')} />}>
-                {d.recentJobs.map((job, i) => (
-                  <ListItem
-                    key={`${job.outputId}-${i}`}
-                    title={<span className="font-mono">{job.outputId}</span>}
-                    action={<JobTag status={job.status} />}
-                  >
-                    {formatTime(job.updatedAt)}
-                    {job.error && <span className="block text-ui-danger-text">{job.error}</span>}
-                  </ListItem>
-                ))}
-              </List>
-            </Panel>
-
-            <nav aria-labelledby={shortcutsId} className="flex min-w-0 flex-[1_1_240px]">
-              <Panel title={t('overview.shortcuts')} titleId={shortcutsId} className="w-full">
-                <List flush>
-                  {SHORTCUTS.map((s) => (
-                    <ListItem key={s.sub} href={`${base}${s.sub}`} title={t(s.label)} />
-                  ))}
-                </List>
-              </Panel>
-            </nav>
-          </div>
+          <Panel title={t('overview.recentJobs')} actions={<Link href={`${base}/outputs`}>{t('overview.allOutputs')}</Link>}>
+            <List wrap divider flush emptyState={<EmptyState title={t('overview.noJobs')} />}>
+              {d.recentJobs.map((job, i) => (
+                <ListItem
+                  key={`${job.outputId}-${i}`}
+                  title={<span className="font-mono">{job.outputId}</span>}
+                  action={<JobTag status={job.status} />}
+                >
+                  {formatTime(job.updatedAt)}
+                  {job.error && <span className="block text-ui-danger-text">{job.error}</span>}
+                </ListItem>
+              ))}
+            </List>
+          </Panel>
 
           <Panel
             title={t('overview.danger')}
@@ -105,9 +68,7 @@ export function Overview() {
                 {t('overview.delete')}
               </Button>
             }
-          >
-            <p className="m-0 text-ui-muted">{t('overview.deleteTokens')}</p>
-          </Panel>
+          />
         </>
       )}
       {deleting && <DeleteProjectDialog project={p} onClose={() => setDeleting(false)} />}
@@ -138,12 +99,8 @@ function DeleteProjectDialog({ project, onClose }: { project: string; onClose: (
       isOpen
       tone="danger"
       fallbackFocusRef={pageTitle}
-      title={t('overview.delete')}
-      description={
-        <>
-          {t('overview.deleteBody', { name: project })} {t('overview.deleteTokens')}
-        </>
-      }
+      title={t('overview.deleteTitle', { name: project })}
+      description={t('overview.deleteBody')}
       confirmLabel={t('overview.deleteConfirm')}
       isConfirmDisabled={typed !== project}
       onConfirm={remove}
@@ -166,13 +123,24 @@ function DeleteProjectDialog({ project, onClose }: { project: string; onClose: (
   )
 }
 
-function Summary({ label, value, tone }: { label: string; value: string; tone?: 'wait' | 'bad' }) {
-  const color = tone === 'wait' ? 'text-ui-warn-text' : tone === 'bad' ? 'text-ui-danger-text' : undefined
+/** 제목 아래 한 줄. 실패와 생성 중은 있을 때만 앞에 적고 산출물 화면으로 잇는다. */
+function Summary({ detail: d, outputsPath }: { detail: ProjectDetail; outputsPath: string }) {
+  const { done, pending, failed } = d.outputs
+  const alerts = [
+    { n: failed, label: t('overview.failed', { n: failed }), color: 'text-ui-danger-text' },
+    { n: pending, label: t('overview.pending', { n: pending }), color: 'text-ui-warn-text' },
+  ].filter((a) => a.n > 0)
   return (
-    <Card>
-      <CardBody>
-        <Stat label={label} value={<span className={color}>{value}</span>} />
-      </CardBody>
-    </Card>
+    <p className="m-0 text-ui-muted">
+      {alerts.map((a) => (
+        <Fragment key={a.label}>
+          <Link href={outputsPath} className={a.color}>
+            {a.label}
+          </Link>
+          {' · '}
+        </Fragment>
+      ))}
+      {t('overview.facts', { n: done + pending + failed, v: d.configVersion, time: formatTime(d.updatedAt) })}
+    </p>
   )
 }

@@ -63,12 +63,12 @@ describe('expandProfile', () => {
     const en = expandProfile('appstore', manifest(), onlyKo, ctx).find((o) => outputKeyId(o.key) === 'appstore/home/iphone-6.9/en')!
     expect(en.error).toBeUndefined()
     expect(en.images.screen).toBe('h-home-ko')
-    expect(en.notes.join('\n')).toContain('screen-home: en 없음 → ko 판 사용')
+    expect(en.notes.join('\n')).toContain('screen-home: en 없음 → ko 원본 사용')
 
     const withShared = sources((s) => (s['screen-home'] = { ko: 'h-home-ko', '*': 'h-home-shared' }))
     const en2 = expandProfile('appstore', manifest(), withShared, ctx).find((o) => outputKeyId(o.key) === 'appstore/home/iphone-6.9/en')!
     expect(en2.images.screen).toBe('h-home-shared')
-    expect(en2.notes.join('\n')).toContain('screen-home: en 없음 → 공통 판 사용')
+    expect(en2.notes.join('\n')).toContain('screen-home: en 없음 → 공통 원본 사용')
   })
 
   it('shared-only source slot leaves no fallback note', () => {
@@ -82,7 +82,7 @@ describe('expandProfile', () => {
     const shared = sources((s) => (s['screen-home'] = { ja: 'h-home-ja', '*': 'h-home-shared' }))
     const out = expandProfile('appstore', manifest(), shared, ctx).find((o) => outputKeyId(o.key) === 'appstore/home/iphone-6.9/en')!
     expect(out.images.screen).toBe('h-home-shared')
-    expect(out.notes).toEqual(['screen-home: en 없음 → 공통 판 사용'])
+    expect(out.notes).toEqual(['screen-home: en 없음 → 공통 원본 사용'])
   })
 
   it('missing source fails the output', () => {
@@ -272,7 +272,7 @@ describe('custom and template vars', () => {
       delete m.profiles['readme-banner'].vars.title
     })
     const [broken] = expandProfile('readme-banner', m, sources(), ctx)
-    expect(broken.error).toBe('변수 없음: title')
+    expect(broken.error).toBe('변수가 없습니다: title')
     expect(broken.fingerprint).toBe('')
     const [ok] = expandProfile('other', m, sources(), ctx)
     expect(ok.error).toBeUndefined()
@@ -280,7 +280,7 @@ describe('custom and template vars', () => {
 
   it('lists several missing template vars sorted', () => {
     const m = manifest((m) => (m.profiles['readme-banner'].vars = { 'brand.background': '#000000' }))
-    expect(expandProfile('readme-banner', m, sources(), ctx)[0].error).toBe('변수 없음: brand.foreground, title')
+    expect(expandProfile('readme-banner', m, sources(), ctx)[0].error).toBe('변수가 없습니다: brand.foreground, title')
   })
 })
 

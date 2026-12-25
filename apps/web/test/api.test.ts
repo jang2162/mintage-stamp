@@ -140,3 +140,12 @@ test('ApiRequestError reads problem+json into the same shape', async () => {
   expect(err.message).toBe('판이 다르다')
   expect(err.body).toMatchObject({ error: { code: 'version_conflict', message: '판이 다르다', issues }, version: 3 })
 })
+
+test('a dropped connection shows our message, a cancelled request does not', async () => {
+  fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+  await expect(request('GET', '/projects')).rejects.toThrow('서버에 연결하지 못했습니다')
+
+  const abort = new AbortController()
+  abort.abort()
+  await expect(request('GET', '/projects', { signal: abort.signal })).rejects.toThrow('Failed to fetch')
+})

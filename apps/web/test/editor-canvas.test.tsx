@@ -242,12 +242,12 @@ test('aspect warning over 1 percent', async () => {
 
   setup({ template: { size: [1320, 2868], layers: [] } })
   await screen.findByRole('region', { name: '캔버스' })
-  expect(screen.queryByText('이 기기에서는 비율이 달라 늘어나요')).toBeNull()
+  expect(screen.queryByText('이 기기와 비율이 달라 늘어납니다')).toBeNull()
 })
 
 test('aspect warning shows for a device with another ratio', async () => {
   setup({ template: { size: [1320, 2868], layers: [] }, combo: { ...HOME, device: 'ipad-13' } })
-  expect(await screen.findByText('이 기기에서는 비율이 달라 늘어나요')).toBeTruthy()
+  expect(await screen.findByText('이 기기와 비율이 달라 늘어납니다')).toBeTruthy()
 })
 
 test('image layers use blob urls and a gray placeholder when the source is missing', async () => {
@@ -297,7 +297,7 @@ test('a font that fails to load shows a warning', async () => {
   )
   Object.defineProperty(document, 'fonts', { value: { add: vi.fn(), delete: vi.fn() }, configurable: true })
   setup({ fonts: [{ name: 'Pretendard', weight: 400, style: 'normal', hash: '5'.repeat(64), builtin: false }] })
-  expect(await screen.findByText('글꼴을 불러오지 못해 캔버스는 대체 글꼴로 그려요: Pretendard')).toBeTruthy()
+  expect(await screen.findByText('글꼴을 불러오지 못해 다른 글꼴로 표시합니다: Pretendard')).toBeTruthy()
 })
 
 test('a font that cannot be registered shows a warning instead of an unhandled rejection', async () => {
@@ -310,7 +310,7 @@ test('a font that cannot be registered shows a warning instead of an unhandled r
     },
   )
   setup({ fonts: [{ name: 'Pretendard', weight: 400, style: 'normal', hash: '6'.repeat(64), builtin: false }] })
-  expect(await screen.findByText('글꼴을 불러오지 못해 캔버스는 대체 글꼴로 그려요: Pretendard')).toBeTruthy()
+  expect(await screen.findByText('글꼴을 불러오지 못해 다른 글꼴로 표시합니다: Pretendard')).toBeTruthy()
 })
 
 test('delete, undo, redo and duplicate from the keyboard', async () => {

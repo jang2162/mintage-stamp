@@ -1,7 +1,7 @@
 /** 대기 시간을 넘긴 요청. 라우트가 503 busy 로 바꾼다. */
 export class RenderBusyError extends Error {
   constructor(waitMs: number) {
-    super(`렌더가 붐빈다: ${waitMs}ms 안에 차례가 오지 않았다`)
+    super(`미리보기 요청이 많습니다: ${waitMs}ms 동안 기다렸습니다`)
     this.name = 'RenderBusyError'
   }
 }
@@ -9,7 +9,7 @@ export class RenderBusyError extends Error {
 /** 한 장이 시간 제한을 넘겼다. 라우트가 504 render_timeout 으로 바꾼다. */
 export class RenderTimeoutError extends Error {
   constructor(timeoutMs: number) {
-    super(`렌더가 ${timeoutMs}ms 안에 끝나지 않았다`)
+    super(`미리보기를 ${timeoutMs}ms 안에 만들지 못했습니다`)
     this.name = 'RenderTimeoutError'
   }
 }

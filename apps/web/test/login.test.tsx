@@ -99,6 +99,6 @@ test('a dropped connection is not blamed on the token', async () => {
   renderLogin()
   await user.type(screen.getByLabelText('관리 토큰'), 'ms_admin')
   await user.click(screen.getByRole('button', { name: '로그인' }))
-  expect((await screen.findByRole('alert')).textContent).toContain('서버에 닿지 못했어요')
+  expect((await screen.findByRole('alert')).textContent).toContain('서버에 연결하지 못했습니다')
   expect(screen.getByLabelText('관리 토큰').getAttribute('aria-invalid')).not.toBe('true')
 })

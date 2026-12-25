@@ -299,7 +299,7 @@ function Cell(props: { project: string; row: Row; locale: string; defaultLocale:
             className="h-[80px] w-full rounded-ui-sm bg-ui-card object-contain"
           />
           <span className={`text-sub ${selected ? 'text-ui-fg' : 'text-ui-muted'}`}>
-            v{source.version} · {typeLabel(source.contentType)} · {formatTime(source.updatedAt)}
+            v{source.version} · {typeLabel(source.contentType)}
           </span>
         </>
       ) : (
@@ -340,7 +340,6 @@ function SelectedPanel(props: {
                 {historyOpen && <History project={project} slot={selection.slot} defaultLocale={defaultLocale} />}
               </AccordionItem>
             </Accordion>
-            <p className="m-0 text-sub text-ui-muted">{t('sources.historyNote')}</p>
 
             {selection.row.byLocale.size > 0 && (
               <Button color="danger" className="self-start" onClick={() => setConfirming(true)}>
@@ -458,8 +457,8 @@ function DeleteSlotDialog({
       isOpen
       tone="danger"
       fallbackFocusRef={pageTitle}
-      title={t('sources.delete')}
-      description={t('sources.deleteBody', { slot })}
+      title={t('sources.deleteTitle', { slot })}
+      description={t('sources.deleteBody')}
       confirmLabel={t('sources.deleteConfirm')}
       onConfirm={async () => {
         await request('DELETE', `/projects/${seg(project)}/sources/${seg(slot)}`)

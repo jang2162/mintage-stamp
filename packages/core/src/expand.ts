@@ -99,9 +99,9 @@ export function expandProfile(name: string, project: ProjectConfig, sources: Sou
     let device: DeviceSpec | undefined
     if (c.device !== null) {
       device = preset.devices?.[c.device]
-      if (!device) errors.push(`프리셋 ${preset.id} 에 없는 기기입니다: ${c.device}`)
+      if (!device) errors.push(`${preset.id} 프리셋에 없는 기기입니다: ${c.device}`)
     }
-    if (preset.kind === 'template' && templateId === null) errors.push(`프리셋 ${preset.id} 에 템플릿이 없습니다`)
+    if (preset.kind === 'template' && templateId === null) errors.push(`${preset.id} 프리셋에 템플릿이 없습니다`)
     else if (templateId !== null && !template) errors.push(`알 수 없는 템플릿입니다: ${templateId}`)
 
     const vars: Record<string, string> = {}
@@ -110,7 +110,7 @@ export function expandProfile(name: string, project: ProjectConfig, sources: Sou
       if (isLocalizedMap(v)) {
         const value = v[lang]
         if (typeof value === 'string') vars[k] = value
-        else errors.push(`변수 ${k} 에 ${lang} 값이 없습니다`)
+        else errors.push(`${k} 변수의 ${lang} 값이 없습니다`)
       } else {
         vars[k] = v as string
       }
@@ -118,7 +118,7 @@ export function expandProfile(name: string, project: ProjectConfig, sources: Sou
 
     // 선언됐지만 언어 값이 없는 변수는 위에서 이미 적었으므로 아예 선언되지 않은 것만 모은다.
     const missingVars = template ? templateVars(template).filter((v) => vars[v] === undefined && !Object.hasOwn(declared, v)) : []
-    if (missingVars.length > 0) errors.push(`변수 없음: ${missingVars.join(', ')}`)
+    if (missingVars.length > 0) errors.push(`변수가 없습니다: ${missingVars.join(', ')}`)
 
     const images: Record<string, string> = {}
     const usedSources: Record<string, string> = {}
@@ -131,13 +131,13 @@ export function expandProfile(name: string, project: ProjectConfig, sources: Sou
       const used = pickSourceLocale(entry, lang, project.defaultLocale)
       if (used === undefined) {
         if (optional) notes.push(`${ref} 없음`)
-        else errors.push(`원본 ${ref} 이 없습니다 (자리 ${slot}, 언어 ${lang})`)
+        else errors.push(`${ref} 원본이 없습니다 (슬롯 ${slot}, 언어 ${lang})`)
         continue
       }
       images[slot] = entry![used]
       usedSources[`${slot}@${used}`] = entry![used]
-      if (used === '*' && localizedSlot) notes.push(`${ref}: ${lang} 없음 → 공통 판 사용`)
-      else if (used !== lang && used !== '*') notes.push(`${ref}: ${lang} 없음 → ${project.defaultLocale} 판 사용`)
+      if (used === '*' && localizedSlot) notes.push(`${ref}: ${lang} 없음 → 공통 원본 사용`)
+      else if (used !== lang && used !== '*') notes.push(`${ref}: ${lang} 없음 → ${project.defaultLocale} 원본 사용`)
     }
 
     for (const base of outputs) {

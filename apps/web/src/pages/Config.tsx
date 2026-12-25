@@ -41,6 +41,14 @@ function errorText(err: unknown): string {
   return err instanceof ApiRequestError ? err.message : t('error.network')
 }
 
+/** 저장 뒤 알릴 산출물 수. 0인 수는 적지 않는다. */
+function countsText(res: ConfigSaveResponse): string {
+  return [
+    ...(res.queued > 0 ? [t('config.savedQueued', { n: res.queued })] : []),
+    ...(res.failed > 0 ? [t('config.savedFailed', { n: res.failed })] : []),
+  ].join(' ')
+}
+
 /** 설정 · 프로필: 언어, 프로필 폼 또는 JSON 보기, 저장(If-Match), 판 충돌 처리, 판 이력과 되돌리기. */
 export function Config() {
   const p = useParams().p!
@@ -117,7 +125,7 @@ export function Config() {
         etag: `"v${res.version}"`,
       })
       settle()
-      setNotice(t('config.saved', { v: res.version, queued: res.queued, unchanged: res.unchanged, failed: res.failed }))
+      setNotice(t('config.saved', { v: res.version, counts: countsText(res) }).trim())
       invalidate()
     },
     onError: (err) => {
@@ -193,7 +201,7 @@ export function Config() {
               {jsonShown === null ? t('config.showJson') : t('config.showForm')}
             </Button>
             <Button disabled={!dirty || jsonError} loading={save.isPending} onClick={() => save.mutate({ body: doc, etag: base.etag })}>
-              {t('config.save', { v: base.data.version + 1 })}
+              {t('config.save')}
             </Button>
           </>
         }
@@ -315,25 +323,25 @@ export function Config() {
           <JsonEditor text={jsonShown} onChange={onJsonChange} />
         )}
 
-        <aside aria-label={t('config.changes', { v: base.data.version })} className="min-w-0 flex-[2_1_280px]">
+        <aside aria-label={changes.length > 0 ? t('config.changes') : t('config.history')} className="min-w-0 flex-[2_1_280px]">
           <Card>
             <CardBody className="flex flex-col gap-4">
-              <Heading level={2} size="title">
-                {t('config.changes', { v: base.data.version })}
-              </Heading>
-              {changes.length === 0 ? (
-                <p className="m-0 text-ui-muted">{t('config.noChanges')}</p>
-              ) : (
-                <ul className="m-0 flex list-none flex-col gap-1.5 p-0 font-mono text-sub">
-                  {changes.map((line) => (
-                    <li
-                      key={line}
-                      className={`wrap-anywhere ${line.startsWith('+') ? 'text-ui-success-text' : line.startsWith('-') ? 'text-ui-danger-text' : 'text-ui-warn-text'}`}
-                    >
-                      {line}
-                    </li>
-                  ))}
-                </ul>
+              {changes.length > 0 && (
+                <>
+                  <Heading level={2} size="title">
+                    {t('config.changes')}
+                  </Heading>
+                  <ul className="m-0 flex list-none flex-col gap-1.5 p-0 font-mono text-sub">
+                    {changes.map((line) => (
+                      <li
+                        key={line}
+                        className={`wrap-anywhere ${line.startsWith('+') ? 'text-ui-success-text' : line.startsWith('-') ? 'text-ui-danger-text' : 'text-ui-warn-text'}`}
+                      >
+                        {line}
+                      </li>
+                    ))}
+                  </ul>
+                </>
               )}
               <Versions
                 project={p}
@@ -342,7 +350,7 @@ export function Config() {
                 blocked={draft !== null}
                 onReverted={(res, from) => {
                   settle()
-                  setNotice(t('config.reverted', { from, v: res.version, queued: res.queued }))
+                  setNotice(t('config.reverted', { from, v: res.version, counts: countsText(res) }).trim())
                   invalidate()
                 }}
               />

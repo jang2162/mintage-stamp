@@ -31,7 +31,7 @@ const versionInfo = (r: SourceRow): SourceVersionInfo => ({
   updatedAt: r.createdAt,
 })
 
-const badSlot = (c: Context<AppEnv>, slot: string) => apiError(c, 400, 'invalid_request', `자리 이름이 올바르지 않다: ${slot}`)
+const badSlot = (c: Context<AppEnv>, slot: string) => apiError(c, 400, 'invalid_request', `슬롯 이름이 올바르지 않습니다: ${slot}`)
 
 export function sourceRoutes(): Hono<AppEnv> {
   const app = new Hono<AppEnv>()
@@ -46,13 +46,13 @@ export function sourceRoutes(): Hono<AppEnv> {
     if (!SLOT_PATTERN.test(slot)) return badSlot(c, slot)
     const locale = c.req.query('locale') ?? COMMON
     if (locale !== COMMON && !isLocaleCode(locale)) {
-      return apiError(c, 400, 'invalid_request', `언어 코드가 올바르지 않다: ${locale}`)
+      return apiError(c, 400, 'invalid_request', `언어 코드가 올바르지 않습니다: ${locale}`)
     }
 
     const bytes = await bodyBytes(c)
     // 요청의 Content-Type 은 보지 않는다.
     const contentType = sniffImage(bytes)
-    if (!contentType) return apiError(c, 415, 'unsupported_media', 'PNG·JPEG·WebP·SVG 만 받는다')
+    if (!contentType) return apiError(c, 415, 'unsupported_media', 'PNG, JPEG, WebP, SVG 파일만 업로드할 수 있습니다')
 
     const hash = c.get('org').blobs.put(bytes)
     const saved = await writeAndReconcile(c, project, async (t) => {
@@ -90,7 +90,7 @@ export function sourceRoutes(): Hono<AppEnv> {
       return reconcileNow(c, t, project)
     })
     if (counts === undefined) return projectNotFound(c, project)
-    if (counts === null) return apiError(c, 404, 'not_found', `원본 자리가 없다: ${slot}`)
+    if (counts === null) return apiError(c, 404, 'not_found', `슬롯이 없습니다: ${slot}`)
     c.get('deps').queue.kick()
     return c.json(counts)
   })

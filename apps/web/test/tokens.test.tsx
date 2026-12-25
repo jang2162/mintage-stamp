@@ -80,12 +80,12 @@ test('token secret shown once and cleared on leave', async () => {
     scope: 'read',
     project: 'wirebound',
   })
-  const box = await screen.findByRole('region', { name: '한 번만 보여요. 지금 복사해 두세요.' })
+  const box = await screen.findByRole('region', { name: '토큰은 지금만 볼 수 있습니다. 복사해 두세요.' })
   // 가리지 않고 값 전체를 보인다. 고칠 수는 없다.
   const secret = within(box).getByRole('textbox', { name: '발급한 토큰' }) as HTMLTextAreaElement
   expect(secret.value).toBe(SECRET)
   expect(secret.readOnly).toBe(true)
-  expect(within(box).getByText('한 번만 보여요. 지금 복사해 두세요.')).toBeTruthy()
+  expect(within(box).getByText('토큰은 지금만 볼 수 있습니다. 복사해 두세요.')).toBeTruthy()
   expect(within(box).getByRole('button', { name: '복사' })).toBeTruthy()
   expect(within(box).getByText('MINTAGE_TOKEN')).toBeTruthy()
 
@@ -146,10 +146,10 @@ test('copied notice resets for a newly issued token', async () => {
   await issue('ci-1')
   const first = (await screen.findByDisplayValue(`${SECRET}-1`)).closest('section')!
   await user.click(within(first).getByRole('button', { name: '복사' }))
-  expect((await within(first).findByRole('status')).textContent).toBe('복사했어요.')
+  expect((await within(first).findByRole('status')).textContent).toBe('복사했습니다')
   expect(await navigator.clipboard.readText()).toBe(`${SECRET}-1`)
 
-  // 두 번째 토큰은 아직 복사하지 않았다. 앞 토큰의 「복사했어요」 가 남으면 안 된다.
+  // 두 번째 토큰은 아직 복사하지 않았다. 앞 토큰의 「복사했습니다」 가 남으면 안 된다.
   await issue('ci-2')
   const second = (await screen.findByDisplayValue(`${SECRET}-2`)).closest('section')!
   expect(within(second).getByRole('status').textContent).toBe('')
@@ -165,7 +165,7 @@ test('a blocked clipboard keeps the token on screen, selected, and says so', asy
   const secret = (await screen.findByRole('textbox', { name: '발급한 토큰' })) as HTMLTextAreaElement
   vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('denied'))
   await user.click(within(secret.closest('section')!).getByRole('button', { name: '복사' }))
-  expect((await within(secret.closest('section')!).findByRole('status')).textContent).toContain('복사하지 못했어요')
+  expect((await within(secret.closest('section')!).findByRole('status')).textContent).toContain('복사하지 못했습니다')
   expect(secret.value.slice(secret.selectionStart, secret.selectionEnd)).toBe(SECRET)
 })
 
@@ -175,18 +175,18 @@ test('revoke asks confirmation', async () => {
   renderRoute('/tokens', '/tokens', <Tokens />)
 
   const row = await screen.findByRole('row', { name: /wirebound 다운로드/ })
-  expect(within(row).getByText('사용 안 함')).toBeTruthy()
+  expect(within(row).getByText('사용 기록 없음')).toBeTruthy()
   expect(within(row).getByText('모든 프로젝트')).toBeTruthy()
 
   await user.click(within(row).getByRole('button', { name: '폐기' }))
-  let dialog = screen.getByRole('alertdialog', { name: '토큰 폐기' })
+  let dialog = screen.getByRole('alertdialog', { name: '‘wirebound 다운로드’ 토큰을 폐기할까요?' })
   expect(dialog.textContent).toContain('wirebound 다운로드')
   await user.click(within(dialog).getByRole('button', { name: '취소' }))
   expect(screen.queryByRole('alertdialog')).toBeNull()
   expect(api.find('DELETE', '/tokens/t2')).toHaveLength(0)
 
   await user.click(within(row).getByRole('button', { name: '폐기' }))
-  dialog = screen.getByRole('alertdialog', { name: '토큰 폐기' })
+  dialog = screen.getByRole('alertdialog', { name: '‘wirebound 다운로드’ 토큰을 폐기할까요?' })
   await user.click(within(dialog).getByRole('button', { name: '폐기' }))
   await waitFor(() => expect(api.find('DELETE', '/tokens/t2')).toHaveLength(1))
 })

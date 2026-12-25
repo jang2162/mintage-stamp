@@ -92,7 +92,7 @@ test('bundle preset has no clone action', async () => {
   const favicon = await screen.findByRole('row', { name: /favicon/ })
   expect(within(favicon).queryByRole('button', { name: '복제' })).toBeNull()
   expect(within(favicon).getByText('복제 불가')).toBeTruthy()
-  expect(within(favicon).getByText('내장 · 묶음')).toBeTruthy()
+  expect(within(favicon).getByText(/묶음/)).toBeTruthy()
 
   const appstore = screen.getByRole('row', { name: /appstore/ })
   expect(within(appstore).getByRole('button', { name: '복제' })).toBeTruthy()
@@ -116,7 +116,7 @@ test('preset filter shows builtin or own presets', async () => {
   await user.click(screen.getByRole('button', { name: '내장 2' }))
   expect(screen.queryByRole('row', { name: /custom\/spare/ })).toBeNull()
   expect(screen.getByRole('button', { name: '내장 2' }).getAttribute('aria-pressed')).toBe('true')
-  expect(screen.getByRole('link', { name: '규격표 내보내기' }).getAttribute('href')).toBe('/api/v1/orgs/default/presets?format=table')
+  expect(screen.getByRole('link', { name: '규격표 다운로드' }).getAttribute('href')).toBe('/api/v1/orgs/default/presets?format=table')
 })
 
 test('clone copies a builtin template preset into a new custom preset', async () => {
@@ -153,17 +153,17 @@ test('in-use preset delete is disabled with reason', async () => {
   renderPresets()
 
   let panel = await openEditor(user, PLAY.id)
-  const del = within(panel).getByRole('button', { name: /삭제/ })
+  const del = within(panel).getByRole('button', { name: '삭제' })
   expect((del as HTMLButtonElement).disabled).toBe(true)
   // 이유는 글자로 보인다(툴팁만이 아니라).
-  expect(within(panel).getByText('쓰는 프로필이 있으면 지울 수 없어요.')).toBeTruthy()
+  expect(within(panel).getByText('사용 중인 프리셋은 삭제할 수 없습니다.')).toBeTruthy()
 
   panel = await openEditor(user, SPARE.id)
   const spareDelete = within(panel).getByRole('button', { name: '삭제' })
   expect((spareDelete as HTMLButtonElement).disabled).toBe(false)
   await user.click(spareDelete)
-  const dialog = screen.getByRole('alertdialog', { name: 'custom/spare 삭제' })
-  await user.click(within(dialog).getByRole('button', { name: '지우기' }))
+  const dialog = screen.getByRole('alertdialog', { name: '‘custom/spare’ 프리셋을 삭제할까요?' })
+  await user.click(within(dialog).getByRole('button', { name: '삭제' }))
   await waitFor(() => expect(api.find('DELETE', '/presets/custom/spare')).toHaveLength(1))
   expect(header(api.find('DELETE', '/presets/custom/spare')[0], 'If-Match')).toBe('"v1"')
 })
@@ -174,7 +174,7 @@ test('preset delete 409 lists the profiles using it', async () => {
     'DELETE /presets/custom/spare': () =>
       json(
         {
-          error: { code: 'preset_in_use', message: '이 프리셋을 쓰는 설정이 있다: wirebound/play' },
+          error: { code: 'preset_in_use', message: '사용 중인 프리셋은 삭제할 수 없습니다: wirebound/play' },
           usedBy: [{ project: 'wirebound', profile: 'play' }],
         },
         409,
@@ -184,7 +184,7 @@ test('preset delete 409 lists the profiles using it', async () => {
   renderPresets()
   const panel = await openEditor(user, SPARE.id)
   await user.click(within(panel).getByRole('button', { name: '삭제' }))
-  await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '지우기' }))
+  await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '삭제' }))
   const alert = await within(panel).findByRole('alert')
   expect(alert.textContent).toContain('wirebound · play')
 })
@@ -198,7 +198,7 @@ test('save shows profiles to regenerate', async () => {
   renderPresets()
   const panel = await openEditor(user, PLAY.id)
 
-  const notice = within(panel).getByText(/저장하면 이 프리셋을 쓰는 프로필 2개/)
+  const notice = within(panel).getByText(/저장하면 프로필 2개의 산출물을 다시 만듭니다/)
   expect(notice.textContent).toContain('tote-notes · play')
   expect(notice.textContent).toContain('keyring-notes · play')
 
@@ -211,7 +211,7 @@ test('save shows profiles to regenerate', async () => {
   const [put] = api.find('PUT', '/presets/custom/play-feature')
   expect(header(put, 'If-Match')).toBe('"v3"')
   expect(JSON.parse(put.init.body as string)).toEqual({ ...PLAY_DEF, title: 'Play 피처 그래픽' })
-  expect((await within(panel).findByRole('status')).textContent).toContain('v4 로 저장했어요')
+  expect((await within(panel).findByRole('status')).textContent).toContain('v4: 저장했습니다. 산출물 2개를 다시 만듭니다.')
 })
 
 test('preset_breaks_config lists projects', async () => {
@@ -220,8 +220,8 @@ test('preset_breaks_config lists projects', async () => {
     'PUT /presets/custom/play-feature': () =>
       json(
         {
-          error: { code: 'preset_breaks_config', message: '이 프리셋을 쓰는 프로젝트 설정이 검증에 실패한다: tote-notes' },
-          projects: [{ project: 'tote-notes', issues: [{ path: 'profiles.play.shots', message: '장은 1개까지예요' }] }],
+          error: { code: 'preset_breaks_config', message: '이 프리셋을 사용하는 프로젝트의 설정에 오류가 생깁니다: tote-notes' },
+          projects: [{ project: 'tote-notes', issues: [{ path: 'profiles.play.shots', message: '장은 1개까지입니다' }] }],
         },
         422,
       ),
@@ -232,17 +232,17 @@ test('preset_breaks_config lists projects', async () => {
   await user.click(within(panel).getByRole('button', { name: '저장' }))
 
   const alert = await within(panel).findByRole('alert')
-  expect(alert.textContent).toContain('이 프리셋을 쓰는 프로젝트 설정이 깨져요')
+  expect(alert.textContent).toContain('이 프리셋을 사용하는 프로젝트의 설정에 오류가 생깁니다')
   expect(alert.textContent).toContain('tote-notes')
   expect(alert.textContent).toContain('profiles.play.shots')
-  expect(alert.textContent).toContain('장은 1개까지예요')
+  expect(alert.textContent).toContain('장은 1개까지입니다')
 })
 
 test('preset save 412 keeps my changes and compares', async () => {
   fakeApi({
     ...ROUTES,
     'PUT /presets/custom/play-feature': () =>
-      json({ error: { code: 'version_conflict', message: '프리셋의 현재 판은 5 이다' }, version: 5 }, 412),
+      json({ error: { code: 'version_conflict', message: '다른 곳에서 프리셋을 변경했습니다(현재 버전 5)' }, version: 5 }, 412),
   })
   const user = userEvent.setup()
   renderPresets()
@@ -252,12 +252,12 @@ test('preset save 412 keeps my changes and compares', async () => {
   await user.type(title, '내 제목')
   await user.click(within(panel).getByRole('button', { name: '저장' }))
 
-  const conflict = await within(panel).findByRole('alert', { name: '판 충돌' })
+  const conflict = await within(panel).findByRole('alert', { name: '버전 충돌' })
   expect(conflict.textContent).toContain('v5')
   expect((within(panel).getByLabelText('제목') as HTMLInputElement).value).toBe('내 제목')
 
-  await user.click(within(panel).getByRole('button', { name: '다시 불러오기' }))
-  const compare = await within(panel).findByRole('region', { name: '판 비교' })
+  await user.click(within(panel).getByRole('button', { name: '최신 버전과 비교' }))
+  const compare = await within(panel).findByRole('region', { name: '버전 비교' })
   expect(compare.textContent).toContain('"title": "Play 그래픽 이미지"')
   expect(compare.textContent).toContain('"title": "내 제목"')
 })
@@ -270,7 +270,7 @@ test('failed reload after 412 keeps the draft', async () => {
     'GET /presets/custom/play-feature': () =>
       gets++ === 0 ? withEtag(playResponse, 3)() : json({ error: { code: 'internal', message: '서버 오류' } }, 500),
     'PUT /presets/custom/play-feature': () =>
-      json({ error: { code: 'version_conflict', message: '프리셋의 현재 판은 5 이다' }, version: 5 }, 412),
+      json({ error: { code: 'version_conflict', message: '다른 곳에서 프리셋을 변경했습니다(현재 버전 5)' }, version: 5 }, 412),
   })
   const user = userEvent.setup()
   renderPresets()
@@ -279,11 +279,11 @@ test('failed reload after 412 keeps the draft', async () => {
   await user.clear(title)
   await user.type(title, '내 제목')
   await user.click(within(panel).getByRole('button', { name: '저장' }))
-  await user.click(await within(panel).findByRole('button', { name: '다시 불러오기' }))
+  await user.click(await within(panel).findByRole('button', { name: '최신 버전과 비교' }))
 
   expect((await within(panel).findByText(/서버 오류/)).textContent).toContain('서버 오류')
   expect((within(panel).getByLabelText('제목') as HTMLInputElement).value).toBe('내 제목')
-  expect(within(panel).queryByRole('region', { name: '판 비교' })).toBeNull()
+  expect(within(panel).queryByRole('region', { name: '버전 비교' })).toBeNull()
 })
 
 test('duplicate device id blocks save and marks both rows', async () => {
@@ -292,15 +292,15 @@ test('duplicate device id blocks save and marks both rows', async () => {
   renderPresets()
   const panel = await openEditor(user, PLAY.id)
 
-  await user.click(within(panel).getByRole('button', { name: '+ 기기 추가' }))
-  await user.click(within(panel).getByRole('button', { name: '+ 기기 추가' }))
+  await user.click(within(panel).getByRole('button', { name: '기기 추가' }))
+  await user.click(within(panel).getByRole('button', { name: '기기 추가' }))
   for (const n of [1, 2]) {
     await user.type(within(panel).getByLabelText(`기기 ID ${n}`), 'phone')
     await user.type(within(panel).getByLabelText(`기기 너비 ${n}`), '100')
   }
   await user.click(within(panel).getByRole('button', { name: '저장' }))
 
-  expect(within(panel).getAllByText(/같은 기기 ID 가 여러 줄이에요: phone/)).toHaveLength(2)
+  expect(within(panel).getAllByText(/기기 ID가 겹칩니다: phone/)).toHaveLength(2)
   expect(api.calls.filter((c) => c.method === 'PUT')).toHaveLength(0)
 })
 
@@ -311,12 +311,12 @@ test('duplicate locale key blocks save and marks both rows', async () => {
   const panel = await openEditor(user, PLAY.id)
 
   // PLAY 에는 이미 ko 한 줄이 있다.
-  await user.click(within(panel).getByRole('button', { name: '+ 언어 추가' }))
+  await user.click(within(panel).getByRole('button', { name: '언어 추가' }))
   await user.type(within(panel).getByLabelText('언어 2'), 'ko')
   await user.type(within(panel).getByLabelText('폴더 이름 2'), 'ko-Hang')
   await user.click(within(panel).getByRole('button', { name: '저장' }))
 
-  expect(within(panel).getAllByText(/같은 언어가 여러 줄이에요: ko/)).toHaveLength(2)
+  expect(within(panel).getAllByText(/언어가 겹칩니다: ko/)).toHaveLength(2)
   expect(api.calls.filter((c) => c.method === 'PUT')).toHaveLength(0)
 })
 
@@ -325,10 +325,10 @@ test('device row without id blocks save', async () => {
   const user = userEvent.setup()
   renderPresets()
   const panel = await openEditor(user, PLAY.id)
-  await user.click(within(panel).getByRole('button', { name: '+ 기기 추가' }))
+  await user.click(within(panel).getByRole('button', { name: '기기 추가' }))
   await user.type(within(panel).getByLabelText('기기 이름 1'), 'Phone')
   await user.click(within(panel).getByRole('button', { name: '저장' }))
 
-  expect(within(panel).getByText(/기기 ID 를 적어 주세요/)).toBeTruthy()
+  expect(within(panel).getByText(/기기 ID를 입력하세요/)).toBeTruthy()
   expect(api.calls.filter((c) => c.method === 'PUT')).toHaveLength(0)
 })

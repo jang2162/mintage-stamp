@@ -46,8 +46,8 @@ function renderShell(path: string) {
 
 test('a page chunk that fails to load shows a message and keeps the nav', async () => {
   renderShell('/gone')
-  expect(await screen.findByRole('alert')).toHaveProperty('textContent', expect.stringContaining('화면을 불러오지 못했어요'))
-  expect(screen.getByRole('button', { name: '다시 불러오기' })).toBeTruthy()
+  expect(await screen.findByRole('alert')).toHaveProperty('textContent', expect.stringContaining('화면을 불러오지 못했습니다'))
+  expect(screen.getByRole('button', { name: '새로고침' })).toBeTruthy()
   expect(screen.getByRole('button', { name: '로그아웃' })).toBeTruthy()
 
   // 다른 화면으로 옮기면 오류 화면이 걷힌다.
@@ -64,7 +64,7 @@ test('chunk failure reloads the page, other errors retry in place', async () => 
       <Gone />
     </PageBoundary>,
   )
-  await user.click(await screen.findByRole('button', { name: '다시 불러오기' }))
+  await user.click(await screen.findByRole('button', { name: '새로고침' }))
   expect(reload).toHaveBeenCalledOnce()
   unmount()
 
@@ -74,7 +74,7 @@ test('chunk failure reloads the page, other errors retry in place', async () => 
       <Boom />
     </PageBoundary>,
   )
-  await user.click(await screen.findByRole('button', { name: '다시 불러오기' }))
+  await user.click(await screen.findByRole('button', { name: '새로고침' }))
   expect(other).not.toHaveBeenCalled()
   expect(screen.getByRole('alert')).toBeTruthy()
 })

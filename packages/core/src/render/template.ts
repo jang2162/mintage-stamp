@@ -95,21 +95,21 @@ export async function renderTemplate(input: RenderInput): Promise<RenderResult> 
     vars: templateVars(doc).filter((v) => input.vars[v] === undefined),
   }
   if (!input.preview && (missing.slots.length > 0 || missing.vars.length > 0)) {
-    const names = [...missing.slots.map((s) => `이미지 ${s}`), ...missing.vars.map((v) => `변수 ${v}`)]
+    const names = [...missing.slots.map((s) => `원본 ${s}`), ...missing.vars.map((v) => `변수 ${v}`)]
     throw new RenderError(`렌더에 필요한 값이 없습니다: ${names.join(', ')}`, missing)
   }
   // 치환한 색이 색 문법에 맞지 않으면 layerStyle 이 버린다. 작업은 거절하고, 미리보기는 그 변수를 빠진 문구처럼 알린다.
   const badColors = invalidColors(doc, input.vars)
-  if (badColors.literal) throw new RenderError('템플릿의 색 값이 올바르지 않습니다')
+  if (badColors.literal) throw new RenderError('템플릿의 색상 값이 올바르지 않습니다')
   if (badColors.vars.length > 0) {
     if (!input.preview) {
-      throw new RenderError(`색으로 쓸 수 없는 변수 값입니다: ${badColors.vars.join(', ')}`, { slots: [], vars: badColors.vars })
+      throw new RenderError(`색상으로 쓸 수 없는 변수 값입니다: ${badColors.vars.join(', ')}`, { slots: [], vars: badColors.vars })
     }
     missing.vars = [...new Set([...missing.vars, ...badColors.vars])].sort()
   }
   // 자산은 템플릿 저장 때 있는지 확인한 값이라 빠졌으면 미리보기여도 서버 쪽 결함이다. 자리표시로 덮지 않는다.
   const missingAssets = templateAssets(doc).filter((a) => input.assets?.[a] === undefined)
-  if (missingAssets.length > 0) throw new RenderError(`템플릿이 쓰는 자산이 없습니다: ${missingAssets.join(', ')}`)
+  if (missingAssets.length > 0) throw new RenderError(`템플릿에 사용한 파일이 없습니다: ${missingAssets.join(', ')}`)
   if (doc.layers.some((l) => l.type === 'device-frame') && !input.device) {
     throw new RenderError('device-frame 레이어를 그리려면 기기(device)가 필요합니다')
   }

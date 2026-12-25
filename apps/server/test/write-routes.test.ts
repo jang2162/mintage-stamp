@@ -219,7 +219,7 @@ describe('config', () => {
     expect(counts.failed).toBeGreaterThan(0)
     const failed = (await outputs.list(db, P)).filter((o) => o.status === 'failed')
     expect(failed).toHaveLength(counts.failed)
-    for (const o of failed) expect(o.error).toMatch(/원본 \S+ 이 없습니다/)
+    for (const o of failed) expect(o.error).toMatch(/\S+ 원본이 없습니다/)
     expect(kick).toHaveBeenCalled()
   })
 })

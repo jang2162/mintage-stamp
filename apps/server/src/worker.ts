@@ -132,7 +132,7 @@ export class JobQueue {
           this.#checkOrphans = false
           const before = new Date(Date.now() - ORPHAN_MS)
           const n = await requeueOrphanJobs(db.pg, db.mode, [...this.#running.keys()], before)
-          if (n > 0) log.info(`[worker] 결과를 남기지 못한 작업 ${n}개를 다시 돌린다`)
+          if (n > 0) log.info(`[worker] 결과를 저장하지 못한 작업 ${n}개를 다시 실행합니다`)
         }
         while (this.#started && this.#running.size < concurrency && mayRun()) {
           const job = await claimNextJob(db.pg, db.mode)
@@ -141,7 +141,7 @@ export class JobQueue {
         }
       } catch (e) {
         // 꺼내기 자체가 실패해도(DB 오류) 프로세스를 죽이지 않는다. 다음 kick·타이머에 다시 본다.
-        log.error('[worker] 작업을 꺼내지 못했다', e)
+        log.error('[worker] 작업을 가져오지 못했습니다', e)
       }
     }
   }
@@ -161,7 +161,7 @@ export class JobQueue {
       try {
         l()
       } catch (e) {
-        log.error(`[worker] ${name} 리스너가 실패했다`, e)
+        log.error(`[worker] ${name} 리스너가 실패했습니다`, e)
       }
     }
   }
@@ -190,7 +190,7 @@ export class JobQueue {
           await jobs.finishIf(t, job.id, 'running', 'failed', message)
         })
       } catch (recordError) {
-        log.error(`[worker] 작업 ${job.id} 의 실패를 기록하지 못했다`, { cause: e, recordError })
+        log.error(`[worker] 작업 ${job.id}의 실패를 기록하지 못했습니다`, { cause: e, recordError })
       }
     }
   }
@@ -240,7 +240,7 @@ export class JobQueue {
     const loaded = await org.run((t) => loadProjectTemplates(t, org.blobs, project))
     // 읽지 못한 템플릿은 「알 수 없는 템플릿」 대신 실제 원인으로 실패시킨다.
     const cause = out.templateId !== null ? loaded.errors[out.templateId] : undefined
-    if (cause !== undefined) throw new Error(`템플릿을 읽을 수 없음: ${out.templateId}: ${cause}`)
+    if (cause !== undefined) throw new Error(`템플릿을 읽을 수 없습니다: ${out.templateId}: ${cause}`)
     // 미리보기 렌더와 같은 문맥(원본·자산·폰트)이다.
     return generateContext(org, project, loaded.templates)
   }

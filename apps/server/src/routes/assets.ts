@@ -51,7 +51,7 @@ export function assetRoutes(): Hono<AppEnv> {
     const project = c.req.param('p')
     const bytes = await bodyBytes(c)
     const contentType = sniffImage(bytes)
-    if (!contentType) return apiError(c, 415, 'unsupported_media', 'PNG·JPEG·WebP·SVG 만 받는다')
+    if (!contentType) return apiError(c, 415, 'unsupported_media', 'PNG, JPEG, WebP, SVG 파일만 업로드할 수 있습니다')
     const org = c.get('org')
     const hash = org.blobs.put(bytes)
     const saved = await writeProject(org, project, async (t) => {

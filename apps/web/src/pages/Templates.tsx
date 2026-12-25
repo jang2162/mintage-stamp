@@ -17,7 +17,6 @@ import { ApiRequestError, request, requestList } from '../api.ts'
 import { FieldError, IssueList, LoadError, Loading } from '../components/feedback.tsx'
 import { FileButton } from '../components/FileButton.tsx'
 import { FormDialog } from '../components/FormDialog.tsx'
-import { Tag } from '../components/Tag.tsx'
 import { copyName, formatTime } from '../format.ts'
 import { PageHeader, pageTitle } from '../layout/PageHeader.tsx'
 import { editorPath, queryKeys, seg, templatePath, usageText } from '../queries.ts'
@@ -71,9 +70,11 @@ export function Templates() {
 
   return (
     <>
-      <PageHeader project={p} title={t('nav.templates')} actions={<Button onClick={() => setCreating(true)}>{t('templates.new')}</Button>}>
-        <p className="m-0 text-ui-muted">{t('templates.intro')}</p>
-      </PageHeader>
+      <PageHeader
+        project={p}
+        title={t('nav.templates')}
+        actions={<Button onClick={() => setCreating(true)}>{t('templates.new')}</Button>}
+      />
 
       {notice && (
         <Alert color="success" live="polite">
@@ -98,8 +99,8 @@ export function Templates() {
             )}
           </section>
           <section aria-labelledby={builtinId} className="flex flex-col gap-3">
-            <Heading level={2} size="title" id={builtinId} className="flex items-center gap-2">
-              {t('templates.builtin')} <Tag tone="none">{t('templates.readOnly')}</Tag>
+            <Heading level={2} size="title" id={builtinId}>
+              {t('templates.builtin')}
             </Heading>
             <TemplateGrid project={p} templates={builtin} outputs={outputs.data ?? []} onAction={setAction} />
           </section>
@@ -117,7 +118,7 @@ export function Templates() {
           onClose={() => setAction(null)}
           onDone={(name) => {
             setAction(null)
-            setNotice(t('templates.duplicated', { id: templateId(action.template), name }))
+            setNotice(t('templates.duplicated', { name }))
           }}
         />
       )}
@@ -183,16 +184,16 @@ function TemplateCard({
           </Preview>
           <span className="font-mono wrap-anywhere">{id}</span>
           <span className="text-sub text-ui-muted">{sizeText(template.size)}</span>
-          <span className="text-sub text-ui-muted">
-            {template.usedBy.length > 0 ? t('templates.usedBy', { users: usageText(template.usedBy) }) : t('templates.unused')}
-          </span>
+          {template.usedBy.length > 0 && (
+            <span className="text-sub text-ui-muted">{t('templates.usedBy', { users: usageText(template.usedBy) })}</span>
+          )}
           {template.updatedAt && <span className="text-sub text-ui-muted">{formatTime(template.updatedAt)}</span>}
           <div className="mt-auto flex flex-wrap gap-2 pt-1">
             <Button
               size="sm"
               color="neutral"
               href={editorPath(project, id, firstCombo(template.usedBy))}
-              // 내장 템플릿은 편집기가 먼저 복제를 묻는다(시안의 「복제해서 편집」).
+              // 내장 템플릿은 편집기가 먼저 복제를 묻는다(시안의 「복제 후 편집」).
               aria-label={t(template.builtin ? 'templates.duplicateEditLabel' : 'templates.editLabel', { id })}
             >
               {t(template.builtin ? 'templates.duplicateEdit' : 'templates.edit')}
@@ -286,7 +287,7 @@ function DuplicateDialog(props: {
 }
 
 /** 만들기·복제 대화상자의 이름 칸. */
-function NameField(props: { hint: string; name: string; problem: string | null; onChange: (name: string) => void }) {
+function NameField(props: { hint?: string; name: string; problem: string | null; onChange: (name: string) => void }) {
   const { hint, name, problem, onChange } = props
   return (
     <Field
@@ -415,7 +416,7 @@ function NewTemplateDialog({ project, onClose }: { project: string; onClose: () 
       onSubmit={submit}
       onClose={onClose}
     >
-      <NameField hint={t('templates.newHint')} name={name} problem={problem} onChange={setName} />
+      <NameField name={name} problem={problem} onChange={setName} />
       <Field label={t('templates.newSize')}>
         <NativeSelect value={sizeIndex} onChange={(e) => setSizeIndex(Number(e.target.value))} className="w-full">
           {sizes.map((s, i) => (

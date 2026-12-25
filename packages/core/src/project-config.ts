@@ -54,18 +54,18 @@ export const PROJECT_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/
  */
 export const SLOT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
 
-export const SLOT_RULE = '영문·숫자로 시작하고 영문·숫자·. _ - 만, 128자 이하여야 합니다'
+export const SLOT_RULE = '영문이나 숫자로 시작하고, 영문, 숫자, 마침표(.), 밑줄(_), 하이픈(-)만 128자까지 쓸 수 있습니다'
 
 /** custom 프리셋 size 의 한 변 최대값. */
 export const MAX_CUSTOM_SIDE = 8192
 
-const locale = z.string().regex(LOCALE_PATTERN, 'BCP 47 언어 코드가 아닙니다')
+const locale = z.string().regex(LOCALE_PATTERN, '언어 코드가 올바르지 않습니다. 예: ko, en, zh-Hant')
 export const localizedString = z.union([z.string(), z.record(locale, z.string())])
 const vars = z.record(z.string(), localizedString)
 const slots = z.record(z.string(), z.string())
 
 const shotSchema = z.strictObject({
-  id: z.string().regex(/^[a-z0-9-]+$/, '소문자·숫자·하이픈만 쓸 수 있습니다'),
+  id: z.string().regex(/^[a-z0-9-]+$/, '영문 소문자, 숫자, 하이픈(-)만 쓸 수 있습니다'),
   template: z.string().optional(),
   sources: slots.optional(),
   vars: vars.optional(),
@@ -106,7 +106,7 @@ function crossCheck(c: ProjectConfig, presets: PresetRegistry, templateNames: Re
   const add = (path: string, message: string) => issues.push({ path, message })
 
   if (!c.locales.includes(c.defaultLocale)) {
-    add('defaultLocale', `locales 에 없는 언어입니다: ${c.defaultLocale}`)
+    add('defaultLocale', `locales에 없는 언어입니다: ${c.defaultLocale}`)
   }
 
   for (const [name, p] of Object.entries(c.profiles)) {
@@ -118,7 +118,7 @@ function crossCheck(c: ProjectConfig, presets: PresetRegistry, templateNames: Re
       if (!template?.startsWith('project/')) return
       const tname = template.slice('project/'.length)
       if (!SLOT_PATTERN.test(tname)) add(path, `프로젝트 템플릿 이름이 올바르지 않습니다(${SLOT_RULE}): ${template}`)
-      else if (!templateNames.has(tname)) add(path, `서버에 올라온 적 없는 프로젝트 템플릿입니다: ${template}`)
+      else if (!templateNames.has(tname)) add(path, `서버에 없는 프로젝트 템플릿입니다: ${template}`)
     }
     checkTemplate(`${base}.template`, p.template)
     p.shots?.forEach((s, i) => checkTemplate(`${base}.shots.${i}.template`, s.template))
@@ -128,9 +128,9 @@ function crossCheck(c: ProjectConfig, presets: PresetRegistry, templateNames: Re
     } else {
       // custom 은 크기를 프로필에서 받는다. 그 밖에 출력이 없는 프리셋은 산출물 0개로 조용히 지나가지 않게 막는다.
       if (preset.id === 'custom') {
-        if (!p.size) add(`${base}.size`, `프리셋 custom 은 size([너비, 높이])가 필요합니다`)
+        if (!p.size) add(`${base}.size`, `custom 프리셋에는 size([너비, 높이])가 필요합니다`)
         else if (p.size.some((n) => n < 1 || n > MAX_CUSTOM_SIDE)) {
-          add(`${base}.size`, `size 는 각 변이 1–${MAX_CUSTOM_SIDE} 이어야 합니다 (지금 ${p.size.join('×')})`)
+          add(`${base}.size`, `너비와 높이는 1–${MAX_CUSTOM_SIDE} 사이여야 합니다 (현재 ${p.size.join('×')})`)
         }
       } else if (preset.outputs.length === 0) {
         add(`${base}.preset`, `아직 지원하지 않는 프리셋입니다: ${preset.id}`)
@@ -138,7 +138,7 @@ function crossCheck(c: ProjectConfig, presets: PresetRegistry, templateNames: Re
       const seenDevices = new Set<string>()
       p.devices?.forEach((d, i) => {
         if (!preset.devices || !Object.hasOwn(preset.devices, d)) {
-          add(`${base}.devices.${i}`, `프리셋 ${p.preset} 에 없는 기기입니다: ${d}`)
+          add(`${base}.devices.${i}`, `${p.preset} 프리셋에 없는 기기입니다: ${d}`)
         } else if (seenDevices.has(d)) {
           add(`${base}.devices.${i}`, `기기가 겹칩니다: ${d}`)
         }
@@ -147,15 +147,15 @@ function crossCheck(c: ProjectConfig, presets: PresetRegistry, templateNames: Re
       const { minCount, maxCount } = preset.constraints ?? {}
       const shots = p.shots?.length
       if (shots !== undefined && maxCount !== undefined && shots > maxCount) {
-        add(`${base}.shots`, `프리셋 ${preset.id} 는 최대 ${maxCount}장입니다 (지금 ${shots}장)`)
+        add(`${base}.shots`, `${preset.id} 프리셋은 최대 ${maxCount}장입니다 (현재 ${shots}장)`)
       }
       if (shots !== undefined && minCount !== undefined && shots < minCount) {
-        add(`${base}.shots`, `프리셋 ${preset.id} 는 최소 ${minCount}장입니다 (지금 ${shots}장)`)
+        add(`${base}.shots`, `${preset.id} 프리셋은 최소 ${minCount}장입니다 (현재 ${shots}장)`)
       }
     }
 
     p.locales?.forEach((l, i) => {
-      if (!c.locales.includes(l)) add(`${base}.locales.${i}`, `프로젝트 locales 에 없는 언어입니다: ${l}`)
+      if (!c.locales.includes(l)) add(`${base}.locales.${i}`, `프로젝트 locales에 없는 언어입니다: ${l}`)
     })
 
     // 원본 자리는 따로 선언하지 않는다. 올라온 적 없는 자리는 전개가 그 산출물의 오류로 알린다.
@@ -169,7 +169,7 @@ function crossCheck(c: ProjectConfig, presets: PresetRegistry, templateNames: Re
 
     const seen = new Set<string>()
     p.shots?.forEach((s, i) => {
-      if (seen.has(s.id)) add(`${base}.shots.${i}.id`, `장 id 가 겹칩니다: ${s.id}`)
+      if (seen.has(s.id)) add(`${base}.shots.${i}.id`, `장 ID가 겹칩니다: ${s.id}`)
       seen.add(s.id)
     })
   }

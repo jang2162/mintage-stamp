@@ -24,7 +24,9 @@ test('outputs polls while pending and stops when done', async () => {
   expect(a.find('GET', '/projects/demo/outputs')).toHaveLength(1)
 
   await act(() => vi.advanceTimersByTimeAsync(2000))
-  expect(await within(screen.getByText('og/-/-/en').closest('article')!).findByText('완료')).toBeTruthy()
+  // 끝나면 배지가 사라지고 요약이 바뀐다.
+  expect(await screen.findByText('완료 1')).toBeTruthy()
+  expect(within(screen.getByText('og/-/-/en').closest('article')!).queryByText('생성 중')).toBeNull()
   expect(a.find('GET', '/projects/demo/outputs')).toHaveLength(2)
 
   // 생성 중인 것이 없으면 더 부르지 않는다.
@@ -45,7 +47,7 @@ test('failed output shows reason text', async () => {
   expect(within(failed).getByText('실패')).toBeTruthy()
   expect(within(failed).getByText('변수 없음: title (en)')).toBeTruthy()
 
-  // 프로필마다 묶고, 파일은 내려받기 링크로 낸다.
+  // 프로필마다 묶고, 파일은 다운로드 링크로 낸다.
   const banner = screen.getByRole('region', { name: 'readme-banner' })
   const link = within(banner).getByRole('link', { name: /readme-banner\.png/ })
   expect(link.getAttribute('href')).toBe(

@@ -196,7 +196,6 @@ function TextProps(props: {
             <span>{t('editor.prop.textSharedHint')}</span>
           </>
         )}
-        {own && <span>{t('editor.prop.textOwn')}</span>}
       </div>
       <TextField label={t('editor.prop.var')} value={layer.var} onCommit={(v) => v && set('var', v)} />
       <Select
@@ -426,7 +425,7 @@ function ImageProps(props: {
 }
 
 /**
- * 「이 장의 캡처 올리기」. 장이 있는 프로필은 그 장 전용 원본 이름(setShotSource — 없으면 `<slot>-<shotId>` 매핑을 설정에 더한다,
+ * 「이 장의 캡처 업로드」. 장이 있는 프로필은 그 장 전용 원본 이름(setShotSource — 없으면 `<slot>-<shotId>` 매핑을 설정에 더한다,
  * 저장에 함께 간다)으로, 없는 프로필은 프로필의 매핑대로 고른 언어 판을 올린다. 올리기는 저장을 기다리지 않는다.
  */
 function Capture(props: { project: string; editor: Editor; slot: string; focus: FocusTarget | null; onFocused: () => void }) {

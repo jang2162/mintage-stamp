@@ -32,7 +32,7 @@ export function jobRoutes(): Hono<AppEnv> {
     const raw = c.req.query('wait') ?? '0'
     const wait = Number(raw)
     if (!/^\d+(\.\d+)?$/.test(raw) || wait > MAX_WAIT_SECONDS) {
-      return apiError(c, 400, 'invalid_request', `wait 는 0 이상 ${MAX_WAIT_SECONDS} 이하의 초여야 한다: ${raw}`)
+      return apiError(c, 400, 'invalid_request', `wait는 0 이상 ${MAX_WAIT_SECONDS} 이하의 초여야 합니다: ${raw}`)
     }
 
     const snapshot = async (): Promise<JobsResponse> => {

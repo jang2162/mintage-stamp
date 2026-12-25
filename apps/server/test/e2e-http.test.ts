@@ -146,7 +146,7 @@ describe('start', () => {
       MINTAGE_DATA_DIR: dataDir,
       DATABASE_URL: database.appUrl,
     }
-    await expect(start(env, { port: 0 })).rejects.toThrow(`MINTAGE_DATA_DIR: ${dataDir} 에 쓸 수 없다`)
+    await expect(start(env, { port: 0 })).rejects.toThrow(`MINTAGE_DATA_DIR: ${dataDir}에 쓸 수 없습니다`)
   })
 })
 

@@ -76,11 +76,11 @@ export async function pagedJson<Row>(
   const rawLimit = c.req.query('limit') ?? String(DEFAULT_LIMIT)
   const limit = Number(rawLimit)
   if (!/^[1-9]\d{0,2}$/.test(rawLimit) || limit > MAX_LIMIT) {
-    return apiError(c, 400, 'invalid_request', `limit은 1~${MAX_LIMIT}의 정수여야 합니다.`)
+    return apiError(c, 400, 'invalid_request', `limit은 1~${MAX_LIMIT}의 정수여야 합니다`)
   }
   const cursor = c.req.query('cursor')
   if (cursor !== undefined && !opts.cursor.test(cursor)) {
-    return apiError(c, 400, 'invalid_request', 'cursor가 올바르지 않습니다. 앞 응답의 nextCursor를 그대로 사용하세요.')
+    return apiError(c, 400, 'invalid_request', 'cursor가 올바르지 않습니다. 이전 응답의 nextCursor를 그대로 사용하세요')
   }
   const rows = await opts.read({ limit, cursor })
   const page = rows.slice(0, limit)

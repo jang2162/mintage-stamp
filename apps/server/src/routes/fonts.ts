@@ -58,13 +58,13 @@ export function fontRoutes(): Hono<AppEnv> {
   // 편집기가 화면에서 같은 글꼴로 그리려고 받는다. 해시 주소라 바뀌지 않는다. 인증이 필요한 응답이라 공용 캐시에는 남기지 않는다(private).
   app.get('/:hash/file', requireScope('read', 'global-read'), async (c) => {
     const hash = c.req.param('hash')
-    if (!SHA256.test(hash)) return apiError(c, 400, 'invalid_request', `글꼴 해시가 올바르지 않다: ${hash}`)
+    if (!SHA256.test(hash)) return apiError(c, 400, 'invalid_request', `글꼴 해시가 올바르지 않습니다: ${hash}`)
     let bytes = (await bundledFontData()).get(hash)
     if (!bytes) {
       const { run, blobs } = c.get('org')
       if ((await run(fontsRepo.list)).some((f) => f.hash === hash) && blobs.has(hash)) bytes = blobs.get(hash)
     }
-    if (!bytes) return apiError(c, 404, 'not_found', `글꼴 파일이 없다: ${hash}`)
+    if (!bytes) return apiError(c, 404, 'not_found', `글꼴 파일이 없습니다: ${hash}`)
     return c.body(bytes as Uint8Array<ArrayBuffer>, 200, {
       'content-type': fontContentType(bytes),
       'cache-control': 'private, max-age=31536000, immutable',
@@ -75,14 +75,14 @@ export function fontRoutes(): Hono<AppEnv> {
   // weight·style 을 생략하면 폰트 파일(OS/2)의 값을 쓴다.
   app.put('/:name', requireScope('admin', 'global-write'), uploadLimit, async (c) => {
     const name = c.req.param('name')
-    if (!FONT_NAME.test(name)) return apiError(c, 400, 'invalid_request', `글꼴 이름이 올바르지 않다: ${name}`)
+    if (!FONT_NAME.test(name)) return apiError(c, 400, 'invalid_request', `글꼴 이름이 올바르지 않습니다: ${name}`)
     const rawWeight = c.req.query('weight')
     if (rawWeight !== undefined && !/^[1-9]00$/.test(rawWeight)) {
-      return apiError(c, 400, 'invalid_request', `weight 는 100–900 의 100 단위여야 한다: ${rawWeight}`)
+      return apiError(c, 400, 'invalid_request', `weight는 100–900 사이의 100 단위여야 합니다: ${rawWeight}`)
     }
     const rawStyle = c.req.query('style')
     if (rawStyle !== undefined && rawStyle !== 'normal' && rawStyle !== 'italic') {
-      return apiError(c, 400, 'invalid_request', `style 은 normal 또는 italic 이어야 한다: ${rawStyle}`)
+      return apiError(c, 400, 'invalid_request', `style은 normal이나 italic이어야 합니다: ${rawStyle}`)
     }
 
     const bytes = await bodyBytes(c)
@@ -91,7 +91,12 @@ export function fontRoutes(): Hono<AppEnv> {
       face = parseFontFile(name, bytes)
     } catch (e) {
       // woff2 와 읽지 못하는 파일 모두 형식 문제로 돌려준다.
-      return apiError(c, 415, 'unsupported_media', `ttf·otf·woff 만 받는다: ${e instanceof Error ? e.message : String(e)}`)
+      return apiError(
+        c,
+        415,
+        'unsupported_media',
+        `ttf, otf, woff 파일만 업로드할 수 있습니다: ${e instanceof Error ? e.message : String(e)}`,
+      )
     }
     const org = c.get('org')
     const font = {
@@ -106,7 +111,7 @@ export function fontRoutes(): Hono<AppEnv> {
     })
     // 폰트 해시는 조직의 모든 프로젝트의 지문에 든다. 프로젝트별로 격리해 재조정한다.
     const results = await reconcileOrg(org, org.blobs)
-    for (const r of results) if ('error' in r) log.error(`[reconcile] ${r.project} 재조정 실패`, r.error)
+    for (const r of results) if ('error' in r) log.error(`[reconcile] ${r.project}: 산출물을 다시 맞추지 못했습니다`, r.error)
     c.get('deps').queue.kick()
     return c.json({
       ...font,

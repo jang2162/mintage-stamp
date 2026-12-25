@@ -53,7 +53,7 @@ Find an error message, its cause and the fix. This page is for people using the 
 
 ## Server
 
-### `migrate` stops with `MINTAGE_DATA_DIR: /data 에 쓸 수 없다`
+### `migrate` stops with `MINTAGE_DATA_DIR: /data에 쓸 수 없습니다`
 
 - **Cause:** the container's user cannot write to the data directory.
 - **Fix:** run `sudo chown -R 1000:1000 "$DATA_HOST_DIR"` and start again.

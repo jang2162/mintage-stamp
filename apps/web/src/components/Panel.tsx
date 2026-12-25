@@ -12,7 +12,8 @@ export function Panel(props: {
   titleId?: string
   className?: string
   bodyClassName?: string
-  children: ReactNode
+  /** 없으면 제목 줄만 그린다. */
+  children?: ReactNode
 }) {
   const { title, actions, label, titleId, className, bodyClassName, children } = props
   const ownId = useId()
@@ -25,7 +26,7 @@ export function Panel(props: {
         </Heading>
         {actions}
       </CardHeader>
-      <CardBody className={bodyClassName}>{children}</CardBody>
+      {children !== undefined && <CardBody className={bodyClassName}>{children}</CardBody>}
     </Card>
   )
 }

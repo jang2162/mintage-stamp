@@ -55,7 +55,7 @@ export function LayersPanel(props: {
   doc: Size
   /** 새 글자 레이어의 글꼴. */
   font: string
-  /** 「+ 이미지 → 자산 파일」 로 고른 파일. 편집기가 올리고 레이어를 더한다. */
+  /** 「이미지 → 파일 업로드」 로 고른 파일. 편집기가 올리고 레이어를 더한다. */
   onAssetFile: (file: File) => void
 }) {
   const { editor, readOnly, doc, font, onAssetFile } = props
@@ -183,16 +183,22 @@ export function LayersPanel(props: {
 
       {!readOnly && (
         <div role="group" aria-label={t('editor.addLayers')} className="mt-3 grid grid-cols-2 gap-1.5">
-          <Button size="sm" color="neutral" onClick={() => add('text')}>
+          <Button size="sm" color="neutral" startIcon={<SystemIcon name="plus" />} onClick={() => add('text')}>
             {t('editor.addText')}
           </Button>
-          <Button size="sm" color="neutral" aria-expanded={imageMenu} onClick={() => setImageMenu((o) => !o)}>
+          <Button
+            size="sm"
+            color="neutral"
+            startIcon={<SystemIcon name="plus" />}
+            aria-expanded={imageMenu}
+            onClick={() => setImageMenu((o) => !o)}
+          >
             {t('editor.addImage')}
           </Button>
-          <Button size="sm" color="neutral" onClick={() => add('rect')}>
+          <Button size="sm" color="neutral" startIcon={<SystemIcon name="plus" />} onClick={() => add('rect')}>
             {t('editor.addRect')}
           </Button>
-          <Button size="sm" color="neutral" onClick={() => add('device-frame')}>
+          <Button size="sm" color="neutral" startIcon={<SystemIcon name="plus" />} onClick={() => add('device-frame')}>
             {t('editor.addDevice')}
           </Button>
           {imageMenu && (

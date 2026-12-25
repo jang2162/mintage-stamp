@@ -61,7 +61,7 @@ export function check(source: Env, opts: { database: boolean } = { database: fal
   const extra: ConfigIssue[] = Object.entries(RENAMED)
     // compose 는 비운 값을 빈 글자로 넘긴다.
     .filter(([old]) => source[old])
-    .map(([old, now]) => ({ key: old, message: `${old}은 ${now}로 바뀌었습니다. 이름을 바꾸고 다시 시작하세요.` }))
+    .map(([old, now]) => ({ key: old, message: `${old}의 이름이 ${now}로 변경됐습니다. 이름을 바꾸고 다시 시작하세요.` }))
   // 조직 기능 없이 클라우드로 띄우면 모든 고객의 데이터가 기본 조직 하나에 모인다.
   if (source.DEPLOYMENT_MODE === 'cloud') {
     extra.push({ key: 'DEPLOYMENT_MODE', message: '이 버전은 cloud를 지원하지 않습니다. selfhost로 설정하세요.' })

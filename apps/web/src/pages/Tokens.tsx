@@ -25,7 +25,6 @@ import { Fragment, useId, useState, type FormEvent } from 'react'
 
 import { ApiRequestError, request, requestList } from '../api.ts'
 import { FieldError, LoadError, Loading } from '../components/feedback.tsx'
-import { Tag } from '../components/Tag.tsx'
 import { formatTime } from '../format.ts'
 import { PageHeader, pageTitle } from '../layout/PageHeader.tsx'
 import { queryKeys, seg } from '../queries.ts'
@@ -55,7 +54,7 @@ export function Tokens() {
       </PageHeader>
 
       <IssueForm onIssued={setIssued} />
-      {/* 토큰마다 새로 그려 앞 토큰의 「복사했어요」 가 새 토큰에 남지 않게 한다. */}
+      {/* 토큰마다 새로 그려 앞 토큰의 「복사했습니다」 가 새 토큰에 남지 않게 한다. */}
       {issued && <Secret key={issued.id} issued={issued} />}
 
       {tokens.isPending && <Loading />}
@@ -170,7 +169,7 @@ function Secret({ issued }: { issued: Issued }) {
     <section aria-labelledby={headingId}>
       <Alert color="warn" title={<h2 id={headingId}>{t('tokens.once')}</h2>}>
         <div className="flex flex-col gap-3">
-          <span>{t('tokens.issued', { name: issued.name })}</span>
+          <span className="wrap-anywhere">{issued.name}</span>
           <CopyField
             aria-label={t('tokens.secret')}
             value={issued.token}
@@ -194,7 +193,6 @@ function Secret({ issued }: { issued: Issued }) {
 }
 
 function TokenTable({ tokens, onRevoke }: { tokens: TokenInfo[]; onRevoke: (token: TokenInfo) => void }) {
-  const scope = (token: TokenInfo) => <Tag tone={token.scope === 'read' ? 'none' : 'wait'}>{token.scope}</Tag>
   // 날짜와 시각 사이에서만 줄이 바뀐다.
   const time = (iso: string) =>
     formatTime(iso)
@@ -228,7 +226,7 @@ function TokenTable({ tokens, onRevoke }: { tokens: TokenInfo[]; onRevoke: (toke
         {tokens.map((token) => (
           <Row key={token.id} id={token.id}>
             <Cell className="min-w-[6em] wrap-anywhere xl:min-w-[16em]">{token.name}</Cell>
-            <Cell>{scope(token)}</Cell>
+            <Cell>{token.scope}</Cell>
             <Cell className="min-w-[6em] wrap-anywhere">{token.project ?? t('tokens.allProjects')}</Cell>
             <Cell>{lastUsed(token)}</Cell>
             <Cell>{time(token.createdAt)}</Cell>
@@ -249,8 +247,8 @@ function Revoke({ token, onClose }: { token: TokenInfo; onClose: () => void }) {
       isOpen
       tone="danger"
       fallbackFocusRef={pageTitle}
-      title={t('tokens.revokeTitle')}
-      description={t('tokens.revokeBody', { name: token.name })}
+      title={t('tokens.revokeTitle', { name: token.name })}
+      description={t('tokens.revokeBody')}
       confirmLabel={t('tokens.revoke')}
       onConfirm={async () => {
         await request('DELETE', `/tokens/${seg(token.id)}`)

@@ -251,7 +251,7 @@ export function ProfileForm(props: ProfileFormProps) {
           {isTemplate && (
             <IssueField label={t('profile.template')} issues={issue('template')}>
               <NativeSelect className="w-full" value={template} onChange={(e) => onPatch({ template: e.target.value || undefined })}>
-                <option value="">{t('profile.templateDefault', { id: preset.defaultTemplate ?? '—' })}</option>
+                <option value="">{t('profile.templateDefault', { id: preset.defaultTemplate ?? '-' })}</option>
                 {templateOptions.map((id) => (
                   <option key={id} value={id}>
                     {id}
@@ -347,13 +347,12 @@ export function ProfileForm(props: ProfileFormProps) {
                   <TextInput
                     className="w-full"
                     value={localizedValue(isObject(profile.vars) ? profile.vars[v] : undefined, locale)}
-                    placeholder={t('profile.empty')}
                     onChange={(e) => onPatch({ vars: setVar(profile.vars, v, locale, e.target.value, locales) })}
                   />
                 </IssueField>
               ))}
             </div>
-            <p className="m-0 text-sub text-ui-muted">{t('profile.varsHint')}</p>
+            <p className="m-0 text-sub text-ui-muted">{t(shots.length > 0 ? 'profile.varsHintShots' : 'profile.varsHint')}</p>
           </div>
         )}
 
@@ -369,6 +368,7 @@ export function ProfileForm(props: ProfileFormProps) {
                 size="sm"
                 color="neutral"
                 disabled={preset?.constraints?.maxCount !== undefined && shots.length >= preset.constraints.maxCount}
+                aria-label={t('profile.addShotLabel')}
                 onClick={addShot}
               >
                 {t('profile.addShot')}
@@ -438,7 +438,6 @@ export function ProfileForm(props: ProfileFormProps) {
                           <TextInput
                             className="w-full"
                             value={localizedValue(isObject(shot.vars) ? shot.vars[v] : undefined, locale)}
-                            placeholder={t('profile.empty')}
                             onChange={(e) => patchShot(index, { vars: setVar(shot.vars, v, locale, e.target.value, locales) })}
                           />
                         </IssueField>

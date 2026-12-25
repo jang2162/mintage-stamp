@@ -74,7 +74,7 @@ describe('llms.txt', () => {
     expect(t).toContain('created')
     expect(t).toContain('{ version, outputs, queued, unchanged, failed, removed }')
     // 설정 저장은 판 확인이 필수다.
-    expect(t).toContain('If-Match: "v<판>"')
+    expect(t).toContain('If-Match: "v<버전>"')
     for (const code of ['428 `precondition_required`', '412 `version_conflict`', '422 `invalid_config`']) expect(t).toContain(code)
     // 사용자 프리셋의 판 확인과 거부 코드.
     expect(t).toContain('If-None-Match: *')
@@ -102,8 +102,8 @@ describe('llms.txt', () => {
     expect(usage).toContain('--server')
     // sync 는 capture → push → 기다림 → pull 이다.
     expect(usage).toMatch(/`mintage sync`[^\n]*capture[^\n]*push[^\n]*pull/)
-    // project/<name> 을 가리키는 설정보다 템플릿을 먼저 올려야 한다.
-    expect(t).toMatch(/project\/<name>[^\n]*먼저 올려야/)
+    // project/<name> 을 가리키는 설정보다 템플릿을 먼저 업로드해야 한다.
+    expect(t).toMatch(/project\/<name>[^\n]*먼저 업로드해야/)
   })
 
   it('llms lists exactly the registered api routes', async () => {

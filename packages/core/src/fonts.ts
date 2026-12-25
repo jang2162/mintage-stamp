@@ -14,7 +14,7 @@ export class MissingGlyphError extends Error {
   readonly chars: string[]
   readonly fonts: string[]
   constructor(chars: string[], fonts: string[]) {
-    super(`글꼴 ${fonts.join(', ')} 에 없는 글자: ${chars.join(' ')}`)
+    super(`${fonts.join(', ')} 글꼴에 없는 글자: ${chars.join(' ')}`)
     this.name = 'MissingGlyphError'
     this.chars = chars
     this.fonts = fonts
@@ -80,7 +80,7 @@ export class FontSet {
     let fonts = this.#parsed.get(name)
     if (!fonts) {
       fonts = this.#faces.filter((f) => f.name === name).map((f) => openFont(f.data))
-      if (fonts.length === 0) throw new FontError(`글꼴 ${name} 이 없습니다`)
+      if (fonts.length === 0) throw new FontError(`${name} 글꼴이 없습니다`)
       this.#parsed.set(name, fonts)
     }
     return fonts

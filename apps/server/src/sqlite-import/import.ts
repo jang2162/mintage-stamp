@@ -62,7 +62,7 @@ export function assertUsable(state: ImportState, dataDir: string): void {
   if (state === 'lost') {
     throw new SqliteImportError(
       `이 폴더의 SQLite는 이미 가져온 적이 있는데 연결한 PostgreSQL에는 그 기록이 없습니다. DB 주소와 볼륨을 확인하고, 데이터를 잃었으면 백업을 복원하세요.\n` +
-        `SQLite의 옛 데이터로 다시 시작하려면: ${start}`,
+        `SQLite의 이전 데이터로 다시 시작하려면: ${start}`,
     )
   }
 }

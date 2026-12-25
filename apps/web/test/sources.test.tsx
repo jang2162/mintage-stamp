@@ -89,8 +89,8 @@ test('sources lists referenced but missing slot', async () => {
   expect(slotHeader(logo).queryByText('없음')).toBeNull()
   expect(within(logo).getByText('og')).toBeTruthy()
   const background = screen.getByRole('row', { name: /background/ })
-  expect(within(background).getByText('참조하는 프로필 없음')).toBeTruthy()
-  expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['자리', '공통 *', 'ko (기본)', 'en'])
+  expect(within(background).getByText('사용하는 프로필 없음')).toBeTruthy()
+  expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['슬롯', '공통', 'ko (기본)', 'en'])
 })
 
 test('upload sends bytes to slot and locale', async () => {
@@ -112,7 +112,7 @@ test('upload sends bytes to slot and locale', async () => {
   expect(put.search.get('locale')).toBe('en')
   expect(put.init.body).toBe(file)
 
-  await user.click(screen.getByRole('button', { name: 'logo · 공통 *' }))
+  await user.click(screen.getByRole('button', { name: 'logo · 공통' }))
   const dropped = new File(['<svg/>'], 'logo.svg', { type: 'image/svg+xml' })
   // 고른 칸이 바뀌면 패널을 새로 그리므로 다시 찾는다.
   const logoPanel = screen.getByRole('complementary', { name: '선택한 원본' })
@@ -142,14 +142,14 @@ test('version history expands', async () => {
   const user = userEvent.setup()
   renderSources()
 
-  await user.click(await screen.findByRole('button', { name: 'logo · 공통 *' }))
-  const toggle = screen.getByRole('button', { name: '판 이력' })
+  await user.click(await screen.findByRole('button', { name: 'logo · 공통' }))
+  const toggle = screen.getByRole('button', { name: '버전 기록' })
   expect(toggle.getAttribute('aria-expanded')).toBe('false')
   expect(a.find('GET', '/projects/demo/sources/logo/versions')).toHaveLength(0)
 
   await user.click(toggle)
   expect(toggle.getAttribute('aria-expanded')).toBe('true')
-  const list = await screen.findByRole('list', { name: '판 이력' })
+  const list = await screen.findByRole('list', { name: '버전 기록' })
   const items = within(list).getAllByRole('listitem')
   expect(items).toHaveLength(2)
   expect(items[0].textContent).toContain('v3')
@@ -167,17 +167,17 @@ test('delete slot asks confirmation', async () => {
   const user = userEvent.setup()
   renderSources()
 
-  await user.click(await screen.findByRole('button', { name: 'logo · 공통 *' }))
-  await user.click(screen.getByRole('button', { name: '자리 지우기' }))
-  let dialog = screen.getByRole('alertdialog', { name: '자리 지우기' })
+  await user.click(await screen.findByRole('button', { name: 'logo · 공통' }))
+  await user.click(screen.getByRole('button', { name: '슬롯 삭제' }))
+  let dialog = screen.getByRole('alertdialog', { name: '‘logo’ 슬롯을 삭제할까요?' })
   expect(dialog.textContent).toContain('logo')
   await user.click(within(dialog).getByRole('button', { name: '취소' }))
   expect(screen.queryByRole('alertdialog')).toBeNull()
   expect(a.find('DELETE', '/projects/demo/sources/logo')).toHaveLength(0)
 
-  await user.click(screen.getByRole('button', { name: '자리 지우기' }))
-  dialog = screen.getByRole('alertdialog', { name: '자리 지우기' })
-  await user.click(within(dialog).getByRole('button', { name: '지우기' }))
+  await user.click(screen.getByRole('button', { name: '슬롯 삭제' }))
+  dialog = screen.getByRole('alertdialog', { name: '‘logo’ 슬롯을 삭제할까요?' })
+  await user.click(within(dialog).getByRole('button', { name: '삭제' }))
   await waitFor(() => expect(a.find('DELETE', '/projects/demo/sources/logo')).toHaveLength(1))
   expect(new Headers(a.find('DELETE', '/projects/demo/sources/logo')[0].init.headers).get('X-Mintage-Client')).toBe('web')
 })
@@ -188,18 +188,18 @@ test('new slot uploads under a validated name', async () => {
   renderSources()
   await screen.findByRole('row', { name: /screen-home/ })
 
-  await user.click(screen.getByRole('button', { name: '새 자리에 올리기' }))
-  const dialog = screen.getByRole('dialog', { name: '새 자리에 올리기' })
-  await user.type(within(dialog).getByLabelText('자리 이름'), '-bad')
+  await user.click(screen.getByRole('button', { name: '새 슬롯에 업로드' }))
+  const dialog = screen.getByRole('dialog', { name: '새 슬롯에 업로드' })
+  await user.type(within(dialog).getByLabelText('슬롯 이름'), '-bad')
   await user.selectOptions(within(dialog).getByLabelText('언어'), 'ko')
   const file = new File([new Uint8Array([1])], 'icon.png', { type: 'image/png' })
   await user.upload(fileInput(dialog), file)
-  await user.click(within(dialog).getByRole('button', { name: '올리기' }))
-  expect(within(dialog).getByRole('alert').textContent).toContain('영문·숫자로 시작')
+  await user.click(within(dialog).getByRole('button', { name: '업로드' }))
+  expect(within(dialog).getByRole('alert').textContent).toContain('영문이나 숫자로 시작')
 
-  await user.clear(within(dialog).getByLabelText('자리 이름'))
-  await user.type(within(dialog).getByLabelText('자리 이름'), 'icon')
-  await user.click(within(dialog).getByRole('button', { name: '올리기' }))
+  await user.clear(within(dialog).getByLabelText('슬롯 이름'))
+  await user.type(within(dialog).getByLabelText('슬롯 이름'), 'icon')
+  await user.click(within(dialog).getByRole('button', { name: '업로드' }))
   await waitFor(() => expect(a.find('PUT', '/projects/demo/sources/icon')).toHaveLength(1))
   expect(a.find('PUT', '/projects/demo/sources/icon')[0].search.get('locale')).toBe('ko')
   expect(a.find('PUT', '/projects/demo/sources/icon')[0].init.body).toBe(file)
@@ -234,9 +234,9 @@ test('file picker is keyboard-reachable', async () => {
   api()
   const user = userEvent.setup()
   renderSources()
-  await user.click(await screen.findByRole('button', { name: 'logo · 공통 *' }))
+  await user.click(await screen.findByRole('button', { name: 'logo · 공통' }))
 
-  const picker = screen.getByText(/파일 고르기/).closest('button')!
+  const picker = screen.getByText(/눌러서 선택/).closest('button')!
   for (let i = 0; i < 50 && document.activeElement !== picker; i++) await user.tab()
   expect(document.activeElement).toBe(picker)
   // 단추는 감춘 파일 입력을 대신 누른다.

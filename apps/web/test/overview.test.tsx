@@ -31,19 +31,19 @@ test('overview shows recent failures with reason', async () => {
   expect(within(failed).getByText('실패')).toBeTruthy()
   expect(within(failed).getByText('변수 없음: title')).toBeTruthy()
   const done = within(jobs).getByText('readme-banner').closest('li')!
-  expect(within(done).getByText('완료')).toBeTruthy()
+  // 끝난 작업에는 배지를 붙이지 않는다.
+  expect(within(done).queryByText('완료')).toBeNull()
 })
 
-test('overview shows status summary and shortcuts', async () => {
+test('overview shows failures first and links to the pages', async () => {
   fakeApi({ 'GET /projects/demo': DETAIL })
   renderRoute('/p/demo', '/p/:p', <Overview />)
 
-  const summary = await screen.findByRole('region', { name: '상태 요약' })
-  expect(within(summary).getByText('완료된 산출물').nextSibling?.textContent).toBe('22')
-  expect(within(summary).getByText('생성 중').nextSibling?.textContent).toBe('2')
-  expect(within(summary).getByText('실패').nextSibling?.textContent).toBe('1')
-  expect(within(summary).getByText('설정 판').nextSibling?.textContent).toBe('v7')
-  expect(screen.getByRole('link', { name: '원본 올리기' }).getAttribute('href')).toBe('/p/demo/sources')
+  const failed = await screen.findByRole('link', { name: '실패 1' })
+  expect(failed.getAttribute('href')).toBe('/p/demo/outputs')
+  expect(screen.getByRole('link', { name: '생성 중 2' }).getAttribute('href')).toBe('/p/demo/outputs')
+  expect(failed.closest('p')!.textContent).toMatch(/^실패 1 · 생성 중 2 · 산출물 25 · 설정 v7 · 마지막 변경 /)
+  expect(screen.getByRole('link', { name: '원본 업로드' }).getAttribute('href')).toBe('/p/demo/sources')
   expect(screen.getByRole('link', { name: '설정 편집' }).getAttribute('href')).toBe('/p/demo/config')
   expect(screen.getByRole('link', { name: '산출물 전체 보기' }).getAttribute('href')).toBe('/p/demo/outputs')
 })
@@ -51,7 +51,7 @@ test('overview shows status summary and shortcuts', async () => {
 test('overview says when there is no job yet', async () => {
   fakeApi({ 'GET /projects/demo': { ...DETAIL, recentJobs: [] } })
   renderRoute('/p/demo', '/p/:p', <Overview />)
-  expect(await screen.findByText('아직 작업이 없어요.')).toBeTruthy()
+  expect(await screen.findByText('작업이 없습니다')).toBeTruthy()
 })
 
 function renderWithClient() {
@@ -71,9 +71,8 @@ function renderWithClient() {
 }
 
 async function openDelete(user: ReturnType<typeof userEvent.setup>) {
-  await screen.findByRole('region', { name: '상태 요약' })
-  await user.click(screen.getByRole('button', { name: '프로젝트 지우기' }))
-  return screen.getByRole('alertdialog', { name: '프로젝트 지우기' })
+  await user.click(await screen.findByRole('button', { name: '삭제' }))
+  return screen.getByRole('alertdialog', { name: '‘demo’ 프로젝트를 삭제할까요?' })
 }
 
 test('delete button stays disabled until the typed name matches', async () => {
@@ -83,9 +82,9 @@ test('delete button stays disabled until the typed name matches', async () => {
   const dialog = await openDelete(user)
   // 묶인 토큰이 함께 폐기된다는 것을 알린다.
   expect(dialog.textContent).toContain('토큰')
-  const confirm = within(dialog).getByRole('button', { name: '지우기' })
+  const confirm = within(dialog).getByRole('button', { name: '삭제' })
   expect(isOff(confirm)).toBe(true)
-  const input = within(dialog).getByLabelText('프로젝트 이름을 그대로 입력')
+  const input = within(dialog).getByLabelText('확인을 위해 프로젝트 이름을 입력하세요')
   await user.type(input, 'dem')
   expect(isOff(confirm)).toBe(true)
   await user.type(input, 'o ')
@@ -106,8 +105,8 @@ test('delete project sends confirm, navigates to the list and invalidates projec
   const user = userEvent.setup()
   const client = renderWithClient()
   const dialog = await openDelete(user)
-  await user.type(within(dialog).getByLabelText('프로젝트 이름을 그대로 입력'), 'demo')
-  await user.click(within(dialog).getByRole('button', { name: '지우기' }))
+  await user.type(within(dialog).getByLabelText('확인을 위해 프로젝트 이름을 입력하세요'), 'demo')
+  await user.click(within(dialog).getByRole('button', { name: '삭제' }))
 
   expect(await screen.findByText('프로젝트 목록 화면')).toBeTruthy()
   const calls = api.find('DELETE', '/projects/demo')
@@ -123,13 +122,13 @@ test('delete project shows the server error', async () => {
   fakeApi({
     'GET /projects/demo': DETAIL,
     'DELETE /projects/demo': () =>
-      json({ error: { code: 'confirm_mismatch', message: '본문 confirm 이 프로젝트 이름과 같아야 한다' } }, 400),
+      json({ error: { code: 'confirm_mismatch', message: '본문 confirm이 프로젝트 이름과 같아야 합니다' } }, 400),
   })
   const user = userEvent.setup()
   renderWithClient()
   const dialog = await openDelete(user)
-  await user.type(within(dialog).getByLabelText('프로젝트 이름을 그대로 입력'), 'demo')
-  await user.click(within(dialog).getByRole('button', { name: '지우기' }))
-  expect((await within(dialog).findByRole('alert')).textContent).toContain('confirm 이 프로젝트 이름과 같아야 한다')
+  await user.type(within(dialog).getByLabelText('확인을 위해 프로젝트 이름을 입력하세요'), 'demo')
+  await user.click(within(dialog).getByRole('button', { name: '삭제' }))
+  expect((await within(dialog).findByRole('alert')).textContent).toContain('confirm이 프로젝트 이름과 같아야 합니다')
   expect(screen.queryByText('프로젝트 목록 화면')).toBeNull()
 })

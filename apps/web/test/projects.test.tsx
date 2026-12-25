@@ -28,9 +28,9 @@ test('projects list renders status counts', async () => {
   const keyring = await screen.findByRole('link', { name: /keyring-notes/ })
   expect(keyring.getAttribute('href')).toBe('/p/keyring-notes')
   expect(within(keyring).getByText('생성 중 3')).toBeTruthy()
-  expect(within(keyring).getByText('산출물 15 / 18')).toBeTruthy()
-  expect(within(keyring).getByText('설정 v5')).toBeTruthy()
-  expect(within(screen.getByRole('link', { name: /tote-notes/ })).getByText('모두 최신')).toBeTruthy()
+  expect(within(keyring).getByText('산출물 18')).toBeTruthy()
+  // 볼 것이 없는 프로젝트에는 배지를 붙이지 않는다.
+  expect(within(screen.getByRole('link', { name: /tote-notes/ })).queryByText(/최신|실패|생성 중/)).toBeNull()
   expect(within(screen.getByRole('link', { name: /wirebound/ })).getByText('실패 1')).toBeTruthy()
 })
 

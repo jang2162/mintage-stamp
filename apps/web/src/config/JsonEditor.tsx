@@ -29,12 +29,9 @@ export function JsonEditor({ text, onChange }: { text: string; onChange: (text: 
         <label htmlFor={id} className="font-medium">
           {t('config.json')}
         </label>
-        <p id={`${id}-hint`} className="m-0 text-sub text-ui-muted">
-          {t('config.jsonHint')}
-        </p>
         <textarea
           id={id}
-          aria-describedby={parsed.ok ? `${id}-hint` : `${id}-error`}
+          aria-describedby={parsed.ok ? undefined : `${id}-error`}
           aria-invalid={parsed.ok ? undefined : true}
           value={text}
           spellCheck={false}

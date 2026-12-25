@@ -73,10 +73,10 @@ describe('loadConfig', () => {
 
   it('refuses a renamed variable and names the new one, together with every other problem', () => {
     const old = { MINTAGE_ADMIN_TOKEN: base.MINTAGE_ADMIN_TOKEN, MINTAGE_PUBLIC_URL: 'https://a.example' }
-    expect(() => loadConfig(old)).toThrow('MINTAGE_PUBLIC_URL은 PUBLIC_URL로 바뀌었습니다')
+    expect(() => loadConfig(old)).toThrow('MINTAGE_PUBLIC_URL의 이름이 PUBLIC_URL로 변경됐습니다')
     // 새 이름이 함께 있어도 멈춘다. 둘 가운데 무엇을 쓰는지 짐작하게 두지 않는다.
-    expect(() => loadConfig({ ...base, ...old })).toThrow('MINTAGE_PUBLIC_URL은 PUBLIC_URL로 바뀌었습니다')
-    expect(() => loadConfig({ ...old, MINTAGE_WORKERS: '9' })).toThrow(/바뀌었습니다[\s\S]*MINTAGE_WORKERS/)
+    expect(() => loadConfig({ ...base, ...old })).toThrow('MINTAGE_PUBLIC_URL의 이름이 PUBLIC_URL로 변경됐습니다')
+    expect(() => loadConfig({ ...old, MINTAGE_WORKERS: '9' })).toThrow(/변경됐습니다[\s\S]*MINTAGE_WORKERS/)
     expect(loadConfig({ ...base, MINTAGE_PUBLIC_URL: '' }).publicUrl).toBe(base.PUBLIC_URL)
   })
 

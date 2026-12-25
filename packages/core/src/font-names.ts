@@ -12,6 +12,6 @@ export function resolveFontNames(font: FontRef, locale: string): string[] {
   if (typeof font === 'string') return [font]
   if (Array.isArray(font)) return [...font]
   const picked = font[locale] ?? font['*']
-  if (picked === undefined) throw new FontError(`언어 ${locale} 에 쓸 글꼴이 없습니다`)
+  if (picked === undefined) throw new FontError(`${locale} 언어의 글꼴이 없습니다`)
   return typeof picked === 'string' ? [picked] : [...picked]
 }

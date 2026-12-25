@@ -77,13 +77,13 @@ function renderEditor(path: string) {
 async function saveConfirmed(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: '저장' }))
   const dialog = await screen.findByRole('dialog', { name: '템플릿을 저장할까요?' })
-  await user.click(within(dialog).getByRole('button', { name: '저장하기' }))
+  await user.click(within(dialog).getByRole('button', { name: '저장' }))
 }
 
 async function deleteFirstLayer(user: ReturnType<typeof userEvent.setup>) {
   const layers = await screen.findByRole('region', { name: '레이어' })
   await user.click(within(layers).getByRole('button', { name: /배경/ }))
-  await user.click(within(layers).getByRole('button', { name: '고른 레이어 삭제' }))
+  await user.click(within(layers).getByRole('button', { name: '삭제' }))
 }
 
 test('editor opens on the combo from the url and lists users', async () => {
@@ -102,8 +102,8 @@ test('editor opens on the combo from the url and lists users', async () => {
       .getAllByRole('option')
       .map((o) => o.textContent),
   ).toEqual(['home'])
-  expect(screen.getByText('이 템플릿을 쓰는 곳: appstore(home)')).toBeTruthy()
-  expect(within(bar).queryByText('저장 안 된 변경')).toBeNull()
+  expect(screen.getByText('사용 중: appstore(home)')).toBeTruthy()
+  expect(within(bar).queryByText('저장하지 않은 변경')).toBeNull()
 })
 
 test('leaving with unsaved changes asks', async () => {
@@ -111,20 +111,20 @@ test('leaving with unsaved changes asks', async () => {
   const user = userEvent.setup()
   const router = renderEditor('/p/demo/templates/frame/edit?profile=appstore&shot=home')
   await deleteFirstLayer(user)
-  expect(screen.getByText('저장 안 된 변경')).toBeTruthy()
+  expect(screen.getByText('저장하지 않은 변경')).toBeTruthy()
 
   // 조합(검색어)만 바꾸는 것은 떠나는 것이 아니다.
   await user.selectOptions(screen.getByLabelText('언어'), 'en')
   expect(screen.queryByRole('alertdialog')).toBeNull()
 
   await user.click(screen.getByRole('link', { name: '템플릿' }))
-  const dialog = await screen.findByRole('alertdialog', { name: '저장하지 않은 변경이 있어요' })
-  await user.click(within(dialog).getByRole('button', { name: '머무르기' }))
+  const dialog = await screen.findByRole('alertdialog', { name: '저장하지 않고 나갈까요?' })
+  await user.click(within(dialog).getByRole('button', { name: '계속 수정' }))
   expect(router.state.location.pathname).toBe('/p/demo/templates/frame/edit')
-  expect(screen.getByText('저장 안 된 변경')).toBeTruthy()
+  expect(screen.getByText('저장하지 않은 변경')).toBeTruthy()
 
   await user.click(screen.getByRole('link', { name: '템플릿' }))
-  await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: '떠나기' }))
+  await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: '나가기' }))
   expect(await screen.findByText('템플릿 목록')).toBeTruthy()
 })
 
@@ -165,7 +165,7 @@ test('template 412 keeps edits and offers compare', async () => {
     'GET /projects/demo/templates/frame': () => withEtag(serverVersion === 3 ? FRAME : server, serverVersion),
     'PUT /projects/demo/templates/frame': () => {
       serverVersion = 5
-      return json({ error: { code: 'version_conflict', message: '템플릿 판이 다르다' }, version: 5 }, 412)
+      return json({ error: { code: 'version_conflict', message: '템플릿 버전이 다릅니다' }, version: 5 }, 412)
     },
   })
   const user = userEvent.setup()
@@ -173,22 +173,22 @@ test('template 412 keeps edits and offers compare', async () => {
   await deleteFirstLayer(user)
   await saveConfirmed(user)
 
-  const alert = await screen.findByRole('alert', { name: '템플릿 판 충돌' })
+  const alert = await screen.findByRole('alert', { name: '템플릿 버전 충돌' })
   expect(alert.textContent).toContain('v5')
   // 편집은 그대로 남는다.
-  expect(screen.getByText('저장 안 된 변경')).toBeTruthy()
+  expect(screen.getByText('저장하지 않은 변경')).toBeTruthy()
   expect(within(screen.getByRole('region', { name: '레이어' })).queryByRole('button', { name: /배경/ })).toBeNull()
-  expect(screen.getByRole('status').textContent).toContain('템플릿: 판 충돌')
+  expect(screen.getByRole('status').textContent).toContain('템플릿: 버전 충돌')
 
-  await user.click(within(alert).getByRole('button', { name: '비교하기' }))
-  const compare = await screen.findByRole('region', { name: '템플릿 판 비교' })
+  await user.click(within(alert).getByRole('button', { name: '비교' }))
+  const compare = await screen.findByRole('region', { name: '템플릿 버전 비교' })
   expect(within(compare).getByText('서버 v5')).toBeTruthy()
-  expect(within(compare).getByText('내 문서')).toBeTruthy()
+  expect(within(compare).getByText('내 변경 사항')).toBeTruthy()
 
   // 내 것으로 계속하면 다음 저장은 서버 판을 If-Match 로 보낸다.
   a.calls.length = 0
-  await user.click(within(compare).getByRole('button', { name: '내 것으로 계속' }))
-  expect(screen.queryByRole('alert', { name: '템플릿 판 충돌' })).toBeNull()
+  await user.click(within(compare).getByRole('button', { name: '내 변경 사항 사용' }))
+  expect(screen.queryByRole('alert', { name: '템플릿 버전 충돌' })).toBeNull()
   await saveConfirmed(user)
   await waitFor(() => expect(a.find('PUT', '/projects/demo/templates/frame')).toHaveLength(1))
   expect(header(a.find('PUT', '/projects/demo/templates/frame')[0]!, 'If-Match')).toBe('"v5"')
@@ -203,12 +203,12 @@ test('builtin template asks to duplicate and switches the shot template', async 
   const user = userEvent.setup()
   const router = renderEditor('/p/demo/templates/builtin/appstore-frame/edit?profile=appstore&shot=list&locale=ko')
 
-  const dialog = await screen.findByRole('dialog', { name: '복제해서 편집할까요?' })
-  expect(dialog.textContent).toContain('appstore 의 list 장')
+  const dialog = await screen.findByRole('dialog', { name: '템플릿을 복제할까요?' })
+  expect(dialog.textContent).toContain('appstore 프로필의 list 장')
   const nameInput = within(dialog).getByLabelText('새 템플릿 이름')
   await user.clear(nameInput)
   await user.type(nameInput, 'frame-list')
-  await user.click(within(dialog).getByRole('button', { name: '복제해서 편집' }))
+  await user.click(within(dialog).getByRole('button', { name: '복제 후 편집' }))
 
   // 복제 뒤 새 경로의 편집기가 템플릿·설정을 다시 받는다. 병렬 실행에서 기본 1초를 넘긴 적이 있어 여유를 준다.
   await waitFor(() => expect(router.state.location.pathname).toBe('/p/demo/templates/frame-list/edit'), { timeout: 3000 })
@@ -220,7 +220,7 @@ test('builtin template asks to duplicate and switches the shot template', async 
   // 설정 변경(장의 template)은 아직 저장하지 않았다 — 편집기는 dirty 로 연다.
   const bar = await screen.findByRole('toolbar', { name: '편집기 도구' }, { timeout: 3000 })
   expect(within(bar).getByText('project/frame-list')).toBeTruthy()
-  expect(within(bar).getByText('저장 안 된 변경')).toBeTruthy()
+  expect(within(bar).getByText('저장하지 않은 변경')).toBeTruthy()
   expect(a.find('PUT', '/projects/demo/config')).toHaveLength(0)
   expect((within(bar).getByLabelText('장') as HTMLSelectElement).value).toBe('list')
 
@@ -235,19 +235,19 @@ test('builtin template asks to duplicate and switches the shot template', async 
   ])
   // 템플릿 자체는 바꾸지 않았으니 다시 보내지 않는다.
   expect(a.find('PUT', '/projects/demo/templates/frame-list')).toHaveLength(1)
-  expect(await screen.findByText('저장했어요.')).toBeTruthy()
+  expect(await screen.findByText('저장했습니다.')).toBeTruthy()
 })
 
 test('declining to duplicate opens the builtin read-only', async () => {
   const a = api()
   const user = userEvent.setup()
   renderEditor('/p/demo/templates/builtin/appstore-frame/edit?profile=appstore&shot=list')
-  const dialog = await screen.findByRole('dialog', { name: '복제해서 편집할까요?' })
+  const dialog = await screen.findByRole('dialog', { name: '템플릿을 복제할까요?' })
   await user.click(within(dialog).getByRole('button', { name: '읽기 전용으로 보기' }))
   const bar = screen.getByRole('toolbar', { name: '편집기 도구' })
   expect(within(bar).getByText('읽기 전용')).toBeTruthy()
   expect(within(bar).queryByRole('button', { name: '저장' })).toBeNull()
-  expect(within(screen.getByRole('region', { name: '레이어' })).queryByRole('button', { name: '고른 레이어 삭제' })).toBeNull()
+  expect(within(screen.getByRole('region', { name: '레이어' })).queryByRole('button', { name: '삭제' })).toBeNull()
   expect(a.calls.filter((c) => c.method !== 'GET')).toHaveLength(0)
 })
 
@@ -256,29 +256,29 @@ test('a failed template save holds the config change and says so', async () => {
     'PUT /projects/demo/templates/frame-list': (call: Call) =>
       header(call, 'If-None-Match') === '*'
         ? json({ version: 1, outputs: 0, queued: 0, unchanged: 0, failed: 0, removed: 0 }, 201)
-        : json({ error: { code: 'version_conflict', message: '템플릿 판이 다르다' }, version: 2 }, 412),
+        : json({ error: { code: 'version_conflict', message: '템플릿 버전이 다릅니다' }, version: 2 }, 412),
     'GET /projects/demo/templates/frame-list': () => withEtag(BUILTIN, 1),
     'PUT /projects/demo/config': { version: 8, outputs: 0, queued: 0, unchanged: 0, failed: 0, removed: 0 },
   })
   const user = userEvent.setup()
   const router = renderEditor('/p/demo/templates/builtin/appstore-frame/edit?profile=appstore&shot=list')
-  const dialog = await screen.findByRole('dialog', { name: '복제해서 편집할까요?' })
+  const dialog = await screen.findByRole('dialog', { name: '템플릿을 복제할까요?' })
   const nameInput = within(dialog).getByLabelText('새 템플릿 이름')
   await user.clear(nameInput)
   await user.type(nameInput, 'frame-list')
-  await user.click(within(dialog).getByRole('button', { name: '복제해서 편집' }))
+  await user.click(within(dialog).getByRole('button', { name: '복제 후 편집' }))
   await waitFor(() => expect(router.state.location.pathname).toBe('/p/demo/templates/frame-list/edit'), { timeout: 3000 })
 
   // 템플릿도 고친 뒤 저장 — 템플릿이 412 라 장의 template 을 바꾼 설정은 보내지 않는다.
   const layers = await screen.findByRole('region', { name: '레이어' }, { timeout: 3000 })
   await user.click(within(layers).getByRole('button', { name: /screen/ }))
-  await user.click(within(layers).getByRole('button', { name: '고른 레이어 삭제' }))
+  await user.click(within(layers).getByRole('button', { name: '삭제' }))
   await saveConfirmed(user)
 
-  expect(await screen.findByRole('alert', { name: '템플릿 판 충돌' })).toBeTruthy()
+  expect(await screen.findByRole('alert', { name: '템플릿 버전 충돌' })).toBeTruthy()
   expect(a.find('PUT', '/projects/demo/config')).toHaveLength(0)
   expect(screen.getByRole('status').textContent).toContain('설정: 보류')
-  expect(screen.getByText('저장 안 된 변경')).toBeTruthy()
+  expect(screen.getByText('저장하지 않은 변경')).toBeTruthy()
 })
 
 test('a failed reload after save keeps the editor and its unsaved edits', async () => {
@@ -298,35 +298,35 @@ test('a failed reload after save keeps the editor and its unsaved edits', async 
   })
   const user = userEvent.setup()
   const router = renderEditor('/p/demo/templates/builtin/appstore-frame/edit?profile=appstore&shot=list')
-  const dialog = await screen.findByRole('dialog', { name: '복제해서 편집할까요?' })
+  const dialog = await screen.findByRole('dialog', { name: '템플릿을 복제할까요?' })
   const nameInput = within(dialog).getByLabelText('새 템플릿 이름')
   await user.clear(nameInput)
   await user.type(nameInput, 'frame-list')
-  await user.click(within(dialog).getByRole('button', { name: '복제해서 편집' }))
+  await user.click(within(dialog).getByRole('button', { name: '복제 후 편집' }))
   const layers = await screen.findByRole('region', { name: '레이어' }, { timeout: 3000 })
   await user.click(within(layers).getByRole('button', { name: /screen/ }))
-  await user.click(within(layers).getByRole('button', { name: '고른 레이어 삭제' }))
+  await user.click(within(layers).getByRole('button', { name: '삭제' }))
   await saveConfirmed(user)
 
   // 저장 뒤 다시 불러오기가 실패해도 편집기는 남고, 저장 못 한 설정 변경과 떠나기 확인도 남는다.
   const banner = await screen.findByRole('alert', { name: '다시 불러오기 실패' })
   expect(banner.textContent).toContain('서버 오류')
   expect(screen.getByRole('toolbar', { name: '편집기 도구' })).toBeTruthy()
-  expect(screen.getByText('저장 안 된 변경')).toBeTruthy()
+  expect(screen.getByText('저장하지 않은 변경')).toBeTruthy()
   expect(within(screen.getByRole('region', { name: '레이어' })).queryByRole('button', { name: /screen/ })).toBeNull()
   // 되돌리기 기록도 그대로다.
-  expect(isOff(screen.getByRole('button', { name: /되돌리기/ }))).toBe(false)
+  expect(isOff(screen.getByRole('button', { name: /실행 취소/ }))).toBe(false)
 
   await user.click(screen.getByRole('link', { name: '템플릿' }))
-  const leave = await screen.findByRole('alertdialog', { name: '저장하지 않은 변경이 있어요' })
-  await user.click(within(leave).getByRole('button', { name: '머무르기' }))
+  const leave = await screen.findByRole('alertdialog', { name: '저장하지 않고 나갈까요?' })
+  await user.click(within(leave).getByRole('button', { name: '계속 수정' }))
   expect(router.state.location.pathname).toBe('/p/demo/templates/frame-list/edit')
 
   // 다시 시도가 성공하면 배너가 걷힌다.
   failReload = false
   await user.click(within(banner).getByRole('button', { name: '다시 시도' }))
   await waitFor(() => expect(screen.queryByRole('alert', { name: '다시 불러오기 실패' })).toBeNull())
-  expect(screen.getByText('저장 안 된 변경')).toBeTruthy()
+  expect(screen.getByText('저장하지 않은 변경')).toBeTruthy()
   expect(a.find('PUT', '/projects/demo/config')).toHaveLength(1)
 })
 
@@ -337,7 +337,7 @@ test('duplicate from the editor suggests a name that is still free', async () =>
     ],
   })
   renderEditor('/p/demo/templates/builtin/appstore-frame/edit?profile=appstore&shot=list&locale=ko')
-  const dialog = await screen.findByRole('dialog', { name: '복제해서 편집할까요?' })
+  const dialog = await screen.findByRole('dialog', { name: '템플릿을 복제할까요?' })
   const input = within(dialog).getByLabelText('새 템플릿 이름') as HTMLInputElement
   await waitFor(() => expect(input.value).toBe('appstore-frame-copy-2'))
 })

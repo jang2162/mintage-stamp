@@ -170,7 +170,7 @@ test('save skips what did not change', async () => {
 test('partial save keeps config edits and reports what saved', async () => {
   const a = fakeApi({
     'PUT /projects/demo/templates/frame': { version: 4, outputs: 2, queued: 2, unchanged: 0, failed: 0, removed: 0 },
-    'PUT /projects/demo/config': () => json({ error: { code: 'version_conflict', message: '설정 판이 다르다' }, version: 9 }, 412),
+    'PUT /projects/demo/config': () => json({ error: { code: 'version_conflict', message: '설정 버전이 다릅니다' }, version: 9 }, 412),
   })
   const { result } = setup()
   act(() => result.current.apply((s) => moveTo(40)(s), '이동'))
@@ -212,7 +212,7 @@ test('partial save keeps config edits and reports what saved', async () => {
 test('template 412 keeps edits and the server version can replace them', async () => {
   fakeApi({
     'PUT /projects/demo/templates/frame': () =>
-      json({ error: { code: 'version_conflict', message: '템플릿 판이 다르다' }, version: 5 }, 412),
+      json({ error: { code: 'version_conflict', message: '템플릿 버전이 다릅니다' }, version: 5 }, 412),
   })
   const { result } = setup()
   act(() => result.current.apply((s) => moveTo(40)(s), '이동'))
@@ -267,7 +267,7 @@ test('setCombo changes the combo without an undo step', () => {
 test('template failure skips the config save and keeps both edits', async () => {
   const a = fakeApi({
     'PUT /projects/demo/templates/frame': () =>
-      json({ error: { code: 'version_conflict', message: '템플릿 판이 다르다' }, version: 5 }, 412),
+      json({ error: { code: 'version_conflict', message: '템플릿 버전이 다릅니다' }, version: 5 }, 412),
     'PUT /projects/demo/config': { version: 8, outputs: 0, queued: 0, unchanged: 0, failed: 0, removed: 0 },
   })
   const { result } = setup()

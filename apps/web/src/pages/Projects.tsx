@@ -40,16 +40,23 @@ export function Projects() {
             <Button onClick={() => setCreating(true)}>{t('projects.new')}</Button>
           </>
         }
-      >
-        <p className="m-0 text-ui-muted">{t('projects.intro')}</p>
-      </PageHeader>
+      />
 
       {projects.isPending && <Loading />}
       {projects.isError && (
         <LoadError message={projects.error.message} busy={projects.isFetching} onRetry={() => void projects.refetch()} />
       )}
       {projects.data?.length === 0 && <EmptyState title={t('projects.empty')} />}
-      {projects.data && projects.data.length > 0 && shown.length === 0 && <EmptyState title={t('projects.noMatch', { q })} />}
+      {projects.data && projects.data.length > 0 && shown.length === 0 && (
+        <EmptyState
+          title={t('projects.noMatch')}
+          action={
+            <Button color="neutral" onClick={() => setQuery('')}>
+              {t('projects.clearSearch')}
+            </Button>
+          }
+        />
+      )}
 
       {shown.length > 0 && (
         <Grid as="ul" minColWidth="lg" className="m-0 list-none p-0">
@@ -76,12 +83,8 @@ function ProjectCard({ project: p }: { project: ProjectSummary }) {
           <OutputsTag outputs={p.outputs} />
         </div>
         <div className="flex justify-between gap-2 text-sub text-ui-muted">
-          <span>{t('projects.outputs', { done: p.outputs.done, total })}</span>
-          <span>{t('projects.config', { v: p.configVersion })}</span>
-        </div>
-        <div className="flex flex-wrap justify-between gap-2 text-sub text-ui-muted">
-          <span>{t('projects.slots', { n: p.sourceSlots })}</span>
-          <span>{t('projects.updated', { time: formatTime(p.updatedAt) })}</span>
+          <span>{total === 0 ? t('status.noOutputs') : t('projects.outputs', { n: total })}</span>
+          <span>{formatTime(p.updatedAt)}</span>
         </div>
       </CardBody>
     </Card>

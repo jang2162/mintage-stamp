@@ -456,7 +456,7 @@ export function Canvas(props: {
   return (
     <section
       aria-label={t('editor.canvas')}
-      className={`flex min-w-0 flex-[999_1_480px] flex-col bg-ui-bg bg-[radial-gradient(var(--ui-border)_1px,transparent_1px)] bg-size-[20px_20px] ${props.narrowHidden ? 'max-md:hidden' : ''}`}
+      className={`flex min-w-0 flex-[999_1_400px] flex-col bg-ui-bg bg-[radial-gradient(var(--ui-border)_1px,transparent_1px)] bg-size-[20px_20px] ${props.narrowHidden ? 'max-md:hidden' : ''}`}
       onDragOver={(e) => {
         if (!readOnly && onDropFile && e.dataTransfer.types.includes('Files')) e.preventDefault()
       }}

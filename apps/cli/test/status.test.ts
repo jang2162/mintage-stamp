@@ -132,11 +132,11 @@ describe('status', { timeout: 30_000 }, () => {
     const failed = res.outputs.failed.find((f) => f.id.startsWith('readme-banner'))!
     expect(failed.error).toContain('title')
     const note = res.notes.find((n) => n.id.startsWith('appstore/list/') && n.id.endsWith('/en'))!
-    expect(note.notes).toEqual(['screen-list: en 없음 → ko 판 사용'])
+    expect(note.notes).toEqual(['screen-list: en 없음 → ko 원본 사용'])
     const text = await run(dir, idle, ['status'])
     expect(text.code).toBe(1)
     expect(text.out).toMatch(new RegExp(`^failed: ${failed.id}: .*title`, 'm'))
-    expect(text.out).toContain(`note: ${note.id}: screen-list: en 없음 → ko 판 사용`)
+    expect(text.out).toContain(`note: ${note.id}: screen-list: en 없음 → ko 원본 사용`)
   })
 
   for (const [kind, block] of [

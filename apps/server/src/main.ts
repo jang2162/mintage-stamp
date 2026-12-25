@@ -29,9 +29,7 @@ export async function start(
   const config = loadConfig(env)
   // 그냥 띄우면 화면을 열 때마다 500 이 난다.
   if (config.webDir && !existsSync(join(config.webDir, 'index.html'))) {
-    throw new ConfigError([
-      { key: 'MINTAGE_WEB_DIR', message: `${config.webDir} 에 index.html 이 없다(pnpm build:web 으로 빌드했는지 본다)` },
-    ])
+    throw new ConfigError([{ key: 'MINTAGE_WEB_DIR', message: `${config.webDir}에 index.html이 없습니다. pnpm build:web으로 빌드하세요.` }])
   }
   prepareDataDir(config.dataDir)
   if (database.MIGRATE_ON_START) {
@@ -49,8 +47,8 @@ export async function start(
     await queue.start()
     // 새 core 가 지문을 바꿨으면 여기서 다시 넣는다. 한 프로젝트가 실패해도 나머지와 기동은 계속 간다.
     for (const r of await reconcileAll(db, blobs)) {
-      if ('error' in r) log.error(`[reconcile] ${r.project} 기동 재조정 실패`, r.error)
-      else if (r.result.queued > 0) log.info(`[reconcile] ${r.project}: 작업 ${r.result.queued}개를 넣었다`)
+      if ('error' in r) log.error(`[reconcile] ${r.project} 시작할 때 산출물을 다시 맞추지 못했습니다`, r.error)
+      else if (r.result.queued > 0) log.info(`[reconcile] ${r.project}: 작업 ${r.result.queued}개를 추가했습니다`)
     }
     queue.kick()
   } catch (e) {
@@ -66,7 +64,7 @@ export async function start(
       resolve({ server: s, port: info.port }),
     )
   })
-  log.info(`[server] ${port} 포트에서 듣는다 (${config.publicUrl})`)
+  log.info(`[server] ${port} 포트에서 시작했습니다 (${config.publicUrl})`)
 
   return {
     url: `http://127.0.0.1:${port}`,
@@ -98,7 +96,7 @@ export async function serveUntilSignal(env: Record<string, string | undefined>):
     process.on('SIGTERM', resolve)
     process.on('SIGINT', resolve)
   })
-  log.info(`[server] ${signal} — 종료한다`)
+  log.info(`[server] ${signal}: 종료합니다`)
   await running.close()
 }
 
@@ -107,7 +105,7 @@ if (import.meta.main) {
     await serveUntilSignal(process.env)
     process.exit(0)
   } catch (e) {
-    log.error('[server] 오류로 끝난다', e)
+    log.error('[server] 오류로 종료합니다', e)
     process.exit(1)
   }
 }

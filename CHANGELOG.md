@@ -23,6 +23,7 @@ Follow [Upgrade from 0.1.0](docs/manual/en/how-to/deploy-server.md#upgrade-from-
 
 - The server connects to the database with a login that cannot bypass the separation between organizations. There is one organization for now.
 - Wrong settings are reported all at once.
+- The web admin and the Korean server messages use one set of terms. Pages show only what needs attention, such as failed outputs.
 - Only one server can run on a database. A second one waits 60 seconds and stops.
 
 ### Deprecated

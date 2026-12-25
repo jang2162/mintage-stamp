@@ -103,7 +103,7 @@ const image = z
     fit: z.enum(['cover', 'contain']).optional(),
     radius: num.optional(),
   })
-  .refine((l) => (l.slot === undefined) !== (l.asset === undefined), 'slot 과 asset 중 정확히 하나가 있어야 합니다')
+  .refine((l) => (l.slot === undefined) !== (l.asset === undefined), 'slot과 asset 가운데 하나만 있어야 합니다')
 
 const text = z.strictObject({
   ...common,

@@ -1,6 +1,8 @@
 import { ORG_BASE, readApiError } from '@mintage/core/light'
 import type { ApiError, ListResponse } from '@mintage/core/light'
 
+import { t } from './strings.ts'
+
 /** 로그인과 토큰만 조직 없이 부른다. 나머지 path(`/projects` 등)는 조직의 주소 뒤에 붙는다. */
 const WITHOUT_ORG = /^\/(session|tokens)(\/|$)/
 
@@ -92,7 +94,12 @@ async function send(method: string, path: string, opts: RequestOptions = {}): Pr
   // 서버의 CSRF 검사는 쿠키로 인증된 GET·HEAD 외 요청에 이 헤더를 요구한다.
   if (method !== 'GET' && method !== 'HEAD') headers.set('X-Mintage-Client', 'web')
 
-  const res = await fetch(apiUrl(path), { method, headers, body, credentials: 'same-origin', signal: opts.signal })
+  const res = await fetch(apiUrl(path), { method, headers, body, credentials: 'same-origin', signal: opts.signal }).catch(
+    (err: unknown) => {
+      // 끊긴 연결의 브라우저 문구(「Failed to fetch」)를 화면에 내지 않는다. 취소는 그대로 던진다.
+      throw opts.signal?.aborted ? err : new Error(t('error.network'), { cause: err })
+    },
+  )
   if (res.ok) return res
   if (res.status === 401 && path !== SESSION_PATH) onUnauthorized()
   throw new ApiRequestError(res.status, await errorBody(res))

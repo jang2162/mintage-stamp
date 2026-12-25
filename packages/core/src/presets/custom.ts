@@ -41,15 +41,17 @@ const presetDefSchema = z
     constraints: z
       .strictObject({ minCount: z.number().int().min(0).optional(), maxCount: z.number().int().min(1).optional() })
       .refine((c) => c.minCount === undefined || c.maxCount === undefined || c.minCount <= c.maxCount, {
-        message: 'minCount 는 maxCount 보다 클 수 없습니다',
+        message: 'minCount는 maxCount보다 클 수 없습니다',
       })
       .optional(),
-    localeMap: z.record(z.string().regex(LOCALE_PATTERN, 'BCP 47 언어 코드가 아닙니다'), z.string().min(1)).optional(),
+    localeMap: z
+      .record(z.string().regex(LOCALE_PATTERN, '언어 코드가 올바르지 않습니다. 예: ko, en, zh-Hant'), z.string().min(1))
+      .optional(),
     sources: z
       .array(
         z.strictObject({
           url: z.string().regex(/^https?:\/\/\S+$/, 'http(s) 주소여야 합니다'),
-          checkedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD 여야 합니다'),
+          checkedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD 형식이어야 합니다'),
         }),
       )
       .default([]),
@@ -78,7 +80,7 @@ export function toPreset(name: string, def: PresetDef, version: number): Preset 
 export function mergeRegistry(builtin: PresetRegistry, custom: Preset[]): PresetRegistry {
   const byId = new Map<string, Preset>()
   for (const p of custom) {
-    if (!p.id.startsWith(CUSTOM_PRESET_PREFIX)) throw new Error(`사용자 프리셋 id 는 ${CUSTOM_PRESET_PREFIX} 로 시작해야 한다: ${p.id}`)
+    if (!p.id.startsWith(CUSTOM_PRESET_PREFIX)) throw new Error(`사용자 프리셋 ID는 ${CUSTOM_PRESET_PREFIX}로 시작해야 합니다: ${p.id}`)
     byId.set(p.id, p)
   }
   return {

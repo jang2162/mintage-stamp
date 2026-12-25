@@ -30,12 +30,11 @@ import {
   type PresetUser,
 } from '@mintage/core/light'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { ApiRequestError, apiUrl, request, requestList, requestWithEtag } from '../api.ts'
 import { FieldError, IssueList, Issues, LoadError, Loading } from '../components/feedback.tsx'
 import { IssueField } from '../components/IssueField.tsx'
-import { Tag } from '../components/Tag.tsx'
 import { JsonPane } from '../config/JsonEditor.tsx'
 import { PageHeader, pageTitle } from '../layout/PageHeader.tsx'
 import { queryKeys, seg } from '../queries.ts'
@@ -97,6 +96,15 @@ export function Presets() {
     setNotice(null)
   }
 
+  // 좁은 화면에서는 편집 칸이 표 아래에 놓인다. 화면 밖에서 열리면 누른 것이 안 보여 그리로 옮긴다.
+  const panelRef = useRef<HTMLDivElement>(null)
+  const reveal = useCallback(() => {
+    const el = panelRef.current
+    if (!el) return
+    el.focus({ preventScroll: true })
+    if (el.getBoundingClientRect().top > window.innerHeight / 2) el.scrollIntoView({ block: 'start' })
+  }, [])
+
   const filters: { key: Filter; label: StringKey; n: number }[] = [
     { key: 'all', label: 'presets.filterAll', n: list.length },
     { key: 'builtin', label: 'presets.filterBuiltin', n: list.filter((p) => !isCustom(p)).length },
@@ -137,40 +145,47 @@ export function Presets() {
             onEdit={(p) => open({ mode: 'edit', name: customName(p.id) })}
             onClone={(p) => open({ mode: 'clone', from: p })}
           />
-          <Card role="region" aria-label={t('presets.panel')} className="min-w-0 flex-[1_1_340px] max-sm:basis-full">
-            <CardBody className="flex flex-col gap-4">
-              {notice && (
-                <Alert color="success" live="polite">
-                  {notice}
-                </Alert>
-              )}
-              {panel === null ? (
-                <p className="m-0 text-ui-muted">{t('presets.pick')}</p>
-              ) : panel.mode === 'edit' ? (
-                <EditCustom
-                  key={panel.name}
-                  name={panel.name}
-                  info={list.find((p) => p.id === CUSTOM_PRESET_PREFIX + panel.name)}
-                  onClose={() => setPanel(null)}
-                  onSaved={setNotice}
-                />
-              ) : (
-                <PresetForm
-                  key={panel.mode === 'clone' ? panel.from.id : 'new'}
-                  initial={panel.mode === 'clone' ? defOf(panel.from) : null}
-                  heading={panel.mode === 'clone' ? t('presets.cloneTitle', { id: panel.from.id }) : t('presets.newTitle')}
-                  suggestedName={panel.mode === 'clone' ? `${panel.from.id.split('/').pop()}-copy` : ''}
-                  existing={list}
-                  onClose={() => setPanel(null)}
-                  onSaved={(name, message) => {
-                    open({ mode: 'edit', name })
-                    setNotice(message)
-                  }}
-                />
-              )}
-              <p className="m-0 text-sub text-ui-muted">{t('presets.note')}</p>
-            </CardBody>
-          </Card>
+          {panel !== null && (
+            <Card
+              ref={panelRef}
+              tabIndex={-1}
+              role="region"
+              aria-label={t('presets.panel')}
+              className="min-w-0 flex-[1_1_340px] max-sm:basis-full"
+            >
+              <CardBody className="flex flex-col gap-4">
+                {notice && (
+                  <Alert color="success" live="polite">
+                    {notice}
+                  </Alert>
+                )}
+                {panel.mode === 'edit' ? (
+                  <EditCustom
+                    key={panel.name}
+                    name={panel.name}
+                    info={list.find((p) => p.id === CUSTOM_PRESET_PREFIX + panel.name)}
+                    onClose={() => setPanel(null)}
+                    onShown={reveal}
+                    onSaved={setNotice}
+                  />
+                ) : (
+                  <PresetForm
+                    key={panel.mode === 'clone' ? panel.from.id : 'new'}
+                    initial={panel.mode === 'clone' ? defOf(panel.from) : null}
+                    heading={panel.mode === 'clone' ? t('presets.cloneTitle', { id: panel.from.id }) : t('presets.newTitle')}
+                    suggestedName={panel.mode === 'clone' ? `${panel.from.id.split('/').pop()}-copy` : ''}
+                    existing={list}
+                    onClose={() => setPanel(null)}
+                    onShown={reveal}
+                    onSaved={(name, message) => {
+                      open({ mode: 'edit', name })
+                      setNotice(message)
+                    }}
+                  />
+                )}
+              </CardBody>
+            </Card>
+          )}
         </div>
       )}
     </>
@@ -188,11 +203,6 @@ function PresetTable({
 }) {
   if (presets.length === 0) return <EmptyState title={t('presets.empty')} className="flex-[3_1_600px]" />
 
-  const kind = (p: PresetInfo) => (
-    <Tag tone={isCustom(p) ? 'ok' : 'none'}>
-      {t(isCustom(p) ? 'presets.kindCustom' : p.kind === 'template' ? 'presets.kindBuiltin' : 'presets.kindBundle')}
-    </Tag>
-  )
   const action = (p: PresetInfo) =>
     isCustom(p) ? (
       <Button size="sm" color="neutral" onClick={() => onEdit(p)}>
@@ -223,8 +233,7 @@ function PresetTable({
             {/* 붙임표에서 줄을 바꾸는지가 엔진마다 달라, 긴 이름과 기기 ID 가 단추를 표 밖으로 밀지 않게 어디서든 바꾼다. */}
             <Cell className="min-w-[9em] wrap-anywhere">
               <div className="font-mono">{p.id}</div>
-              <div className="mb-1 text-sub text-ui-muted">{p.title}</div>
-              {kind(p)}
+              <div className="text-sub text-ui-muted">{p.title}</div>
             </Cell>
             <Cell className="min-w-[12em] wrap-anywhere">
               {sizeLines(p).map((line) => (
@@ -232,7 +241,7 @@ function PresetTable({
               ))}
             </Cell>
             <Cell>{constraintText(p)}</Cell>
-            <Cell>{p.usedBy.length}</Cell>
+            <Cell>{p.usedBy.length > 0 ? p.usedBy.length : '-'}</Cell>
             <Cell align="end" nowrap label="">
               {action(p)}
             </Cell>
@@ -248,11 +257,13 @@ function EditCustom({
   name,
   info,
   onClose,
+  onShown,
   onSaved,
 }: {
   name: string
   info: PresetInfo | undefined
   onClose: () => void
+  onShown: () => void
   onSaved: (message: string) => void
 }) {
   const custom = useQuery({
@@ -284,6 +295,7 @@ function EditCustom({
         return result.data!
       }}
       onClose={onClose}
+      onShown={onShown}
       onSaved={(_, message) => onSaved(message)}
     />
   )
@@ -411,9 +423,12 @@ function PresetForm(props: {
   existing?: PresetInfo[]
   reload?: () => Promise<Loaded>
   onClose: () => void
+  /** 폼을 다 그린 뒤 한 번. */
+  onShown: () => void
   onSaved: (name: string, message: string) => void
 }) {
-  const { initial, heading, loaded, usedBy = [], reload, onClose, onSaved } = props
+  const { initial, heading, loaded, usedBy = [], reload, onClose, onShown, onSaved } = props
+  useEffect(onShown, [onShown])
   const editing = props.name !== undefined
   const queryClient = useQueryClient()
   const [form, setForm] = useState<Form>(() => formOf(initial, props.name ?? props.suggestedName ?? ''))
@@ -455,7 +470,7 @@ function PresetForm(props: {
       void queryClient.invalidateQueries({ queryKey: queryKeys.presets })
       // 이 프리셋을 쓰는 프로젝트의 산출물 수가 바뀐다.
       if (res.projects.length > 0) void queryClient.invalidateQueries({ queryKey: queryKeys.projects })
-      onSaved(name, t('presets.saved', { name, v: res.version, queued }))
+      onSaved(name, [t('presets.saved', { v: res.version }), ...(queued > 0 ? [t('presets.savedQueued', { n: queued })] : [])].join(' '))
     },
     onError: (err) => {
       if (!(err instanceof ApiRequestError)) return
@@ -520,7 +535,7 @@ function PresetForm(props: {
           {heading}
         </Heading>
         <div className="flex items-center gap-2">
-          {base && <Tag tone="ok">{t('presets.version', { v: base.data.version })}</Tag>}
+          {base && <span className="text-sub text-ui-muted">{t('presets.version', { v: base.data.version })}</span>}
           <Button size="sm" color="neutral" onClick={onClose}>
             {t('presets.close')}
           </Button>
@@ -661,11 +676,7 @@ function PresetForm(props: {
         onChange={(sources) => set({ sources })}
       />
 
-      {editing && (
-        <Alert color="info">
-          {inUse ? t('presets.regenerate', { n: usedBy.length, list: userText(usedBy) }) : t('presets.regenerateNone')}
-        </Alert>
-      )}
+      {editing && inUse && <Alert color="info">{t('presets.regenerate', { n: usedBy.length, list: userText(usedBy) })}</Alert>}
 
       {conflict !== null && (
         <Alert
@@ -735,7 +746,7 @@ function PresetForm(props: {
           <>
             {inUse && <span className="mr-auto text-sub text-ui-muted">{t('presets.deleteReason')}</span>}
             <Button color="danger" disabled={inUse || !base} onClick={() => setDeleting(true)}>
-              {inUse ? t('presets.deleteInUse') : t('presets.delete')}
+              {t('presets.delete')}
             </Button>
           </>
         )}
@@ -799,7 +810,7 @@ function DeletePreset({
       tone="danger"
       fallbackFocusRef={pageTitle}
       title={t('presets.deleteTitle', { id })}
-      description={t('presets.deleteBody', { id })}
+      description={t('presets.deleteBody')}
       confirmLabel={t('presets.deleteConfirm')}
       onConfirm={remove}
       onOpenChange={onClose}

@@ -29,7 +29,7 @@ export function sourceRef(slot: string, mapping: Record<string, string>): string
 
 /**
  * 원본 자리의 어느 판을 쓸지: 그 언어 → 공통 판('*') → 기본 언어. 없으면 undefined.
- * 전개와 「비어 있는 조합」 계산이 같은 순서를 쓴다.
+ * 전개와 「누락된 항목」 계산이 같은 순서를 쓴다.
  */
 export function pickSourceLocale(entry: Record<string, string> | undefined, lang: string, defaultLocale: string): string | undefined {
   if (!entry) return undefined

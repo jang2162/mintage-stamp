@@ -12,19 +12,25 @@ import { log } from '../log.ts'
 /** :p 가 slug 규칙에 맞고 등록된 프로젝트인지 본다. */
 export const existingProject: MiddlewareHandler<AppEnv> = async (c, next) => {
   const p = c.req.param('p') ?? ''
-  if (!PROJECT_PATTERN.test(p)) return apiError(c, 400, 'invalid_request', `프로젝트 slug 가 올바르지 않다: ${p}`)
+  if (!PROJECT_PATTERN.test(p)) return apiError(c, 400, 'invalid_request', `프로젝트 이름이 올바르지 않습니다: ${p}`)
   if (!(await c.get('org').run((t) => projects.exists(t, p)))) return projectNotFound(c, p)
   await next()
 }
 
 /** 확인한 뒤 쓰기 전에 지워진 프로젝트에도 같은 답을 낸다. */
-export const projectNotFound = (c: Context<AppEnv>, project: string) => apiError(c, 404, 'not_found', `프로젝트가 없다: ${project}`)
+export const projectNotFound = (c: Context<AppEnv>, project: string) => apiError(c, 404, 'not_found', `프로젝트가 없습니다: ${project}`)
 
 /** 업로드 본문 한도(설정의 maxUploadBytes). 넘으면 413. */
 export const uploadLimit: MiddlewareHandler<AppEnv> = (c, next) =>
   bodyLimit({
     maxSize: c.get('deps').config.maxUploadBytes,
-    onError: (c) => apiError(c, 413, 'payload_too_large', `본문이 ${c.get('deps').config.maxUploadBytes} 바이트를 넘는다`),
+    onError: (c) =>
+      apiError(
+        c,
+        413,
+        'payload_too_large',
+        `파일이 너무 큽니다. ${c.get('deps').config.maxUploadBytes / 1024 / 1024} MiB까지 업로드할 수 있습니다`,
+      ),
   })(c, next)
 
 /** 판이 있는 자원(설정·사용자 프리셋)의 ETag. If-Match 도 이 모양 그대로 비교한다. */
@@ -64,7 +70,7 @@ export async function writeAndReconcile<T>(
   try {
     await writeProject(org, project, (t) => reconcileNow(c, t, project))
   } catch (e) {
-    log.error(`[reconcile] ${project} 재조정 실패 — 쓰기는 저장됐다`, e)
+    log.error(`[reconcile] ${project}: 저장했지만 산출물을 다시 맞추지 못했습니다`, e)
   } finally {
     c.get('deps').queue.kick()
   }

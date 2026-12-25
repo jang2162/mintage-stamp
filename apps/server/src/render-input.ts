@@ -29,7 +29,7 @@ export async function generateContext(org: Org, project: string, templates: Reco
     loadBlob: async (hash) => org.blobs.get(hash),
     loadAsset: async (hash) => {
       const row = await org.run((t) => assets.get(t, project, hash))
-      if (!row) throw new Error(`이 프로젝트에 없는 자산이다: ${hash}`)
+      if (!row) throw new Error(`이 프로젝트에 없는 파일입니다: ${hash}`)
       return { bytes: org.blobs.get(hash), contentType: row.contentType }
     },
     fonts: await cachedFontSet(org),
@@ -71,18 +71,18 @@ export async function buildRenderInput(
     loaded: await loadProjectTemplates(t, org.blobs, project),
     index: await sourceIndex(t, project),
   }))
-  if (!stored) throw new ComboError('프로젝트 설정이 없다')
+  if (!stored) throw new ComboError('프로젝트 설정이 없습니다')
   let config
   try {
     config = parseProjectConfig(JSON.parse(stored.json), presets, { templateNames: names })
   } catch (e) {
-    if (e instanceof ConfigError) throw new ComboError(`저장된 설정을 읽을 수 없다: ${e.message}`)
+    if (e instanceof ConfigError) throw new ComboError(`저장된 설정을 읽을 수 없습니다: ${e.message}`)
     throw e
   }
   let profile = config.profiles[combo.profile]
-  if (!profile) throw new ComboError(`프로필이 없다: ${combo.profile}`)
+  if (!profile) throw new ComboError(`프로필이 없습니다: ${combo.profile}`)
   const preset = presets.get(profile.preset)
-  if (preset?.kind !== 'template') throw new ComboError(`템플릿 프리셋이 아니라 그릴 수 없다: ${profile.preset}`)
+  if (preset?.kind !== 'template') throw new ComboError(`템플릿을 사용하지 않는 프리셋은 미리 볼 수 없습니다: ${profile.preset}`)
 
   const templates = { ...loaded.templates }
   let shot = combo.shot !== undefined ? profile.shots?.find((s) => s.id === combo.shot) : profile.shots?.[0]
@@ -106,7 +106,7 @@ export async function buildRenderInput(
       (combo.locale === undefined || o.key.locale === combo.locale) &&
       (combo.device === undefined || o.key.device === combo.device),
   )
-  if (!out) throw new ComboError(`프로필 ${combo.profile} 에 없는 조합이다: ${JSON.stringify(combo)}`)
+  if (!out) throw new ComboError(`${combo.profile} 프로필에 없는 조합입니다: ${JSON.stringify(combo)}`)
   const input = await templateRenderInput(out, await generateContext(org, project, templates), overrides)
   return { out, input }
 }

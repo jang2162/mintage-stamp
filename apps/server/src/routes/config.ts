@@ -50,13 +50,13 @@ function respond(c: Context<AppEnv>, project: string, result: SaveResult | undef
   if (!result) return projectNotFound(c, project)
   if (result.ok) return c.json(result.body, 200, { ETag: etag(result.body.version) })
   if ('conflict' in result) {
-    return versionConflict(c, result.conflict, `설정의 현재 판은 ${result.conflict} 이다. 다시 받아 고친 뒤 저장한다`)
+    return versionConflict(c, result.conflict, `다른 곳에서 설정을 변경했습니다(현재 버전 ${result.conflict}). 다시 불러온 뒤 저장하세요`)
   }
-  return apiError(c, 422, 'invalid_config', '프로젝트 설정이 올바르지 않다', result.issues)
+  return apiError(c, 422, 'invalid_config', '프로젝트 설정이 올바르지 않습니다', result.issues)
 }
 
 const preconditionRequired = (c: Context<AppEnv>) =>
-  apiError(c, 428, 'precondition_required', 'If-Match: "v<판>" 이 필요하다(GET config 의 ETag)')
+  apiError(c, 428, 'precondition_required', 'If-Match: "v<버전>"이 필요합니다(GET config의 ETag)')
 
 export function configRoutes(): Hono<AppEnv> {
   const app = new Hono<AppEnv>()
@@ -65,7 +65,7 @@ export function configRoutes(): Hono<AppEnv> {
     const project = c.req.param('p')
     const stored = await c.get('org').run((t) => configs.current(t, project))
     // 프로젝트를 만들 때 판 1 을 함께 만드므로 여기 오지 않는다.
-    if (!stored) return apiError(c, 404, 'not_found', `설정이 없다: ${project}`)
+    if (!stored) return apiError(c, 404, 'not_found', `설정이 없습니다: ${project}`)
     return configResponse(c, stored)
   })
 
@@ -74,7 +74,7 @@ export function configRoutes(): Hono<AppEnv> {
     if (ifMatch === undefined) return preconditionRequired(c)
     const json = await bodyJson(c)
     if (json === undefined) {
-      return apiError(c, 422, 'invalid_config', '본문이 JSON 이 아니다', [{ path: '', message: 'JSON 을 읽을 수 없습니다' }])
+      return apiError(c, 422, 'invalid_config', 'JSON 형식이 올바르지 않습니다', [{ path: '', message: 'JSON을 읽을 수 없습니다' }])
     }
     const project = c.req.param('p')
     return respond(c, project, await save(c, project, ifMatch, json))
@@ -92,9 +92,9 @@ export function configRoutes(): Hono<AppEnv> {
   app.get('/:p/config/versions/:v', requireScope('read', 'project'), existingProject, async (c) => {
     const project = c.req.param('p')
     const v = c.req.param('v')
-    if (!/^[1-9][0-9]{0,8}$/.test(v)) return apiError(c, 400, 'invalid_request', `판 번호가 올바르지 않다: ${v}`)
+    if (!/^[1-9][0-9]{0,8}$/.test(v)) return apiError(c, 400, 'invalid_request', `버전 번호가 올바르지 않습니다: ${v}`)
     const stored = await c.get('org').run((t) => configs.get(t, project, Number(v)))
-    if (!stored) return apiError(c, 404, 'not_found', `설정 판이 없다: ${project} v${v}`)
+    if (!stored) return apiError(c, 404, 'not_found', `설정 버전이 없습니다: ${project} v${v}`)
     return configResponse(c, stored)
   })
 
@@ -102,11 +102,11 @@ export function configRoutes(): Hono<AppEnv> {
   app.post('/:p/config/revert', requireScope('push', 'project'), existingProject, async (c) => {
     const project = c.req.param('p')
     const parsed = RevertBody.safeParse(await bodyJson(c))
-    if (!parsed.success) return apiError(c, 400, 'invalid_request', '본문은 { version: 판 번호, ifMatch: "v<판>" } 이다')
+    if (!parsed.success) return apiError(c, 400, 'invalid_request', '본문은 { version: 버전 번호, ifMatch: "v<버전>" }이어야 합니다')
     const { version, ifMatch } = parsed.data
     if (ifMatch === undefined) return preconditionRequired(c)
     const old = await c.get('org').run((t) => configs.get(t, project, version))
-    if (!old) return apiError(c, 404, 'not_found', `설정 판이 없다: ${project} v${version}`)
+    if (!old) return apiError(c, 404, 'not_found', `설정 버전이 없습니다: ${project} v${version}`)
     return respond(c, project, await save(c, project, ifMatch, JSON.parse(old.json)))
   })
 

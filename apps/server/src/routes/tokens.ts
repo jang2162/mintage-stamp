@@ -34,19 +34,19 @@ export function tokenRoutes(): Hono<AppEnv> {
   app.post('/', requireScope('admin', 'global-write'), async (c) => {
     const parsed = Body.safeParse(await c.req.json().catch(() => undefined))
     if (!parsed.success) {
-      return apiError(c, 400, 'invalid_request', 'name(문자열)과 scope(read|push), 선택으로 project(프로젝트 slug)가 필요하다')
+      return apiError(c, 400, 'invalid_request', 'name(문자열)과 scope(read|push), 선택으로 project(프로젝트 slug)가 필요합니다')
     }
     const { run } = c.get('org')
     const project = parsed.data.project ?? null
     if (project !== null && !(await run((t) => projects.exists(t, project))))
-      return apiError(c, 404, 'not_found', `프로젝트가 없다: ${project}`)
+      return apiError(c, 404, 'not_found', `프로젝트가 없습니다: ${project}`)
     const token = `ms_${randomBytes(32).toString('base64url')}`
     const { name, scope } = parsed.data
     const row = await run((t) => put(t, { id: randomUUID(), name, scope, project, hash: sha256Token(token) }))
     return c.json({ id: row.id, name: row.name, scope: row.scope, project, token }, 201)
   })
   app.delete('/:id', requireScope('admin', 'global-write'), async (c) => {
-    if (!(await c.get('org').run((t) => revoke(t, c.req.param('id'))))) return apiError(c, 404, 'not_found', '토큰이 없다')
+    if (!(await c.get('org').run((t) => revoke(t, c.req.param('id'))))) return apiError(c, 404, 'not_found', '토큰이 없습니다')
     return c.body(null, 204)
   })
   return app

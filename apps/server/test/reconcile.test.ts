@@ -165,7 +165,7 @@ describe('reconcile', () => {
     const failed = (await outputs.list(db, P)).filter((o) => o.status === 'failed')
     expect(failed.map((o) => o.id).sort()).toEqual(['appstore/home/ipad-13/en', 'appstore/home/iphone-6.9/en'])
     for (const o of failed) {
-      expect(o.error).toBe('변수 title 에 en 값이 없습니다')
+      expect(o.error).toBe('title 변수의 en 값이 없습니다')
       expect(o.filesJson).toBe('[]')
       expect(o.filesFingerprint).toBeNull()
       expect(o.fingerprint).toBe('')
@@ -218,7 +218,7 @@ describe('reconcile', () => {
     expect(await reconcile(deps, P)).toMatchObject({ outputs: TOTAL, failed: 1 })
     const banner = (await outputs.get(db, P, 'readme-banner/-/-/en'))!
     expect(banner.status).toBe('failed')
-    expect(banner.error).toMatch(/^템플릿을 읽을 수 없음: project\/broken: .+/)
+    expect(banner.error).toMatch(/^템플릿을 읽을 수 없습니다: project\/broken: .+/)
     expect(banner.error).not.toContain('알 수 없는 템플릿')
   })
 

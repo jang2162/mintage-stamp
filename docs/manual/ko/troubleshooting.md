@@ -1,7 +1,7 @@
 <!-- source: docs/manual/en/troubleshooting.md @ v0.2.0 -->
 # 문제 해결
 
-오류 메시지로 원인과 고치는 방법을 찾습니다. CLI, 웹 관리 화면, 직접 띄운 서버를 쓰는 사람을 위한 문서입니다. 서버가 보내는 메시지 일부는 한국어입니다.
+오류 메시지로 원인과 해결 방법을 찾습니다. CLI, 웹 관리 화면, 직접 운영하는 서버를 쓰는 사람을 위한 문서입니다. 서버가 보내는 메시지 일부는 한국어입니다.
 
 ## CLI
 
@@ -18,12 +18,12 @@
 ### `version conflict: … nothing was saved`
 
 - **원인:** 설정을 받은 뒤에 다른 사람이 설정을 저장했습니다.
-- **해결:** `mintage config get --out <file>` 을 다시 실행해 고친 내용을 옮기고 저장하세요.
+- **해결:** `mintage config get --out <file>` 을 다시 실행해 수정한 내용을 옮기고 저장하세요.
 
 ### `the profile has several locale values, so its path needs {locale}`
 
 - **원인:** 프로필이 여러 언어를 같은 경로에 만들려고 합니다. 기기나 장이 여럿이면 메시지에 `{device}` 나 `{shot}` 이 나옵니다.
-- **해결:** `outputs` 의 경로에 자리표시자를 더하세요. 예: `public/og-{locale}.png`.
+- **해결:** `outputs` 의 경로에 자리표시자를 추가하세요. 예: `public/og-{locale}.png`.
 
 ### `this profile produces several files, so its path must end with /`
 
@@ -32,12 +32,12 @@
 
 ### `API level mismatch`
 
-- **원인:** CLI 와 서버의 판이 너무 다릅니다.
+- **원인:** CLI 와 서버의 버전이 너무 다릅니다.
 - **해결:** 힌트가 말하는 쪽을 올리세요. CLI 면 저장소의 `mintage-stamp` 패키지를 올리세요.
 
 ### `server … is too old for this CLI`
 
-- **원인:** CLI 는 0.2.0 이상인데 서버가 0.1.0 입니다. 옛 CLI 는 새 서버에서 되지만 그 반대는 안 됩니다.
+- **원인:** CLI 는 0.2.0 이상인데 서버가 0.1.0 입니다. 이전 CLI 는 새 서버에서 되지만 그 반대는 안 됩니다.
 - **해결:** 서버 운영자에게 서버를 올려 달라고 하세요. 그때까지는 `mintage-stamp@0.1.0` 을 쓰세요.
 
 ## 웹 관리 화면
@@ -45,7 +45,7 @@
 ### 로그인은 되는데 모든 변경이 `csrf` 로 실패한다
 
 - **원인:** `PUBLIC_URL` 이 브라우저의 주소와 다릅니다. `https` 대신 `http` 로 적은 경우가 많습니다.
-- **해결:** 정확한 주소로 고치고 `docker compose up -d --build --wait` 를 실행하세요.
+- **해결:** 정확한 주소로 수정하고 `docker compose up -d --build --wait` 를 실행하세요.
 
 ### 로그인이 `too_many_attempts` 로 실패한다
 
@@ -54,15 +54,15 @@
 
 ## 서버
 
-### `migrate` 가 `MINTAGE_DATA_DIR: /data 에 쓸 수 없다` 로 멈춘다
+### `migrate` 가 `MINTAGE_DATA_DIR: /data에 쓸 수 없습니다` 로 멈춘다
 
 - **원인:** 컨테이너의 사용자가 데이터 디렉터리에 쓸 수 없습니다.
-- **해결:** `sudo chown -R 1000:1000 "$DATA_HOST_DIR"` 를 실행하고 다시 띄우세요.
+- **해결:** `sudo chown -R 1000:1000 "$DATA_HOST_DIR"` 를 실행하고 다시 시작하세요.
 
 ### `password authentication failed`
 
 - **원인:** 데이터베이스 볼륨을 만든 뒤에 `.env` 의 데이터베이스 비밀번호를 바꿨습니다. 볼륨에는 처음 값이 남아 있습니다.
-- **해결:** 옛 값으로 되돌리거나 데이터베이스의 비밀번호도 바꾸세요. 로그인 두 개가 함께 쓰는 값이니 둘 다 바꾸세요.
+- **해결:** 이전 값으로 되돌리거나 데이터베이스의 비밀번호도 바꾸세요. 로그인 두 개가 함께 쓰는 값이니 둘 다 바꾸세요.
 
   ```bash
   docker compose exec postgres psql -U postgres -c '\password mintage_app'
@@ -72,14 +72,14 @@
 ### `getaddrinfo ENOTFOUND postgres`
 
 - **원인:** override 파일이 `networks: !override` 로 서버의 네트워크를 바꿔 데이터베이스에 닿지 못합니다.
-- **해결:** 그 목록에 `default` 를 더하거나 `!override` 를 지우세요.
+- **해결:** 그 목록에 `default` 를 추가하거나 `!override` 를 삭제하세요.
 
 ### `migrate` 가 `mintage.sqlite` 가 변경됐거나 이미 가져온 적이 있다고 한다
 
 - **원인:** 올린 뒤에 0.1.0 서버가 다시 돌았거나 데이터베이스 볼륨을 잃었습니다. 어느 데이터가 맞는지 서버가 짐작하지 않습니다.
-- **해결:** 메시지가 알려 주는 방법 가운데 고르세요. 먼저 데이터베이스와 데이터 디렉터리를 모두 백업하세요.
+- **해결:** 메시지가 알려 주는 방법 가운데 하나를 선택하세요. 먼저 데이터베이스와 데이터 디렉터리를 모두 백업하세요.
 
-### `migrate` 가 멈추고 `MINTAGE_ADMIN_TOKEN` 을 말한다
+### `migrate` 가 중단되고 `MINTAGE_ADMIN_TOKEN` 을 말한다
 
 - **원인:** 관리 토큰이 32자보다 짧습니다.
 - **해결:** 더 긴 값을 쓰세요. 예: `openssl rand -base64 48` 의 출력.
