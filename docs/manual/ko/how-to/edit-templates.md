@@ -1,4 +1,4 @@
-<!-- source: docs/manual/en/how-to/edit-templates.md @ v0.1.0 -->
+<!-- source: docs/manual/en/how-to/edit-templates.md @ v0.2.0 -->
 # 템플릿 수정하기
 
 브라우저의 템플릿 편집기에서 산출물의 디자인을 바꿉니다. [웹 관리 화면](use-web-admin.md)에 로그인할 수 있는 사람을 위한 문서입니다.

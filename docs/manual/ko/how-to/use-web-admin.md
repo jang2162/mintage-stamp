@@ -1,4 +1,4 @@
-<!-- source: docs/manual/en/how-to/use-web-admin.md @ v0.1.0 -->
+<!-- source: docs/manual/en/how-to/use-web-admin.md @ v0.2.0 -->
 # 웹 관리 화면 쓰기
 
 브라우저에서 프로젝트·원본·산출물·토큰을 관리합니다. 웹 관리 화면은 관리 토큰만 받으므로 서버 운영자를 위한 문서입니다.

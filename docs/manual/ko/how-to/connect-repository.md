@@ -1,4 +1,4 @@
-<!-- source: docs/manual/en/how-to/connect-repository.md @ v0.1.0 -->
+<!-- source: docs/manual/en/how-to/connect-repository.md @ v0.2.0 -->
 # 저장소 연결하기
 
 이미 있는 프로젝트의 산출물을 내 기기나 CI 에서 저장소로 받습니다. 서버의 프로젝트가 이미 만들고 있는 이미지를 쓰는 개발자를 위한 문서입니다.

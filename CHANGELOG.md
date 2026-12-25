@@ -1,12 +1,12 @@
 # Changelog
 
-## 0.2.0
+## 0.2.0 - 2026-12-26
 
-The server now uses PostgreSQL. Upgrade the server before the CLI: CLI 0.1.0 works with the new server, but the new CLI refuses a 0.1.0 server.
+The server now uses PostgreSQL. Upgrade the server before the CLI: CLI 0.1.0 works with the new server, but the new CLI refuses a 0.1.0 server. `mintage.json` and `mintage-lock.json` need no change.
 
 ### Upgrading the server
 
-Follow [Upgrade from 0.1.0](docs/manual/en/how-to/deploy-server.md#upgrade-from-010). The first start copies the SQLite data, compares every table and stops if anything differs. The old files are not changed.
+Follow [Upgrade from 0.1.0](https://github.com/jang2162/mintage-stamp/blob/v0.2.0/docs/manual/en/how-to/deploy-server.md#upgrade-from-010). The first start copies the SQLite data, compares every table and stops if anything differs. The old files are not changed.
 
 - Add `POSTGRES_PASSWORD` to `.env`.
 - Rename `MINTAGE_PUBLIC_URL` to `PUBLIC_URL`. The old name is not read.
@@ -25,6 +25,12 @@ Follow [Upgrade from 0.1.0](docs/manual/en/how-to/deploy-server.md#upgrade-from-
 - Wrong settings are reported all at once.
 - The web admin and the Korean server messages use one set of terms. Pages show only what needs attention, such as failed outputs.
 - Only one server can run on a database. A second one waits 60 seconds and stops.
+- The CLI uses the new API paths.
+
+### Fixed
+
+- Pages of a project that did not load no longer offer to upload or create anything in it.
+- Template editor fields use 16px text on touch screens, so that iPhones do not zoom in on them.
 
 ### Deprecated
 
