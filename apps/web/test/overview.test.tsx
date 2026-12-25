@@ -48,6 +48,15 @@ test('overview shows failures first and links to the pages', async () => {
   expect(screen.getByRole('link', { name: '산출물 전체 보기' }).getAttribute('href')).toBe('/p/demo/outputs')
 })
 
+test('a project that did not load offers no upload or edit', async () => {
+  fakeApi({ 'GET /projects/none': () => json({ error: { code: 'not_found', message: '프로젝트가 없습니다: none' } }, 404) })
+  renderRoute('/p/none', '/p/:p', <Overview />)
+  expect((await screen.findByRole('alert')).textContent).toContain('프로젝트가 없습니다: none')
+  expect(screen.queryByRole('link', { name: '원본 업로드' })).toBeNull()
+  expect(screen.queryByRole('link', { name: '설정 편집' })).toBeNull()
+  expect(screen.getByRole('button', { name: '다시 시도' })).toBeTruthy()
+})
+
 test('overview says when there is no job yet', async () => {
   fakeApi({ 'GET /projects/demo': { ...DETAIL, recentJobs: [] } })
   renderRoute('/p/demo', '/p/:p', <Overview />)

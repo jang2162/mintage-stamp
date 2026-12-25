@@ -30,12 +30,15 @@ export function Overview() {
         project={p}
         title={p}
         actions={
-          <>
-            <Button color="neutral" href={`${base}/sources`}>
-              {t('overview.uploadSources')}
-            </Button>
-            <Button href={`${base}/config`}>{t('overview.editConfig')}</Button>
-          </>
+          // 불러오지 못한 프로젝트로는 보내지 않는다.
+          !detail.isLoadingError && (
+            <>
+              <Button color="neutral" href={`${base}/sources`}>
+                {t('overview.uploadSources')}
+              </Button>
+              <Button href={`${base}/config`}>{t('overview.editConfig')}</Button>
+            </>
+          )
         }
       >
         {d && <Summary detail={d} outputsPath={`${base}/outputs`} />}
