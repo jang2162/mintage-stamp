@@ -44,9 +44,8 @@ test('connect suggests same paths as init', async () => {
   expect(og.checked).toBe(false)
   expect(screen.getByText('아직 산출물이 없어요')).toBeTruthy()
 
-  // 아직 npm 에 없는 이름을 설치하라고 안내하지 않는다.
-  expect(screen.queryByText('pnpm add -D mintage-stamp')).toBeNull()
-  expect(screen.getByText(/아직 npm 에 없어요/)).toBeTruthy()
+  expect(screen.getByText('pnpm add -D mintage-stamp')).toBeTruthy()
+  expect(screen.queryByText(/아직 npm 에 없어요/)).toBeNull()
 
   // CLI 단계는 이 서버 주소와 프로젝트를 쓴다.
   expect(screen.getByText(`pnpm exec mintage login --server ${location.origin}`)).toBeTruthy()

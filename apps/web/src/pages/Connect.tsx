@@ -78,7 +78,7 @@ export function Connect() {
 }
 
 const STEPS: { title: StringKey; hint?: StringKey; code: (origin: string, project: string) => string }[] = [
-  { title: 'connect.step1', hint: 'connect.step1Hint', code: () => 'pnpm add -D <mintage-stamp 패키지 파일 경로>' },
+  { title: 'connect.step1', hint: 'connect.step1Hint', code: () => 'pnpm add -D mintage-stamp' },
   { title: 'connect.step2', hint: 'connect.step2Hint', code: (origin) => `pnpm exec mintage login --server ${origin}` },
   { title: 'connect.step3', hint: 'connect.step3Hint', code: (_, project) => `pnpm exec mintage init --project ${project}` },
   { title: 'connect.step4', hint: 'connect.step4Hint', code: () => 'pnpm exec mintage sync' },

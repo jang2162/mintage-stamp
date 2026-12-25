@@ -86,10 +86,12 @@ describe('llms.txt', () => {
     expect(t).toMatch(/종료 중/)
   })
 
-  it('llms does not send agents to an npm name that is not published yet', () => {
+  it('llms installs the cli from npm by its own name', () => {
     const t = llmsText(URL_A)
-    expect(t).not.toContain('`pnpm add -D mintage-stamp`')
-    expect(t).toContain('아직 npm 에 없다')
+    expect(t).toContain('`pnpm add -D mintage-stamp`')
+    expect(t).not.toContain('아직 npm 에 없다')
+    // npm 의 mintage 는 남의 패키지다. 이름만 보고 받아 토큰을 넣지 않게 알린다.
+    expect(t).toContain('npm 의 `mintage` 는 다른 프로젝트의 패키지다')
   })
 
   it('llms usage matches the cli commands', () => {
