@@ -9,6 +9,7 @@ import { startTestServer, type TestServer } from './helpers/server.ts'
 
 const CLI_DIR = join(dirname(fileURLToPath(import.meta.url)), '..')
 const BUNDLE = join(CLI_DIR, 'dist/mintage.mjs')
+const { version } = JSON.parse(readFileSync(join(CLI_DIR, 'package.json'), 'utf8')) as { version: string }
 
 let server: TestServer
 const dirs: string[] = []
@@ -56,7 +57,7 @@ describe('npm package', () => {
   it('--version prints the package version', async () => {
     const r = await cli(['--version'], tmpdir())
     expect(r.status, r.stderr).toBe(0)
-    expect(r.stdout.trim()).toBe('0.1.0')
+    expect(r.stdout.trim()).toBe(version)
   })
 
   it('status talks to a real server', async () => {
@@ -77,11 +78,23 @@ describe('npm package', () => {
     expect(readFileSync(join(CLI_DIR, 'LICENSE'), 'utf8')).toBe(readFileSync(join(CLI_DIR, '../../LICENSE'), 'utf8'))
   })
 
-  it('npm pack ships only the bundle, LICENSE, README and package.json', () => {
+  it('ships the licenses of the packages inside the bundle', () => {
+    const text = readFileSync(join(CLI_DIR, 'dist/THIRD-PARTY-LICENSES.txt'), 'utf8')
+    expect(text.match(/^\S+@\d\S* \(.+\)$/gm)?.map((line) => line.split('@')[0])).toEqual(['commander', 'zod'])
+    expect(text.match(/^Copyright \(c\)/gm)).toHaveLength(2)
+  })
+
+  it('npm pack ships only the bundle, the licenses, README and package.json', () => {
     // pnpm 이 넘긴 npm_config_* 는 npm 이 모르는 키라 경고를 낸다 — 넘기지 않는다.
     const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.toLowerCase().startsWith('npm_config_')))
     const out = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: CLI_DIR, env, encoding: 'utf8' })
     const [info] = JSON.parse(out) as { files: { path: string }[] }[]
-    expect(info?.files.map((f) => f.path).sort()).toEqual(['LICENSE', 'README.md', 'dist/mintage.mjs', 'package.json'])
+    expect(info?.files.map((f) => f.path).sort()).toEqual([
+      'LICENSE',
+      'README.md',
+      'dist/THIRD-PARTY-LICENSES.txt',
+      'dist/mintage.mjs',
+      'package.json',
+    ])
   })
 })

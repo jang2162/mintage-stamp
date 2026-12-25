@@ -2,6 +2,15 @@
   "name": "mintage-stamp",
   "version": "0.1.0",
   "description": "CLI for a self-hosted mintage-stamp server: upload brand sources and pull generated assets",
+  "keywords": [
+    "branding",
+    "cli",
+    "favicon",
+    "icons",
+    "og-image"
+  ],
+  "homepage": "https://github.com/jang2162/mintage-stamp#readme",
+  "bugs": "https://github.com/jang2162/mintage-stamp/issues",
   "license": "MIT",
   "repository": {
     "type": "git",

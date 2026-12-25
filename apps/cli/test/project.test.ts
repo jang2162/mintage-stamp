@@ -100,7 +100,7 @@ describe('runCli', () => {
   it('prints the version and exits 0', async () => {
     const io = testIo(tmp())
     expect(await runCli(['--version'], io)).toBe(0)
-    expect(io.out.join('')).toBe('0.1.0\n')
+    expect(io.out.join('')).toMatch(/^\d+\.\d+\.\d+\n$/)
   })
 
   it('exits 2 on an unknown option', async () => {
