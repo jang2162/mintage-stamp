@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { formatConfigCheck, getEnvMeta } from '@sillplate/config'
+import { formatConfigCheck } from '@sillplate/config'
 import { describe, expect, it } from 'vitest'
 import { check, ConfigError, loadConfig, schema } from '../src/config.ts'
 import { configFiles } from '../src/config-files.ts'

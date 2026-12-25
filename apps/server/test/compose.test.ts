@@ -25,14 +25,21 @@ describe('compose.yaml', () => {
   it('every value it takes is in .env.example or has a default', () => {
     const example = read('.env.example')
     const required = new Set([...compose.matchAll(/\$\{([A-Z0-9_]+):\?/g)].map((m) => m[1]!))
-    expect([...required].sort()).toEqual([
-      'DATA_HOST_DIR',
-      'MINTAGE_ADMIN_TOKEN',
-      'MINTAGE_APP_DB_PASSWORD',
-      'MINTAGE_PUBLIC_URL',
-      'POSTGRES_PASSWORD',
-    ])
+    expect([...required].sort()).toEqual(['DATA_HOST_DIR', 'MINTAGE_ADMIN_TOKEN', 'MINTAGE_APP_DB_PASSWORD', 'POSTGRES_PASSWORD'])
     for (const name of required) expect(example, name).toContain(name)
+  })
+
+  it('never nests a required check inside a default', () => {
+    // Compose 2.x 는 바깥 값이 있어도 안쪽의 `:?` 를 먼저 본다.
+    expect(compose).not.toMatch(/\$\{[^}]*\$\{[^}]*\?/)
+  })
+
+  it('migrate names PUBLIC_URL when neither name is set', async () => {
+    const lines: string[] = []
+    const env = { PUBLIC_URL: '', MINTAGE_ADMIN_TOKEN: 'a'.repeat(32), DATABASE_URL: 'postgres://x@127.0.0.1:1/x' }
+    const code = await runCli(['migrate'], env, { out: (l) => void lines.push(l), err: (l) => void lines.push(l) })
+    expect(code).toBe(1)
+    expect(lines.join('\n')).toMatch(/PUBLIC_URL: .*필수/)
   })
 
   it('builds the shared image in one service only', () => {

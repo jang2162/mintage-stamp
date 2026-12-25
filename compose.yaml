@@ -12,8 +12,9 @@ x-image: &image
 
 x-env: &env
   MINTAGE_ADMIN_TOKEN: ${MINTAGE_ADMIN_TOKEN:?MINTAGE_ADMIN_TOKEN is required}
-  # MINTAGE_PUBLIC_URL 은 0.1.0 의 이름이다. 1.0.0 에서 뺀다.
-  PUBLIC_URL: ${PUBLIC_URL:-${MINTAGE_PUBLIC_URL:?PUBLIC_URL is required}}
+  # MINTAGE_PUBLIC_URL 은 0.1.0 의 이름이다. 1.0.0 에서 빼고 `:?` 로 바꾼다.
+  # 안쪽에 `:?` 를 두면 Compose 2.x 는 PUBLIC_URL 이 있어도 멈춘다. 둘 다 비면 migrate 가 멈추고 알린다.
+  PUBLIC_URL: ${PUBLIC_URL:-${MINTAGE_PUBLIC_URL:-}}
   MINTAGE_WORKERS: ${MINTAGE_WORKERS:-2}
   MINTAGE_TRUST_PROXY: ${MINTAGE_TRUST_PROXY:-0}
   MINTAGE_DATA_DIR: /data
