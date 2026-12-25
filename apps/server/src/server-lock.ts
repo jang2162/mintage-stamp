@@ -1,5 +1,6 @@
 import type { PoolClient } from 'pg'
 import type { Pg } from './pg/client.ts'
+import { log } from './log.ts'
 
 /** 서버 하나만 작업을 돌린다는 표시. 바꾸지 않는다. 바꾸면 새 버전과 옛 버전이 함께 돌 수 있다. */
 const SERVER_LOCK_KEY = 57020261226
@@ -34,7 +35,7 @@ export class ServerLock {
       if (Date.now() >= deadline) {
         throw new Error('서버를 시작하지 못했습니다. 같은 DB를 쓰는 서버가 이미 실행 중입니다. 그 서버를 중지하고 다시 시작하세요.')
       }
-      if (!told) console.log('[server] 이전 서버가 끝나기를 기다립니다')
+      if (!told) log.info('[server] 이전 서버가 끝나기를 기다립니다')
       told = true
       await new Promise((r) => setTimeout(r, Math.min(500, waitMs)))
     }
@@ -80,7 +81,7 @@ export class ServerLock {
 
   #lose(client: PoolClient): void {
     if (this.#client !== client) return
-    console.error('[server] 서버 잠금의 DB 연결이 끊겼습니다. 다시 잡을 때까지 새 작업을 시작하지 않습니다')
+    log.error('[server] 서버 잠금의 DB 연결이 끊겼습니다. 다시 잡을 때까지 새 작업을 시작하지 않습니다')
     this.#client = undefined
     client.release(true)
   }
@@ -96,7 +97,7 @@ export class ServerLock {
       }
     }
     try {
-      if (await this.#tryLock()) console.log('[server] 서버 잠금을 다시 잡았습니다')
+      if (await this.#tryLock()) log.info('[server] 서버 잠금을 다시 잡았습니다')
     } catch {
       // DB 가 아직 돌아오지 않았다. 다음 차례에 다시 해 본다.
     }

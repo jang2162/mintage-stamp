@@ -13,12 +13,17 @@ const migrations: Record<string, Migration> = {
   '0001-init': init,
 }
 
+// 기록 테이블의 스키마는 한 번 정하면 바꾸지 않는다.
+const migratorOf = (pg: Pg): Migrator =>
+  new Migrator({ db: pg.db, provider: { getMigrations: async () => migrations }, migrationTableSchema: 'public' })
+
+const countPending = async (migrator: Migrator): Promise<number> => (await migrator.getMigrations()).filter((m) => !m.executedAt).length
+
 type Log = (line: string) => void
 
 /** 스키마 다음에 0.1.0 의 SQLite 를 옮긴다. 옮기지 않은 것도 남은 일로 세므로 그 전에는 서버가 뜨지 않는다. */
 function serviceMigrator(pg: Pg, dataDir: string, log: Log = () => undefined): ServiceMigrator {
-  // 기록 테이블의 스키마는 한 번 정하면 바꾸지 않는다.
-  const migrator = new Migrator({ db: pg.db, provider: { getMigrations: async () => migrations }, migrationTableSchema: 'public' })
+  const migrator = migratorOf(pg)
   return {
     name: 'mintage-stamp',
     async migrate() {
@@ -27,7 +32,7 @@ function serviceMigrator(pg: Pg, dataDir: string, log: Log = () => undefined): S
       await importIfNeeded(pg, dataDir, log)
     },
     async pending() {
-      const schema = (await migrator.getMigrations()).filter((m) => !m.executedAt).length
+      const schema = await countPending(migrator)
       return schema + ((await importState(pg, dataDir)) === 'pending' ? 1 : 0)
     },
   }
@@ -47,4 +52,10 @@ export async function assertMigrated(pg: Pg, dataDir: string): Promise<void> {
   const service = serviceMigrator(pg, dataDir)
   await assertMigrationsApplied({ pool: pg.pool, sources: SOURCES, service, command: 'mintage-server migrate' })
   assertUsable(await importState(pg, dataDir), dataDir)
+}
+
+/** 남은 스키마 마이그레이션의 수. 자주 불리는 `/ready` 가 쓰므로 SQLite 는 보지 않는다. 그것은 시작할 때 본다. */
+export async function schemaPending(pg: Pg): Promise<number> {
+  const { pending } = await getMigrationStatus({ pool: pg.pool, sources: SOURCES })
+  return pending.length + (await countPending(migratorOf(pg)))
 }

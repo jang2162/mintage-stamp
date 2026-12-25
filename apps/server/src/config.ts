@@ -1,4 +1,4 @@
-import { checkConfig, ConfigError, coreBase, env, extendFragment, mergeFragments } from '@sillplate/config'
+import { checkConfig, ConfigError, coreBase, env, extendFragment, mergeFragments, publicConfig } from '@sillplate/config'
 import type { CheckResult, ConfigFragment, ConfigIssue } from '@sillplate/config'
 import { dbConfig } from '@sillplate/db'
 import { telemetryConfig } from '@sillplate/telemetry/config'
@@ -18,6 +18,9 @@ export type Config = {
   trustProxy: boolean
   /** 빌드한 웹 앱 디렉터리. 없으면 API 만 낸다. */
   webDir?: string
+  /** `/api/config` 로 화면에 내는 값. 스키마에서 공개로 표시한 것만 든다. */
+  publicValues: Record<string, unknown>
+  log: { level: string; format: 'json' | 'pretty' }
 }
 
 type Env = Record<string, string | undefined>
@@ -62,7 +65,13 @@ export function check(source: Env, opts: { database: boolean } = { database: fal
   return { ok: false, issues: result.ok ? [issue] : [issue, ...result.issues], warnings: result.warnings }
 }
 
-type Values = z.output<typeof serviceConfig> & { PUBLIC_URL: string; HOST: string; PORT: number }
+type Values = z.output<typeof serviceConfig> & {
+  PUBLIC_URL: string
+  HOST: string
+  PORT: number
+  LOG_LEVEL: string
+  LOG_FORMAT: 'json' | 'pretty'
+}
 
 export function loadConfig(source: Env, onWarning: (message: string) => void = () => undefined): Config {
   const result = check(source)
@@ -79,6 +88,8 @@ export function loadConfig(source: Env, onWarning: (message: string) => void = (
     workers: v.MINTAGE_WORKERS,
     maxUploadBytes: 20 * 1024 * 1024,
     trustProxy: v.MINTAGE_TRUST_PROXY === '1' || v.MINTAGE_TRUST_PROXY === 'true',
+    publicValues: publicConfig(result.values, schema),
+    log: { level: v.LOG_LEVEL, format: v.LOG_FORMAT },
     ...(v.MINTAGE_WEB_DIR ? { webDir: v.MINTAGE_WEB_DIR } : {}),
   }
 }

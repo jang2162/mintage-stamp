@@ -11,6 +11,7 @@ import * as outputs from './repo/outputs.ts'
 import { claimNextJob, requeueOrphanJobs } from './system.ts'
 import type { ClaimedJob } from './system.ts'
 import type { OrgTx } from './tenant.ts'
+import { log } from './log.ts'
 
 /** 쉬는 동안 kick 이 없어도 이 간격으로 한 번씩 큐를 본다. */
 const IDLE_WAKE_MS = 5_000
@@ -131,7 +132,7 @@ export class JobQueue {
           this.#checkOrphans = false
           const before = new Date(Date.now() - ORPHAN_MS)
           const n = await requeueOrphanJobs(db.pg, db.mode, [...this.#running.keys()], before)
-          if (n > 0) console.log(`[worker] 결과를 남기지 못한 작업 ${n}개를 다시 돌린다`)
+          if (n > 0) log.info(`[worker] 결과를 남기지 못한 작업 ${n}개를 다시 돌린다`)
         }
         while (this.#started && this.#running.size < concurrency && mayRun()) {
           const job = await claimNextJob(db.pg, db.mode)
@@ -140,7 +141,7 @@ export class JobQueue {
         }
       } catch (e) {
         // 꺼내기 자체가 실패해도(DB 오류) 프로세스를 죽이지 않는다. 다음 kick·타이머에 다시 본다.
-        console.error('[worker] 작업을 꺼내지 못했다', e)
+        log.error('[worker] 작업을 꺼내지 못했다', e)
       }
     }
   }
@@ -160,7 +161,7 @@ export class JobQueue {
       try {
         l()
       } catch (e) {
-        console.error(`[worker] ${name} 리스너가 실패했다`, e)
+        log.error(`[worker] ${name} 리스너가 실패했다`, e)
       }
     }
   }
@@ -189,7 +190,7 @@ export class JobQueue {
           await jobs.finishIf(t, job.id, 'running', 'failed', message)
         })
       } catch (recordError) {
-        console.error(`[worker] 작업 ${job.id} 의 실패를 기록하지 못했다`, { cause: e, recordError })
+        log.error(`[worker] 작업 ${job.id} 의 실패를 기록하지 못했다`, { cause: e, recordError })
       }
     }
   }

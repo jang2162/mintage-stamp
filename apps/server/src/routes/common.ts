@@ -6,6 +6,7 @@ import { apiError, type AppEnv } from '../auth.ts'
 import { loadShared, reconcile, writeProject } from '../reconcile.ts'
 import * as projects from '../repo/projects.ts'
 import type { OrgTx } from '../tenant.ts'
+import { log } from '../log.ts'
 
 /** :p 가 slug 규칙에 맞고 등록된 프로젝트인지 본다. */
 export const existingProject: MiddlewareHandler<AppEnv> = async (c, next) => {
@@ -59,7 +60,7 @@ export async function writeAndReconcile<T>(
   try {
     await writeProject(org, project, (t) => reconcileNow(c, t, project))
   } catch (e) {
-    console.error(`[reconcile] ${project} 재조정 실패 — 쓰기는 저장됐다`, e)
+    log.error(`[reconcile] ${project} 재조정 실패 — 쓰기는 저장됐다`, e)
   } finally {
     c.get('deps').queue.kick()
   }

@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { serve } from '@hono/node-server'
+import { createLogger } from '@sillplate/telemetry'
 import { createApp } from './app.ts'
 import { BlobStorage } from './blobs.ts'
 import { ConfigError, loadConfig, loadDatabaseConfig } from './config.ts'
@@ -12,6 +13,7 @@ import { reconcileAll } from './reconcile.ts'
 import { rotateSessionsIfAdminChanged } from './repo/sessions.ts'
 import { ServerLock } from './server-lock.ts'
 import { JobQueue, type JobQueueDeps } from './worker.ts'
+import { log, useLogger } from './log.ts'
 
 export type Running = { url: string; close: () => Promise<void> }
 
@@ -23,7 +25,7 @@ export async function start(
   env: Record<string, string | undefined>,
   opts: { port?: number; generate?: JobQueueDeps['generate'] } = {},
 ): Promise<Running> {
-  const database = loadDatabaseConfig(env, (message) => console.warn(`경고: ${message}`))
+  const database = loadDatabaseConfig(env, (message) => log.warn(`경고: ${message}`))
   const config = loadConfig(env)
   // 그냥 띄우면 화면을 열 때마다 500 이 난다.
   if (config.webDir && !existsSync(join(config.webDir, 'index.html'))) {
@@ -34,7 +36,7 @@ export async function start(
   prepareDataDir(config.dataDir)
   if (database.MIGRATE_ON_START) {
     const pg = openPgForMigration(database)
-    await migrate(pg, config.dataDir, console.log).finally(() => pg.close())
+    await migrate(pg, config.dataDir, log.info).finally(() => pg.close())
   }
   const db = await openDb(database)
   const lock = new ServerLock(db.pg)
@@ -47,8 +49,8 @@ export async function start(
     await queue.start()
     // 새 core 가 지문을 바꿨으면 여기서 다시 넣는다. 한 프로젝트가 실패해도 나머지와 기동은 계속 간다.
     for (const r of await reconcileAll(db, blobs)) {
-      if ('error' in r) console.error(`[reconcile] ${r.project} 기동 재조정 실패`, r.error)
-      else if (r.result.queued > 0) console.log(`[reconcile] ${r.project}: 작업 ${r.result.queued}개를 넣었다`)
+      if ('error' in r) log.error(`[reconcile] ${r.project} 기동 재조정 실패`, r.error)
+      else if (r.result.queued > 0) log.info(`[reconcile] ${r.project}: 작업 ${r.result.queued}개를 넣었다`)
     }
     queue.kick()
   } catch (e) {
@@ -64,7 +66,7 @@ export async function start(
       resolve({ server: s, port: info.port }),
     )
   })
-  console.log(`[server] ${port} 포트에서 듣는다 (${config.publicUrl})`)
+  log.info(`[server] ${port} 포트에서 듣는다 (${config.publicUrl})`)
 
   return {
     url: `http://127.0.0.1:${port}`,
@@ -89,13 +91,14 @@ export async function start(
 
 /** 서버를 띄우고 SIGTERM·SIGINT 를 받으면 정리한 뒤 돌아온다. */
 export async function serveUntilSignal(env: Record<string, string | undefined>): Promise<void> {
+  useLogger(createLogger({ ...loadConfig(env).log, name: 'mintage-stamp' }))
   const running = await start(env)
   const signal = await new Promise<NodeJS.Signals>((resolve) => {
     // 거듭 와도 정리를 끝까지 한다.
     process.on('SIGTERM', resolve)
     process.on('SIGINT', resolve)
   })
-  console.log(`[server] ${signal} — 종료한다`)
+  log.info(`[server] ${signal} — 종료한다`)
   await running.close()
 }
 
@@ -104,7 +107,7 @@ if (import.meta.main) {
     await serveUntilSignal(process.env)
     process.exit(0)
   } catch (e) {
-    console.error('[server] 오류로 끝난다', e)
+    log.error('[server] 오류로 끝난다', e)
     process.exit(1)
   }
 }

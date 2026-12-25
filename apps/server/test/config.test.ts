@@ -41,6 +41,8 @@ describe('loadConfig', () => {
       workers: 2,
       maxUploadBytes: 20 * 1024 * 1024,
       trustProxy: false,
+      publicValues: { deploymentMode: 'selfhost', publicUrl: 'https://stamp.example.com' },
+      log: { level: 'info', format: 'json' },
     })
   })
 

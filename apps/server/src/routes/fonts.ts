@@ -6,6 +6,7 @@ import { bundledFonts, reconcileOrg } from '../reconcile.ts'
 import * as fontsRepo from '../repo/fonts.ts'
 import { lockOrg } from '../repo/locks.ts'
 import { bodyBytes, uploadLimit } from './common.ts'
+import { log } from '../log.ts'
 
 /** 글꼴 패밀리 이름. 템플릿이 이 이름으로 가리키므로 공백을 허용한다. */
 const FONT_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,127}$/
@@ -104,7 +105,7 @@ export function fontRoutes(): Hono<AppEnv> {
     })
     // 폰트 해시는 조직의 모든 프로젝트의 지문에 든다. 프로젝트별로 격리해 재조정한다.
     const results = await reconcileOrg(org, org.blobs)
-    for (const r of results) if ('error' in r) console.error(`[reconcile] ${r.project} 재조정 실패`, r.error)
+    for (const r of results) if ('error' in r) log.error(`[reconcile] ${r.project} 재조정 실패`, r.error)
     c.get('deps').queue.kick()
     return c.json({
       ...font,
