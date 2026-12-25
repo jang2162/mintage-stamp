@@ -22,6 +22,8 @@
    pnpm exec mintage init --project <프로젝트 ID>
    ```
 
+   `MINTAGE_TOKEN` 환경 변수로 토큰을 받았으면 `login` 없이 `pnpm exec mintage init --server <서버 주소> --project <프로젝트 ID>` 로 연결한다.
+
    프로젝트를 새로 만들려면 모든 프로젝트용 `push` 토큰이 있어야 한다. 없으면 서버 관리자에게 프로젝트를 먼저 만들어 달라고 한다.
 
 3. `sources` 와 `outputs` 를 적고 첫 `sync` 를 돌린다(→ `00-outputs.md`). 있던 그림과 같은 자리로 받으면 덮으므로, 먼저 커밋해 두고 바뀐 것을 눈으로 비교한다.
