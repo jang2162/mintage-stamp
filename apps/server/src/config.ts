@@ -53,10 +53,7 @@ const appFragments: ConfigFragment[] = [base, telemetryConfig]
 const allFragments: ConfigFragment[] = [...appFragments, dbConfig]
 export const schema: ConfigFragment = mergeFragments(allFragments, serviceConfig)
 
-/**
- * 설정을 검증한다. 틀린 값을 모두 모아 돌려준다.
- * 서버는 아직 SQLite 로 돌아 DB 주소가 없어도 뜬다. PostgreSQL 로 바꿀 때 `database` 를 없애고 늘 함께 본다.
- */
+/** 설정을 검증한다. 틀린 값을 모두 모아 돌려준다. `database` 가 거짓이면 DB 의 변수는 보지 않는다(`sqlite check` 처럼 DB 가 필요 없는 명령). */
 export function check(source: Env, opts: { database: boolean } = { database: false }): CheckResult {
   const result = checkConfig({ core: opts.database ? allFragments : appFragments, service: serviceConfig, env: source })
   if (source.DEPLOYMENT_MODE !== 'cloud') return result
@@ -86,13 +83,18 @@ export function loadConfig(source: Env, onWarning: (message: string) => void = (
   }
 }
 
-export type DatabaseConfig = { DATABASE_URL: string; DATABASE_POOL_MAX: number; dataDir: string }
+export type DatabaseConfig = { DATABASE_URL: string; DATABASE_POOL_MAX: number; MIGRATE_ON_START: boolean; dataDir: string }
 
-/** DB 를 다루는 명령(`migrate` 등)의 설정. 서버의 설정도 함께 검증한다. */
+/** DB 를 다루는 명령(`serve`, `migrate` 등)의 설정. 나머지 설정도 함께 검증해 틀린 것을 한 번에 알린다. */
 export function loadDatabaseConfig(source: Env, onWarning: (message: string) => void = () => undefined): DatabaseConfig {
   const result = check(source, { database: true })
   for (const warning of result.warnings) onWarning(warning)
   if (!result.ok) throw new ConfigError(result.issues)
   const v = result.values as unknown as Values & Omit<DatabaseConfig, 'dataDir'>
-  return { DATABASE_URL: v.DATABASE_URL, DATABASE_POOL_MAX: v.DATABASE_POOL_MAX, dataDir: v.MINTAGE_DATA_DIR }
+  return {
+    DATABASE_URL: v.DATABASE_URL,
+    DATABASE_POOL_MAX: v.DATABASE_POOL_MAX,
+    MIGRATE_ON_START: v.MIGRATE_ON_START,
+    dataDir: v.MINTAGE_DATA_DIR,
+  }
 }

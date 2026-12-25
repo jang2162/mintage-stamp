@@ -1,4 +1,6 @@
-import type { Db } from '../db.ts'
+import type { Selectable } from 'kysely'
+import type { OrgTx } from '../tenant.ts'
+import type { OrgDatabase } from '../pg/types.ts'
 
 export type OutputRow = {
   project: string
@@ -15,21 +17,7 @@ export type OutputRow = {
   updatedAt: string
 }
 
-type Raw = {
-  project: string
-  id: string
-  key_json: string
-  status: string
-  fingerprint: string
-  files_json: string
-  files_fingerprint: string | null
-  notes_json: string
-  error: string | null
-  expanded_json: string
-  updated_at: string
-}
-
-const map = (r: Raw): OutputRow => ({
+const map = (r: Selectable<OrgDatabase['outputs']>): OutputRow => ({
   project: r.project,
   id: r.id,
   keyJson: r.key_json,
@@ -40,41 +28,38 @@ const map = (r: Raw): OutputRow => ({
   notesJson: r.notes_json,
   error: r.error,
   expandedJson: r.expanded_json,
-  updatedAt: r.updated_at,
+  updatedAt: r.updated_at.toISOString(),
 })
 
-export function upsert(db: Db, o: Omit<OutputRow, 'updatedAt'>): void {
-  db.prepare(
-    `INSERT INTO outputs (project, id, key_json, status, fingerprint, files_json, files_fingerprint, notes_json, error, expanded_json, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT (project, id) DO UPDATE SET
-       key_json = excluded.key_json, status = excluded.status, fingerprint = excluded.fingerprint,
-       files_json = excluded.files_json, files_fingerprint = excluded.files_fingerprint, notes_json = excluded.notes_json, error = excluded.error,
-       expanded_json = excluded.expanded_json, updated_at = excluded.updated_at`,
-  ).run(
-    o.project,
-    o.id,
-    o.keyJson,
-    o.status,
-    o.fingerprint,
-    o.filesJson,
-    o.filesFingerprint,
-    o.notesJson,
-    o.error,
-    o.expandedJson,
-    new Date().toISOString(),
-  )
+export async function upsert(t: OrgTx, o: Omit<OutputRow, 'updatedAt'>): Promise<void> {
+  const values = {
+    key_json: o.keyJson,
+    status: o.status,
+    fingerprint: o.fingerprint,
+    files_json: o.filesJson,
+    files_fingerprint: o.filesFingerprint,
+    notes_json: o.notesJson,
+    // PostgreSQL 의 글자에는 NUL 이 들어가지 않는다. 오류 문구에는 무엇이든 섞일 수 있다.
+    error: o.error?.replaceAll('\0', '') ?? null,
+    expanded_json: o.expandedJson,
+    updated_at: new Date(),
+  }
+  await t.trx
+    .insertInto('outputs')
+    .values({ org_id: t.orgId, project: o.project, id: o.id, ...values })
+    .onConflict((c) => c.columns(['org_id', 'project', 'id']).doUpdateSet(values))
+    .execute()
 }
 
-export function get(db: Db, project: string, id: string): OutputRow | undefined {
-  const r = db.prepare('SELECT * FROM outputs WHERE project = ? AND id = ?').get(project, id)
-  return r ? map(r as Raw) : undefined
+export async function get({ trx }: OrgTx, project: string, id: string): Promise<OutputRow | undefined> {
+  const r = await trx.selectFrom('outputs').selectAll().where('project', '=', project).where('id', '=', id).executeTakeFirst()
+  return r && map(r)
 }
 
-export function list(db: Db, project: string): OutputRow[] {
-  return (db.prepare('SELECT * FROM outputs WHERE project = ? ORDER BY id').all(project) as Raw[]).map(map)
+export async function list({ trx }: OrgTx, project: string): Promise<OutputRow[]> {
+  return (await trx.selectFrom('outputs').selectAll().where('project', '=', project).orderBy('id').execute()).map(map)
 }
 
-export function remove(db: Db, project: string, id: string): void {
-  db.prepare('DELETE FROM outputs WHERE project = ? AND id = ?').run(project, id)
+export async function remove({ trx }: OrgTx, project: string, id: string): Promise<void> {
+  await trx.deleteFrom('outputs').where('project', '=', project).where('id', '=', id).execute()
 }

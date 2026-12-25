@@ -7,9 +7,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app.ts'
 import { BlobStore } from '../src/blobs.ts'
 import { loadConfig } from '../src/config.ts'
-import { openDb } from '../src/db.ts'
 import type { Db } from '../src/db.ts'
 import { JobQueue } from '../src/worker.ts'
+import { rows, serverDb } from './pg.ts'
 
 const FIXTURES = new URL('../../../packages/core/test/fixtures/', import.meta.url)
 const exampleConfig = (): Record<string, any> => JSON.parse(readFileSync(new URL('project-config.example.json', FIXTURES), 'utf8'))
@@ -22,9 +22,9 @@ const CONFIG = `/api/v1/projects/${P}/config`
 
 type App = ReturnType<typeof createApp>
 
-function setup() {
+async function setup() {
   const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: 'https://stamp.example.com' })
-  const db = openDb(':memory:')
+  const db = await serverDb()
   const blobs = new BlobStore(mkdtempSync(join(tmpdir(), 'mintage-config-')))
   // 시작하지 않은 큐: 작업 수를 그대로 셀 수 있다.
   const queue = new JobQueue({ db, blobs, concurrency: 1 })
@@ -48,7 +48,7 @@ function revert(app: App, body: unknown, token = ADMIN) {
 }
 
 async function withProject() {
-  const env = setup()
+  const env = await setup()
   expect((await call(env.app, 'PUT', `/api/v1/projects/${P}`)).status).toBe(200)
   return env
 }
@@ -58,7 +58,8 @@ async function issue(app: App, scope: 'read' | 'push', name: string = scope): Pr
   return ((await res.json()) as { token: string }).token
 }
 
-const count = (db: Db, table: string): number => (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n
+const count = async (db: Db, table: string): Promise<number> =>
+  ((await rows(db, `SELECT COUNT(*) AS n FROM ${table}`))[0] as { n: number }).n
 
 async function current(app: App): Promise<ConfigResponse> {
   const res = await call(app, 'GET', CONFIG)
@@ -70,10 +71,10 @@ describe('config', () => {
   it('new project has version 1 default config', async () => {
     const { app, db } = await withProject()
     expect(await current(app)).toEqual({ version: 1, config: DEFAULT })
-    expect(count(db, 'project_configs')).toBe(1)
+    expect(await count(db, 'project_configs')).toBe(1)
     // 이미 있는 프로젝트를 다시 만들어도 판이 늘지 않는다.
     expect((await call(app, 'PUT', `/api/v1/projects/${P}`)).status).toBe(200)
-    expect(count(db, 'project_configs')).toBe(1)
+    expect(await count(db, 'project_configs')).toBe(1)
   })
 
   it('get returns etag', async () => {
@@ -92,7 +93,7 @@ describe('config', () => {
     const res = await putConfig(app, exampleConfig())
     expect(res.status).toBe(428)
     expect(((await res.json()) as ApiError).error.code).toBe('precondition_required')
-    expect(count(db, 'project_configs')).toBe(1)
+    expect(await count(db, 'project_configs')).toBe(1)
     expect(await current(app)).toEqual({ version: 1, config: DEFAULT })
   })
 
@@ -101,7 +102,7 @@ describe('config', () => {
     await call(app, 'PUT', `/api/v1/projects/${P}/sources/logo`, LOGO)
     // 판 1 을 받은 두 곳: 먼저 저장한 쪽이 판 2 를 만든다.
     expect((await putConfig(app, exampleConfig(), '"v1"')).status).toBe(200)
-    const before = { configs: count(db, 'project_configs'), jobs: count(db, 'jobs'), outputs: count(db, 'outputs') }
+    const before = { configs: await count(db, 'project_configs'), jobs: await count(db, 'jobs'), outputs: await count(db, 'outputs') }
     const saved = await current(app)
 
     const other = exampleConfig()
@@ -114,7 +115,9 @@ describe('config', () => {
     expect(res.headers.get('etag')).toBe('"v2"')
 
     expect(await current(app)).toEqual(saved)
-    expect({ configs: count(db, 'project_configs'), jobs: count(db, 'jobs'), outputs: count(db, 'outputs') }).toEqual(before)
+    expect({ configs: await count(db, 'project_configs'), jobs: await count(db, 'jobs'), outputs: await count(db, 'outputs') }).toEqual(
+      before,
+    )
     // 형식이 틀린 If-Match 도 판이 맞지 않는 것으로 본다.
     expect((await putConfig(app, other, 'v2')).status).toBe(412)
     expect((await putConfig(app, other, '*')).status).toBe(412)
@@ -139,8 +142,8 @@ describe('config', () => {
     withOut.profiles.favicon.out = 'public/'
     expect((await putConfig(app, withOut, '"v1"')).status).toBe(422)
 
-    expect(count(db, 'project_configs')).toBe(1)
-    expect(count(db, 'jobs')).toBe(0)
+    expect(await count(db, 'project_configs')).toBe(1)
+    expect(await count(db, 'jobs')).toBe(0)
     expect(await current(app)).toEqual({ version: 1, config: DEFAULT })
     expect(kick).not.toHaveBeenCalled()
   })
@@ -152,7 +155,7 @@ describe('config', () => {
     const res = await putConfig(app, cfg, '"v1"')
     expect(res.status).toBe(422)
     expect(((await res.json()) as ApiError).error.issues?.map((i) => i.path)).toEqual(['profiles.readme-banner.template'])
-    expect(count(db, 'project_configs')).toBe(1)
+    expect(await count(db, 'project_configs')).toBe(1)
 
     const tmpl = await call(app, 'PUT', `/api/v1/projects/${P}/templates/hero`, JSON.stringify(builtinTemplates['builtin/banner-basic']), {
       'content-type': 'application/json',
@@ -177,7 +180,7 @@ describe('config', () => {
     expect(body.outputs).toBeGreaterThan(0)
     expect(body.queued).toBeGreaterThan(0)
     expect(body.queued + body.unchanged + body.failed).toBe(body.outputs)
-    expect(count(db, 'jobs')).toBe(body.queued)
+    expect(await count(db, 'jobs')).toBe(body.queued)
     expect(kick).toHaveBeenCalled()
     expect(await current(app)).toEqual({ version: 2, config: exampleConfig() })
 
@@ -222,19 +225,19 @@ describe('config', () => {
     const body = (await res.json()) as ConfigSaveResponse
     expect(body).toMatchObject({ version: 3, outputs: 0, removed: saved.outputs })
     expect(await current(app)).toEqual({ version: 3, config: DEFAULT })
-    expect(count(db, 'outputs')).toBe(0)
+    expect(await count(db, 'outputs')).toBe(0)
     // 이력은 지우지 않는다.
     expect(await (await call(app, 'GET', `${CONFIG}/versions/2`)).json()).toEqual({ version: 2, config: exampleConfig() })
 
     expect((await revert(app, { version: 9, ifMatch: '"v3"' })).status).toBe(404)
     expect((await revert(app, { version: 'one', ifMatch: '"v3"' })).status).toBe(400)
-    expect(count(db, 'project_configs')).toBe(3)
+    expect(await count(db, 'project_configs')).toBe(3)
   })
 
   it('revert with stale ifMatch is 412', async () => {
     const { app, db } = await withProject()
     expect((await putConfig(app, exampleConfig(), '"v1"')).status).toBe(200)
-    const jobs = count(db, 'jobs')
+    const jobs = await count(db, 'jobs')
 
     const stale = await revert(app, { version: 1, ifMatch: '"v1"' })
     expect(stale.status).toBe(412)
@@ -246,8 +249,8 @@ describe('config', () => {
     expect(missing.status).toBe(428)
     expect(((await missing.json()) as ApiError).error.code).toBe('precondition_required')
 
-    expect(count(db, 'project_configs')).toBe(2)
-    expect(count(db, 'jobs')).toBe(jobs)
+    expect(await count(db, 'project_configs')).toBe(2)
+    expect(await count(db, 'jobs')).toBe(jobs)
     expect(await current(app)).toEqual({ version: 2, config: exampleConfig() })
   })
 
@@ -256,7 +259,7 @@ describe('config', () => {
     const read = await issue(app, 'read')
     expect((await putConfig(app, exampleConfig(), '"v1"', read)).status).toBe(403)
     expect((await revert(app, { version: 1, ifMatch: '"v1"' }, read)).status).toBe(403)
-    expect(count(db, 'project_configs')).toBe(1)
+    expect(await count(db, 'project_configs')).toBe(1)
   })
 
   it('manifest routes are gone', async () => {

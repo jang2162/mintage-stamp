@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createTestDb } from '../../../server/test/pg.ts'
 import { BlobStore, createApp, JobQueue, loadConfig, openDb, serve } from '@mintage/server/testing'
 
 export type TestServer = { url: string; adminToken: string; pushToken: string; dataDir: string; stop(): Promise<void> }
@@ -13,10 +14,11 @@ export async function startTestServer(opts: { worker?: boolean } = {}): Promise<
   const dataDir = mkdtempSync(join(tmpdir(), 'mintage-cli-server-'))
   const adminToken = 'a'.repeat(32)
   const config = loadConfig({ MINTAGE_ADMIN_TOKEN: adminToken, MINTAGE_PUBLIC_URL: 'http://localhost', MINTAGE_DATA_DIR: dataDir })
-  const db = openDb(join(dataDir, 'mintage.sqlite'))
+  const database = await createTestDb()
+  const db = await openDb({ DATABASE_URL: database.appUrl, DATABASE_POOL_MAX: 5, MIGRATE_ON_START: false, dataDir })
   const blobs = new BlobStore(join(dataDir, 'blobs'))
   const queue = new JobQueue({ db, blobs, concurrency: 1 })
-  if (opts.worker !== false) queue.start()
+  if (opts.worker !== false) await queue.start()
   const app = createApp({ config, db, blobs, queue })
   const { server, port } = await new Promise<{ server: ReturnType<typeof serve>; port: number }>((resolve) => {
     const s = serve({ fetch: app.fetch, port: 0, hostname: '127.0.0.1' }, (info) => resolve({ server: s, port: info.port }))
@@ -43,7 +45,8 @@ export async function startTestServer(opts: { worker?: boolean } = {}): Promise<
         server.close(() => resolve())
       })
       await stopped
-      db.close()
+      await db.close()
+      await database.drop()
       rmSync(dataDir, { recursive: true, force: true })
     },
   }

@@ -1,5 +1,5 @@
 import { sql } from 'kysely'
-import type { OrgTx } from '../../tenant.ts'
+import type { OrgTx } from '../tenant.ts'
 
 /**
  * SQLite 에서는 트랜잭션이 동기라 두 저장이 겹칠 수 없었다. PostgreSQL 에서는 여기의 잠금이 그 일을 한다.

@@ -4,10 +4,10 @@ import type { Context } from 'hono'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { apiError, requireScope, type AppEnv } from '../auth.ts'
-import { inTransaction, reconcile, templateNames } from '../reconcile.ts'
+import { templateNames, writeProject } from '../reconcile.ts'
 import * as configs from '../repo/configs.ts'
 import { presetRegistry } from '../repo/presets.ts'
-import { bodyJson, etag, existingProject, reconcileDeps, uploadLimit, versionConflict } from './common.ts'
+import { bodyJson, etag, existingProject, projectNotFound, reconcileNow, uploadLimit, versionConflict } from './common.ts'
 
 const RevertBody = z.object({ version: z.number().int().min(1), ifMatch: z.string().optional() })
 
@@ -26,29 +26,27 @@ type SaveResult =
  * 어느 단계든 실패하면(재조정이 던지는 것 포함) 아무것도 바뀌지 않는다.
  * ifMatch 는 「"v<판>"」 그대로 비교한다 — 형식이 다르면 판이 맞지 않는 것으로 본다.
  */
-async function save(c: Context<AppEnv>, project: string, ifMatch: string, json: unknown): Promise<SaveResult> {
-  const deps = await reconcileDeps(c)
-  const result = inTransaction(deps.db, (): SaveResult => {
-    // 트랜잭션 밖에서 읽은 프리셋은 그 사이 프리셋 저장으로 낡았을 수 있다. 검증과 재조정은 지금 것을 쓴다.
-    const d = { ...deps, presets: presetRegistry(deps.db) }
-    const now = configs.current(d.db, project)
+async function save(c: Context<AppEnv>, project: string, ifMatch: string, json: unknown): Promise<SaveResult | undefined> {
+  const result = await writeProject(c.get('org'), project, async (t): Promise<SaveResult> => {
+    const now = await configs.current(t, project)
     const version = now?.version ?? 0
     if (ifMatch !== etag(version)) return { ok: false, conflict: version }
     try {
-      parseProjectConfig(json, d.presets, { templateNames: templateNames(d.db, project) })
+      parseProjectConfig(json, await presetRegistry(t), { templateNames: await templateNames(t, project) })
     } catch (e) {
       if (e instanceof ConfigError) return { ok: false, issues: e.issues }
       throw e
     }
     // 받은 형태로 저장한다 — 재조정이 매번 다시 파싱한다.
-    const saved = configs.insert(d.db, project, JSON.stringify(json), c.get('tokenId'))
-    return { ok: true, body: { version: saved, ...reconcile(d, project) } }
+    const saved = await configs.insert(t, project, JSON.stringify(json), c.get('tokenId'))
+    return { ok: true, body: { version: saved, ...(await reconcileNow(c, t, project)) } }
   })
-  if (result.ok) deps.queue.kick()
+  if (result?.ok) c.get('deps').queue.kick()
   return result
 }
 
-function respond(c: Context<AppEnv>, result: SaveResult) {
+function respond(c: Context<AppEnv>, project: string, result: SaveResult | undefined) {
+  if (!result) return projectNotFound(c, project)
   if (result.ok) return c.json(result.body, 200, { ETag: etag(result.body.version) })
   if ('conflict' in result) {
     return versionConflict(c, result.conflict, `설정의 현재 판은 ${result.conflict} 이다. 다시 받아 고친 뒤 저장한다`)
@@ -62,9 +60,9 @@ const preconditionRequired = (c: Context<AppEnv>) =>
 export function configRoutes(): Hono<AppEnv> {
   const app = new Hono<AppEnv>()
 
-  app.get('/api/v1/projects/:p/config', requireScope('read', 'project'), existingProject, (c) => {
+  app.get('/api/v1/projects/:p/config', requireScope('read', 'project'), existingProject, async (c) => {
     const project = c.req.param('p')
-    const stored = configs.current(c.get('deps').db, project)
+    const stored = await c.get('org').run((t) => configs.current(t, project))
     // 프로젝트를 만들 때 판 1 을 함께 만드므로 여기 오지 않는다.
     if (!stored) return apiError(c, 404, 'not_found', `설정이 없다: ${project}`)
     return configResponse(c, stored)
@@ -77,18 +75,19 @@ export function configRoutes(): Hono<AppEnv> {
     if (json === undefined) {
       return apiError(c, 422, 'invalid_config', '본문이 JSON 이 아니다', [{ path: '', message: 'JSON 을 읽을 수 없습니다' }])
     }
-    return respond(c, await save(c, c.req.param('p'), ifMatch, json))
+    const project = c.req.param('p')
+    return respond(c, project, await save(c, project, ifMatch, json))
   })
 
-  app.get('/api/v1/projects/:p/config/versions', requireScope('read', 'project'), existingProject, (c) =>
-    c.json(configs.list(c.get('deps').db, c.req.param('p'))),
+  app.get('/api/v1/projects/:p/config/versions', requireScope('read', 'project'), existingProject, async (c) =>
+    c.json(await c.get('org').run((t) => configs.list(t, c.req.param('p')))),
   )
 
-  app.get('/api/v1/projects/:p/config/versions/:v', requireScope('read', 'project'), existingProject, (c) => {
+  app.get('/api/v1/projects/:p/config/versions/:v', requireScope('read', 'project'), existingProject, async (c) => {
     const project = c.req.param('p')
     const v = c.req.param('v')
     if (!/^[1-9][0-9]{0,8}$/.test(v)) return apiError(c, 400, 'invalid_request', `판 번호가 올바르지 않다: ${v}`)
-    const stored = configs.get(c.get('deps').db, project, Number(v))
+    const stored = await c.get('org').run((t) => configs.get(t, project, Number(v)))
     if (!stored) return apiError(c, 404, 'not_found', `설정 판이 없다: ${project} v${v}`)
     return configResponse(c, stored)
   })
@@ -100,9 +99,9 @@ export function configRoutes(): Hono<AppEnv> {
     if (!parsed.success) return apiError(c, 400, 'invalid_request', '본문은 { version: 판 번호, ifMatch: "v<판>" } 이다')
     const { version, ifMatch } = parsed.data
     if (ifMatch === undefined) return preconditionRequired(c)
-    const old = configs.get(c.get('deps').db, project, version)
+    const old = await c.get('org').run((t) => configs.get(t, project, version))
     if (!old) return apiError(c, 404, 'not_found', `설정 판이 없다: ${project} v${version}`)
-    return respond(c, await save(c, project, ifMatch, JSON.parse(old.json)))
+    return respond(c, project, await save(c, project, ifMatch, JSON.parse(old.json)))
   })
 
   return app

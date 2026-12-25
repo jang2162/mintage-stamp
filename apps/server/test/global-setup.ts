@@ -74,7 +74,7 @@ async function prepare(project: TestProject, adminUrl: string): Promise<() => Pr
   const templates = { roles: `mt_${id}_roles`, single: `mt_${id}_tpl_single` }
 
   const migrated = async (url: string): Promise<void> => {
-    const handle = openPgForMigration({ DATABASE_URL: url, DATABASE_POOL_MAX: 2, dataDir: '/nonexistent' })
+    const handle = openPgForMigration({ DATABASE_URL: url, DATABASE_POOL_MAX: 2, MIGRATE_ON_START: false, dataDir: '/nonexistent' })
     try {
       await migrate(handle, '/nonexistent', () => undefined)
     } finally {

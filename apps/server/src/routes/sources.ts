@@ -3,12 +3,11 @@ import type { ManifestPushResponse, SourceInfo, SourceVersionInfo } from '@minta
 import type { Context } from 'hono'
 import { Hono } from 'hono'
 import { apiError, requireScope, type AppEnv } from '../auth.ts'
-import { inTransaction, reconcile } from '../reconcile.ts'
-import { presetRegistry } from '../repo/presets.ts'
+import { writeProject } from '../reconcile.ts'
 import * as sources from '../repo/sources.ts'
 import type { SourceRow } from '../repo/sources.ts'
 import { sniffImage } from '../sniff.ts'
-import { bodyBytes, existingProject, reconcileDeps, uploadLimit, writeAndReconcile, writeDeps } from './common.ts'
+import { bodyBytes, existingProject, projectNotFound, reconcileNow, uploadLimit, writeAndReconcile } from './common.ts'
 
 /** 공통 판(언어 없이 올린 원본)의 locale. */
 const COMMON = '*'
@@ -36,8 +35,8 @@ const badSlot = (c: Context<AppEnv>, slot: string) => apiError(c, 400, 'invalid_
 export function sourceRoutes(): Hono<AppEnv> {
   const app = new Hono<AppEnv>()
 
-  app.get('/api/v1/projects/:p/sources', requireScope('read', 'project'), existingProject, (c) =>
-    c.json(sources.latest(c.get('deps').db, c.req.param('p')).map(info)),
+  app.get('/api/v1/projects/:p/sources', requireScope('read', 'project'), existingProject, async (c) =>
+    c.json((await c.get('org').run((t) => sources.latest(t, c.req.param('p')))).map(info)),
   )
 
   app.put('/api/v1/projects/:p/sources/:slot', requireScope('push', 'project'), existingProject, uploadLimit, async (c) => {
@@ -54,22 +53,22 @@ export function sourceRoutes(): Hono<AppEnv> {
     const contentType = sniffImage(bytes)
     if (!contentType) return apiError(c, 415, 'unsupported_media', 'PNG·JPEG·WebP·SVG 만 받는다')
 
-    const { db, blobs } = writeDeps(c)
-    const hash = blobs.put(bytes)
-    const { value, changed } = await writeAndReconcile(c, project, () => {
-      const latest = sources.latest(db, project).find((s) => s.slot === slot && s.locale === locale)
+    const hash = c.get('org').blobs.put(bytes)
+    const saved = await writeAndReconcile(c, project, async (t) => {
+      const latest = (await sources.latest(t, project)).find((s) => s.slot === slot && s.locale === locale)
       // 같은 바이트를 다시 올리면 판을 늘리지 않는다 — 지문이 그대로이니 작업도 생기지 않는다.
       if (latest?.hash === hash) return { value: latest, changed: false }
-      return { value: sources.put(db, { project, slot, locale, hash, contentType, size: bytes.byteLength }), changed: true }
+      return { value: await sources.put(t, { project, slot, locale, hash, contentType, size: bytes.byteLength }), changed: true }
     })
-    return c.json({ ...info(value), created: changed }, changed ? 201 : 200)
+    if (!saved) return projectNotFound(c, project)
+    return c.json({ ...info(saved.value), created: saved.changed }, saved.changed ? 201 : 200)
   })
 
   // 올린 적 없는 자리는 빈 목록이다(설정이 가리키지만 아직 원본이 없는 자리).
-  app.get('/api/v1/projects/:p/sources/:slot/versions', requireScope('read', 'project'), existingProject, (c) => {
+  app.get('/api/v1/projects/:p/sources/:slot/versions', requireScope('read', 'project'), existingProject, async (c) => {
     const slot = c.req.param('slot')
     if (!SLOT_PATTERN.test(slot)) return badSlot(c, slot)
-    return c.json(sources.versions(c.get('deps').db, c.req.param('p'), slot).map(versionInfo))
+    return c.json((await c.get('org').run((t) => sources.versions(t, c.req.param('p'), slot))).map(versionInfo))
   })
 
   /**
@@ -80,13 +79,13 @@ export function sourceRoutes(): Hono<AppEnv> {
     const project = c.req.param('p')
     const slot = c.req.param('slot')
     if (!SLOT_PATTERN.test(slot)) return badSlot(c, slot)
-    const deps = await reconcileDeps(c)
-    const counts = inTransaction(deps.db, (): ManifestPushResponse | null => {
-      if (sources.removeSlot(deps.db, project, slot) === 0) return null
-      return reconcile({ ...deps, presets: presetRegistry(deps.db) }, project)
+    const counts = await writeProject(c.get('org'), project, async (t): Promise<ManifestPushResponse | null> => {
+      if ((await sources.removeSlot(t, project, slot)) === 0) return null
+      return reconcileNow(c, t, project)
     })
+    if (counts === undefined) return projectNotFound(c, project)
     if (counts === null) return apiError(c, 404, 'not_found', `원본 자리가 없다: ${slot}`)
-    deps.queue.kick()
+    c.get('deps').queue.kick()
     return c.json(counts)
   })
 

@@ -3,24 +3,27 @@ import { join } from 'node:path'
 import { serve } from '@hono/node-server'
 import { createApp } from './app.ts'
 import { BlobStore } from './blobs.ts'
-import { ConfigError, loadConfig } from './config.ts'
+import { ConfigError, loadConfig, loadDatabaseConfig } from './config.ts'
 import { openDb } from './db.ts'
-import { currentFontHashes, reconcileAll } from './reconcile.ts'
-import { presetRegistry } from './repo/presets.ts'
+import { openPgForMigration } from './pg/client.ts'
+import { migrate } from './pg/migrate.ts'
+import { reconcileAll } from './reconcile.ts'
 import { rotateSessionsIfAdminChanged } from './repo/sessions.ts'
+import { ServerLock } from './server-lock.ts'
 import { JobQueue, type JobQueueDeps } from './worker.ts'
 
 export type Running = { url: string; close: () => Promise<void> }
 
 /**
- * 설정 → DB → blob 저장소 → 작업 큐 → 전체 재조정 → HTTP 순으로 띄운다.
+ * 설정 → DB → 서버 잠금 → blob 저장소 → 작업 큐 → 전체 재조정 → HTTP 순으로 띄운다.
  * opts 는 테스트용이다 — port 는 빈 포트(0), generate 는 생성을 늦추거나 바꿔 끼울 때. 운영은 설정만 따른다.
  */
 export async function start(
   env: Record<string, string | undefined>,
   opts: { port?: number; generate?: JobQueueDeps['generate'] } = {},
 ): Promise<Running> {
-  const config = loadConfig(env, (message) => console.warn(`경고: ${message}`))
+  const database = loadDatabaseConfig(env, (message) => console.warn(`경고: ${message}`))
+  const config = loadConfig(env)
   // 그냥 띄우면 화면을 열 때마다 500 이 난다.
   if (config.webDir && !existsSync(join(config.webDir, 'index.html'))) {
     throw new ConfigError([
@@ -28,7 +31,7 @@ export async function start(
     ])
   }
   mkdirSync(config.dataDir, { recursive: true })
-  // 바인드 마운트한 호스트 디렉터리를 컨테이너 사용자가 못 쓰면 SQLite 는 「unable to open database file」 만 남긴다.
+  // 바인드 마운트한 호스트 디렉터리를 컨테이너 사용자가 못 쓰면 첫 업로드에서야 드러난다.
   try {
     accessSync(config.dataDir, constants.W_OK)
   } catch {
@@ -37,19 +40,31 @@ export async function start(
       { key: 'MINTAGE_DATA_DIR', message: `${config.dataDir} 에 쓸 수 없다(프로세스 uid ${uid} 에 쓰기 권한을 준다)` },
     ])
   }
-  const db = openDb(join(config.dataDir, 'mintage.sqlite'))
-  // 관리 토큰을 바꿔 다시 띄웠으면 옛 토큰으로 만든 웹 세션을 모두 끊는다.
-  rotateSessionsIfAdminChanged(db, config.adminToken)
-  const blobs = new BlobStore(join(config.dataDir, 'blobs'))
-  const queue = new JobQueue({ db, blobs, concurrency: config.workers, generate: opts.generate })
-  queue.start()
-
-  // 새 core 가 지문을 바꿨으면 여기서 다시 넣는다. 한 프로젝트가 실패해도 나머지와 기동은 계속 간다.
-  for (const r of reconcileAll({ db, blobs, fontHashes: await currentFontHashes(db), presets: presetRegistry(db) })) {
-    if ('error' in r) console.error(`[reconcile] ${r.project} 기동 재조정 실패`, r.error)
-    else if (r.result.queued > 0) console.log(`[reconcile] ${r.project}: 작업 ${r.result.queued}개를 넣었다`)
+  if (database.MIGRATE_ON_START) {
+    const pg = openPgForMigration(database)
+    await migrate(pg, config.dataDir, console.log).finally(() => pg.close())
   }
-  queue.kick()
+  const db = await openDb(database)
+  const lock = new ServerLock(db.pg)
+  const blobs = new BlobStore(join(config.dataDir, 'blobs'))
+  const queue = new JobQueue({ db, blobs, concurrency: config.workers, generate: opts.generate, mayRun: () => lock.held })
+  try {
+    await lock.acquire()
+    // 관리 토큰을 바꿔 다시 띄웠으면 옛 토큰으로 만든 웹 세션을 모두 끊는다.
+    await rotateSessionsIfAdminChanged(db.server, config.adminToken)
+    await queue.start()
+    // 새 core 가 지문을 바꿨으면 여기서 다시 넣는다. 한 프로젝트가 실패해도 나머지와 기동은 계속 간다.
+    for (const r of await reconcileAll(db, blobs)) {
+      if ('error' in r) console.error(`[reconcile] ${r.project} 기동 재조정 실패`, r.error)
+      else if (r.result.queued > 0) console.log(`[reconcile] ${r.project}: 작업 ${r.result.queued}개를 넣었다`)
+    }
+    queue.kick()
+  } catch (e) {
+    await queue.stop()
+    await lock.release()
+    await db.close()
+    throw e
+  }
 
   const app = createApp({ config, db, blobs, queue })
   const { server, port } = await new Promise<{ server: ReturnType<typeof serve>; port: number }>((resolve) => {
@@ -74,7 +89,8 @@ export async function start(
         })
       })
       await stopped
-      db.close()
+      await lock.release()
+      await db.close()
     },
   }
 }

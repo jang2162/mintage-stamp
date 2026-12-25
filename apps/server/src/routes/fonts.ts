@@ -2,9 +2,10 @@ import { loadBundledFonts, parseFontFile } from '@mintage/core'
 import type { FontInfo } from '@mintage/core'
 import { Hono } from 'hono'
 import { apiError, requireScope, type AppEnv } from '../auth.ts'
+import { bundledFonts, reconcileOrg } from '../reconcile.ts'
 import * as fontsRepo from '../repo/fonts.ts'
-import { bundledFonts } from '../reconcile.ts'
-import { bodyBytes, reconcileEveryProject, uploadLimit, writeDeps } from './common.ts'
+import { lockOrg } from '../repo/locks.ts'
+import { bodyBytes, uploadLimit } from './common.ts'
 
 /** 글꼴 패밀리 이름. 템플릿이 이 이름으로 가리키므로 공백을 허용한다. */
 const FONT_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,127}$/
@@ -48,7 +49,7 @@ export function fontRoutes(): Hono<AppEnv> {
       hash: f.hash,
       builtin,
     })
-    const uploaded = fontsRepo.list(c.get('deps').db)
+    const uploaded = await c.get('org').run(fontsRepo.list)
     return c.json([...(await bundledFonts()).map((f) => info(f, true)), ...uploaded.map((f) => info(f, false))])
   })
 
@@ -58,8 +59,8 @@ export function fontRoutes(): Hono<AppEnv> {
     if (!SHA256.test(hash)) return apiError(c, 400, 'invalid_request', `글꼴 해시가 올바르지 않다: ${hash}`)
     let bytes = (await bundledFontData()).get(hash)
     if (!bytes) {
-      const { db, blobs } = writeDeps(c)
-      if (fontsRepo.list(db).some((f) => f.hash === hash) && blobs.has(hash)) bytes = blobs.get(hash)
+      const { run, blobs } = c.get('org')
+      if ((await run(fontsRepo.list)).some((f) => f.hash === hash) && blobs.has(hash)) bytes = blobs.get(hash)
     }
     if (!bytes) return apiError(c, 404, 'not_found', `글꼴 파일이 없다: ${hash}`)
     return c.body(bytes as Uint8Array<ArrayBuffer>, 200, {
@@ -90,16 +91,21 @@ export function fontRoutes(): Hono<AppEnv> {
       // woff2 와 읽지 못하는 파일 모두 형식 문제로 돌려준다.
       return apiError(c, 415, 'unsupported_media', `ttf·otf·woff 만 받는다: ${e instanceof Error ? e.message : String(e)}`)
     }
-    const { db, blobs } = writeDeps(c)
+    const org = c.get('org')
     const font = {
       name,
       weight: rawWeight !== undefined ? Number(rawWeight) : face.weight,
       style: rawStyle ?? face.style,
-      hash: blobs.put(bytes),
+      hash: org.blobs.put(bytes),
     }
-    fontsRepo.put(db, font)
-    // 폰트 해시는 모든 프로젝트의 지문에 든다. 프로젝트별로 격리해 재조정한다.
-    const results = await reconcileEveryProject(c)
+    await org.run(async (t) => {
+      await lockOrg(t, 'exclusive')
+      await fontsRepo.put(t, font)
+    })
+    // 폰트 해시는 조직의 모든 프로젝트의 지문에 든다. 프로젝트별로 격리해 재조정한다.
+    const results = await reconcileOrg(org, org.blobs)
+    for (const r of results) if ('error' in r) console.error(`[reconcile] ${r.project} 재조정 실패`, r.error)
+    c.get('deps').queue.kick()
     return c.json({
       ...font,
       projects: results.map((r) => ('error' in r ? { project: r.project, ok: false } : { project: r.project, ok: true, ...r.result })),

@@ -8,10 +8,12 @@ import { describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.ts'
 import { BlobStore } from '../src/blobs.ts'
 import { loadConfig } from '../src/config.ts'
-import { openDb } from '../src/db.ts'
-import { loadProjectTemplates, sourceIndex } from '../src/reconcile.ts'
-import * as outputs from '../src/repo/outputs.ts'
+import * as reconcileModule from '../src/reconcile.ts'
+import * as outputsTx from '../src/repo/outputs.ts'
 import { JobQueue } from '../src/worker.ts'
+import { onDb, serverDb } from './pg.ts'
+const outputs = onDb(outputsTx)
+const { loadProjectTemplates, sourceIndex } = onDb(reconcileModule)
 
 const FIXTURES = new URL('../../../packages/core/test/fixtures/', import.meta.url)
 const fixture = (path: string): Uint8Array<ArrayBuffer> => new Uint8Array(readFileSync(new URL(path, FIXTURES)))
@@ -22,9 +24,9 @@ const P = 'tote-notes'
 const PNG = fixture('images/logo.png')
 const GENERATED = new TextEncoder().encode('generated-bytes')
 
-function setup() {
+async function setup() {
   const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: 'https://stamp.example.com' })
-  const db = openDb(':memory:')
+  const db = await serverDb()
   const blobs = new BlobStore(mkdtempSync(join(tmpdir(), 'mintage-read-')))
   const queue = new JobQueue({
     db,
@@ -40,7 +42,7 @@ function setup() {
 }
 
 async function withOutputs() {
-  const env = setup()
+  const env = await setup()
   expect((await env.send('PUT', `/api/v1/projects/${P}`)).status).toBe(200)
   const saved = await env.send('PUT', `/api/v1/projects/${P}/config`, JSON.stringify(exampleConfig()), {
     'content-type': 'application/json',
@@ -54,7 +56,7 @@ async function withOutputs() {
 describe('jobs wait', () => {
   it('wait returns early and on timeout', async () => {
     const env = await withOutputs()
-    const pending = outputs.list(env.db, P).filter((o) => o.status === 'pending').length
+    const pending = (await outputs.list(env.db, P)).filter((o) => o.status === 'pending').length
     expect(pending).toBeGreaterThan(0)
 
     // 큐가 멈춘 채로 1초: 시간이 다 되어 done: false
@@ -69,7 +71,7 @@ describe('jobs wait', () => {
     // 대기 중에 작업이 끝나면 5초를 채우지 않고 돌려준다
     t = Date.now()
     const waiting = env.get(`/api/v1/projects/${P}/jobs?wait=5`)
-    env.queue.start()
+    await env.queue.start()
     await env.queue.drain()
     const res = await waiting
     expect(Date.now() - t).toBeLessThan(4000)
@@ -99,10 +101,10 @@ describe('jobs wait', () => {
 
   it('failed outputs reported separately', async () => {
     const env = await withOutputs()
-    const rows = outputs.list(env.db, P)
+    const rows = await outputs.list(env.db, P)
     const [first, ...rest] = rows
-    outputs.upsert(env.db, { ...first!, status: 'failed', error: 'boom' })
-    for (const r of rest) outputs.upsert(env.db, { ...r, status: 'done' })
+    await outputs.upsert(env.db, { ...first!, status: 'failed', error: 'boom' })
+    for (const r of rest) await outputs.upsert(env.db, { ...r, status: 'done' })
     const body = (await (await env.get(`/api/v1/projects/${P}/jobs`)).json()) as JobsResponse
     expect(body).toEqual({ pending: 0, failed: [{ outputId: first!.id, error: 'boom' }], done: true })
   })
@@ -119,9 +121,9 @@ describe('outputs', () => {
   it('outputs list matches expansion', async () => {
     const env = await withOutputs()
     const config = parseProjectConfig(exampleConfig(), builtinPresets, { templateNames: [] })
-    const expanded = expandProject(config, sourceIndex(env.db, P), {
+    const expanded = expandProject(config, await sourceIndex(env.db, P), {
       presets: builtinPresets,
-      templates: loadProjectTemplates(env.db, env.blobs, P).templates,
+      templates: (await loadProjectTemplates(env.db, env.blobs, P)).templates,
       fontHashes: [],
     })
     const list = (await (await env.get(`/api/v1/projects/${P}/outputs`)).json()) as OutputInfo[]
@@ -143,7 +145,7 @@ describe('outputs', () => {
 
   it('download returns stored bytes with etag', async () => {
     const env = await withOutputs()
-    env.queue.start()
+    await env.queue.start()
     await env.queue.drain()
     const list = (await (await env.get(`/api/v1/projects/${P}/outputs`)).json()) as OutputInfo[]
     const done = list.find((o) => o.status === 'done')!
@@ -184,7 +186,7 @@ describe('outputs filesFingerprint', () => {
     const first = await listOutputs()
     expect(first.length).toBeGreaterThan(0)
     expect(first.every((o) => o.status === 'pending' && o.filesFingerprint === null)).toBe(true)
-    env.queue.start()
+    await env.queue.start()
     await env.queue.drain()
     await env.queue.stop()
     const done = await listOutputs()
@@ -206,7 +208,7 @@ describe('outputs filesFingerprint', () => {
 
 describe('presets', () => {
   it('lists presets as json and table', async () => {
-    const env = setup()
+    const env = await setup()
     const list = (await (await env.get('/api/v1/presets')).json()) as Preset[]
     // 사용자 프리셋이 없으면 내장 목록에 builtin·usedBy 만 붙는다.
     expect(list).toEqual(builtinPresets.list().map((p) => ({ ...p, builtin: true, usedBy: [] })))
@@ -216,7 +218,7 @@ describe('presets', () => {
   })
 
   it('needs a token', async () => {
-    const env = setup()
+    const env = await setup()
     expect((await env.app.request('/api/v1/presets')).status).toBe(401)
   })
 })

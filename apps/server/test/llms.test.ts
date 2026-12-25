@@ -1,8 +1,7 @@
 import { PROJECT_PATTERN, SLOT_PATTERN } from '@mintage/core'
 import { describe, expect, it } from 'vitest'
-import { createApp } from '../src/app.ts'
+import { bareApp } from './bare-app.ts'
 import { loadConfig } from '../src/config.ts'
-import { openDb } from '../src/db.ts'
 import { llmsText } from '../src/llms.ts'
 
 const URL_A = 'https://a.example.test'
@@ -10,17 +9,17 @@ const URL_B = 'https://b.example.test'
 
 function appFor(publicUrl: string) {
   const config = loadConfig({ MINTAGE_ADMIN_TOKEN: 'a'.repeat(32), MINTAGE_PUBLIC_URL: publicUrl })
-  return createApp({ config, db: openDb(':memory:') })
+  return bareApp(config)
 }
 
 describe('llms.txt', () => {
-  it('llms first lines', () => {
+  it('llms first lines', async () => {
     const lines = llmsText(URL_A).split('\n')
     expect(lines[0]).toBe('# mintage-stamp')
     expect(lines[1]?.startsWith('> ')).toBe(true)
   })
 
-  it('llms uses public url', () => {
+  it('llms uses public url', async () => {
     const a = llmsText(URL_A)
     const b = llmsText(URL_B)
     expect(a).toContain(URL_A)
@@ -60,7 +59,7 @@ describe('llms.txt', () => {
     await check(undefined, 'html')
   })
 
-  it('llms states the contract details an agent needs', () => {
+  it('llms states the contract details an agent needs', async () => {
     const t = llmsText(URL_A)
     // 이름 규칙은 core 상수에서 온다.
     expect(t).toContain(`\`${PROJECT_PATTERN.source}\``)
@@ -86,7 +85,7 @@ describe('llms.txt', () => {
     expect(t).toMatch(/종료 중/)
   })
 
-  it('llms installs the cli from npm by its own name', () => {
+  it('llms installs the cli from npm by its own name', async () => {
     const t = llmsText(URL_A)
     expect(t).toContain('`pnpm add -D mintage-stamp`')
     expect(t).not.toContain('아직 npm 에 없다')
@@ -94,7 +93,7 @@ describe('llms.txt', () => {
     expect(t).toContain('npm 의 `mintage` 는 다른 프로젝트의 패키지다')
   })
 
-  it('llms usage matches the cli commands', () => {
+  it('llms usage matches the cli commands', async () => {
     const t = llmsText(URL_A)
     const usage = t.slice(t.indexOf('## 주요 사용법'), t.indexOf('## API'))
     const commands = [...usage.matchAll(/^- `mintage (\w+)/gm)].map((m) => m[1]).sort()

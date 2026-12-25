@@ -25,8 +25,8 @@ import type { JobQueue } from './worker.ts'
 export type AppDeps = {
   config: Config
   db: Db
-  blobs?: BlobStore
-  queue?: JobQueue
+  blobs: BlobStore
+  queue: JobQueue
   /** 미리보기 렌더의 동시성·대기·시간 제한. 없으면 기본값(동시 2, 대기 5초, 한 장 10초)으로 만든다. */
   renderLimiter?: RenderLimiter
 }
@@ -34,7 +34,6 @@ export type AppDeps = {
 export function createApp(deps: AppDeps): Hono<AppEnv> {
   // 타입을 우회한 호출이 조용히 빈 저장소로 뜨지 않게 한다.
   if (!deps.db) throw new Error('createApp: db 가 필요하다')
-  // blobs·queue 가 없으면 쓰기 라우트가 500 으로 드러낸다(health·토큰만 쓰는 테스트는 없이 띄운다).
   const resolved = {
     config: deps.config,
     db: deps.db,

@@ -5,9 +5,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app.ts'
 import { BlobStore } from '../src/blobs.ts'
 import { loadConfig } from '../src/config.ts'
-import { openDb } from '../src/db.ts'
 import { start } from '../src/main.ts'
 import { JobQueue } from '../src/worker.ts'
+import { rows, serverDb, testDb } from './pg.ts'
 
 vi.mock('@hono/node-server', () => import('./loopback.ts'))
 
@@ -15,9 +15,9 @@ const ADMIN = 'a'.repeat(32)
 const P = 'proj-a'
 const SELF = 'https://stamp.example.com'
 
-function setup(env: Record<string, string> = {}) {
+async function setup(env: Record<string, string> = {}) {
   const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: SELF, ...env })
-  const db = openDb(':memory:')
+  const db = await serverDb()
   const blobs = new BlobStore(mkdtempSync(join(tmpdir(), 'mintage-session-')))
   const queue = new JobQueue({ db, blobs, concurrency: 1, generate: async () => [] })
   const app = createApp({ config, db, blobs, queue })
@@ -56,7 +56,7 @@ afterEach(() => {
 
 describe('web session login', () => {
   it('login with admin token sets httpOnly strict cookie', async () => {
-    const env = setup()
+    const env = await setup()
     const res = await env.login(ADMIN)
     expect(res.status).toBe(204)
     const sc = res.headers.get('set-cookie') ?? ''
@@ -68,15 +68,15 @@ describe('web session login', () => {
     expect(sc).not.toMatch(/Max-Age|Expires/i)
     // DB 에는 세션 id 원문이 아니라 sha256 만 있다.
     const id = /mintage_session=([^;]*)/.exec(sc)![1]!
-    const rows = env.db.prepare('SELECT id_hash, created_at, expires_at FROM sessions').all() as {
+    const stored = (await rows(env.db, 'SELECT id_hash, created_at, expires_at FROM sessions')) as {
       id_hash: string
       created_at: string
       expires_at: string
     }[]
-    expect(rows).toHaveLength(1)
-    expect(rows[0]!.id_hash).not.toBe(id)
-    expect(rows[0]!.id_hash).toMatch(/^[0-9a-f]{64}$/)
-    const hours = (Date.parse(rows[0]!.expires_at) - Date.parse(rows[0]!.created_at)) / 3_600_000
+    expect(stored).toHaveLength(1)
+    expect(stored[0]!.id_hash).not.toBe(id)
+    expect(stored[0]!.id_hash).toMatch(/^[0-9a-f]{64}$/)
+    const hours = (Date.parse(stored[0]!.expires_at) - Date.parse(stored[0]!.created_at)) / 3_600_000
     expect(hours).toBe(12)
     expect(await (await env.request('/api/v1/session', { headers: { cookie: env.cookieOf(res) } })).json()).toEqual({
       authenticated: true,
@@ -85,16 +85,16 @@ describe('web session login', () => {
   })
 
   it('remember sets max-age 30 days', async () => {
-    const env = setup()
+    const env = await setup()
     const res = await env.login(ADMIN, true)
     expect(res.status).toBe(204)
     expect(res.headers.get('set-cookie')).toMatch(/Max-Age=2592000/)
-    const row = env.db.prepare('SELECT created_at, expires_at FROM sessions').get() as { created_at: string; expires_at: string }
+    const row = (await rows(env.db, 'SELECT created_at, expires_at FROM sessions'))[0] as { created_at: string; expires_at: string }
     expect((Date.parse(row.expires_at) - Date.parse(row.created_at)) / 86_400_000).toBe(30)
   })
 
   it('login with normal token is 401', async () => {
-    const env = setup()
+    const env = await setup()
     const issued = await env.admin('POST', '/api/v1/tokens', JSON.stringify({ name: 'ci', scope: 'push' }))
     expect(issued.status).toBe(201)
     const { token } = (await issued.json()) as { token: string }
@@ -105,19 +105,19 @@ describe('web session login', () => {
       expect(res.headers.get('set-cookie')).toBeNull()
     }
     expect((await env.request('/api/v1/session', { method: 'POST', body: 'nope' })).status).toBe(400)
-    expect(env.db.prepare('SELECT count(*) AS n FROM sessions').get()).toEqual({ n: 0 })
+    expect((await rows(env.db, 'SELECT count(*) AS n FROM sessions'))[0]).toEqual({ n: 0 })
   })
 
   it('secure flag when PUBLIC_URL is https', async () => {
-    expect((await setup().login(ADMIN)).headers.get('set-cookie')).toMatch(/;\s*Secure/i)
-    const plain = setup({ MINTAGE_PUBLIC_URL: 'http://localhost:8080' })
+    expect((await (await setup()).login(ADMIN)).headers.get('set-cookie')).toMatch(/;\s*Secure/i)
+    const plain = await setup({ MINTAGE_PUBLIC_URL: 'http://localhost:8080' })
     expect((await plain.login(ADMIN)).headers.get('set-cookie')).not.toMatch(/Secure/i)
   })
 })
 
 describe('cookie authentication', () => {
   it('cookie authenticates api reads', async () => {
-    const env = setup()
+    const env = await setup()
     expect((await env.admin('PUT', `/api/v1/projects/${P}`)).status).toBe(200)
     const cookie = await env.loggedIn()
     // 프로젝트 경로, 전역 읽기, 모든 프로젝트만 되는 읽기가 모두 된다(admin + 모든 프로젝트).
@@ -129,7 +129,7 @@ describe('cookie authentication', () => {
   })
 
   it('cookie write needs X-Mintage-Client', async () => {
-    const env = setup()
+    const env = await setup()
     const cookie = await env.loggedIn()
     const res = await env.webWrite(cookie, 'PUT', `/api/v1/projects/${P}`, undefined, { 'x-mintage-client': '' })
     expect(res.status).toBe(403)
@@ -140,7 +140,7 @@ describe('cookie authentication', () => {
   })
 
   it('cookie write from other origin is 403 and changes nothing', async () => {
-    const env = setup()
+    const env = await setup()
     expect((await env.admin('PUT', `/api/v1/projects/${P}`)).status).toBe(200)
     const cookie = await env.loggedIn()
     const before = await (await env.admin('GET', `/api/v1/projects/${P}/config`)).json()
@@ -160,7 +160,7 @@ describe('cookie authentication', () => {
     }
     // 설정 판 그대로.
     expect(await (await env.admin('GET', path)).json()).toEqual(before)
-    expect(env.db.prepare('SELECT count(*) AS n FROM project_configs').get()).toEqual({ n: 1 })
+    expect((await rows(env.db, 'SELECT count(*) AS n FROM project_configs'))[0]).toEqual({ n: 1 })
     // 요청 자신의 호스트(PUBLIC_URL 과 다른 주소로 닿은 경우)는 된다.
     const own = await env.request('http://10.0.0.5:8080' + path, {
       method: 'PUT',
@@ -171,7 +171,7 @@ describe('cookie authentication', () => {
   })
 
   it('bearer write ignores csrf rules', async () => {
-    const env = setup()
+    const env = await setup()
     const res = await env.request(`/api/v1/projects/${P}`, {
       method: 'PUT',
       headers: { Authorization: `Bearer ${ADMIN}`, origin: 'https://evil.example' },
@@ -183,21 +183,21 @@ describe('cookie authentication', () => {
   })
 
   it('logout invalidates session', async () => {
-    const env = setup()
+    const env = await setup()
     const cookie = await env.loggedIn()
     expect((await env.request('/api/v1/tokens', { headers: { cookie } })).status).toBe(200)
     const res = await env.request('/api/v1/session', { method: 'DELETE', headers: { cookie } })
     expect(res.status).toBe(204)
     expect(res.headers.get('set-cookie')).toMatch(/mintage_session=;.*Max-Age=0/)
     expect((await env.request('/api/v1/tokens', { headers: { cookie } })).status).toBe(401)
-    expect(env.db.prepare('SELECT count(*) AS n FROM sessions').get()).toEqual({ n: 0 })
+    expect((await rows(env.db, 'SELECT count(*) AS n FROM sessions'))[0]).toEqual({ n: 0 })
     // 쿠키 없이 불러도 204.
     expect((await env.request('/api/v1/session', { method: 'DELETE' })).status).toBe(204)
   })
 
   it('expired session is 401', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-01T00:00:00Z') })
-    const env = setup()
+    const env = await setup()
     const cookie = await env.loggedIn()
     vi.setSystemTime(new Date('2026-12-01T11:59:59Z'))
     expect((await env.request('/api/v1/tokens', { headers: { cookie } })).status).toBe(200)
@@ -205,12 +205,14 @@ describe('cookie authentication', () => {
     expect((await env.request('/api/v1/tokens', { headers: { cookie } })).status).toBe(401)
     expect(await (await env.request('/api/v1/session', { headers: { cookie } })).json()).toEqual({ authenticated: false })
     // 만료된 행은 조회 때 지워진다.
-    expect(env.db.prepare('SELECT count(*) AS n FROM sessions').get()).toEqual({ n: 0 })
+    expect((await rows(env.db, 'SELECT count(*) AS n FROM sessions'))[0]).toEqual({ n: 0 })
   })
 
   it('rotating admin token drops sessions', async () => {
     const dataDir = mkdtempSync(join(tmpdir(), 'mintage-rotate-'))
-    const boot = (token: string) => start({ MINTAGE_ADMIN_TOKEN: token, MINTAGE_PUBLIC_URL: SELF, MINTAGE_DATA_DIR: dataDir }, { port: 0 })
+    const { appUrl } = await testDb()
+    const boot = (token: string) =>
+      start({ MINTAGE_ADMIN_TOKEN: token, MINTAGE_PUBLIC_URL: SELF, MINTAGE_DATA_DIR: dataDir, DATABASE_URL: appUrl }, { port: 0 })
     vi.spyOn(console, 'log').mockImplementation(() => {})
     const loginAt = async (url: string, token: string) => {
       const res = await fetch(`${url}/api/v1/session`, {
@@ -248,7 +250,7 @@ describe('cookie authentication', () => {
 describe('login rate limit', () => {
   it('11th failed login in a minute is 429', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-01T00:00:00Z') })
-    const env = setup()
+    const env = await setup()
     for (let i = 0; i < 10; i++) expect((await env.login('wrong')).status).toBe(401)
     const res = await env.login(ADMIN)
     expect(res.status).toBe(429)
@@ -261,7 +263,7 @@ describe('login rate limit', () => {
   })
 
   it('trust proxy uses rightmost forwarded ip', async () => {
-    const env = setup({ MINTAGE_TRUST_PROXY: '1' })
+    const env = await setup({ MINTAGE_TRUST_PROXY: '1' })
     // 앞쪽 값은 클라이언트가 위조할 수 있으니 무시하고, 프록시가 붙인 맨 오른쪽 값으로 센다.
     for (let i = 0; i < 10; i++) {
       expect((await env.login('wrong', false, { 'x-forwarded-for': `192.0.2.${i}, 203.0.113.7` })).status).toBe(401)
@@ -271,7 +273,7 @@ describe('login rate limit', () => {
   })
 
   it('without trust proxy forwarded header is ignored', async () => {
-    const env = setup()
+    const env = await setup()
     for (let i = 0; i < 10; i++) {
       expect((await env.login('wrong', false, { 'x-forwarded-for': `203.0.113.${i}` })).status).toBe(401)
     }

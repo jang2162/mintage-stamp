@@ -1,28 +1,39 @@
-import type { Db } from '../db.ts'
+import type { Selectable } from 'kysely'
+import type { OrgTx } from '../tenant.ts'
+import type { OrgDatabase } from '../pg/types.ts'
 
 export type AssetRow = { hash: string; contentType: string; size: number; createdAt: string }
 
-type Raw = { hash: string; content_type: string; size: number; created_at: string }
-const map = (r: Raw): AssetRow => ({ hash: r.hash, contentType: r.content_type, size: r.size, createdAt: r.created_at })
+const map = (r: Selectable<OrgDatabase['assets']>): AssetRow => ({
+  hash: r.hash,
+  contentType: r.content_type,
+  size: r.size,
+  createdAt: r.created_at.toISOString(),
+})
 
 /** 이미 있으면 그대로 두고 created: false. */
-export function put(db: Db, project: string, a: Omit<AssetRow, 'createdAt'>): { row: AssetRow; created: boolean } {
-  const { changes } = db
-    .prepare('INSERT OR IGNORE INTO assets (project, hash, content_type, size, created_at) VALUES (?, ?, ?, ?, ?)')
-    .run(project, a.hash, a.contentType, a.size, new Date().toISOString())
-  return { row: get(db, project, a.hash)!, created: changes > 0 }
+export async function put(t: OrgTx, project: string, a: Omit<AssetRow, 'createdAt'>): Promise<{ row: AssetRow; created: boolean }> {
+  const added = await t.trx
+    .insertInto('assets')
+    .values({ org_id: t.orgId, project, hash: a.hash, content_type: a.contentType, size: a.size, created_at: new Date() })
+    .onConflict((c) => c.doNothing())
+    .returningAll()
+    .executeTakeFirst()
+  return { row: added ? map(added) : (await get(t, project, a.hash))!, created: added !== undefined }
 }
 
-export function get(db: Db, project: string, hash: string): AssetRow | undefined {
-  const r = db.prepare('SELECT * FROM assets WHERE project = ? AND hash = ?').get(project, hash)
-  return r ? map(r as Raw) : undefined
+export async function get({ trx }: OrgTx, project: string, hash: string): Promise<AssetRow | undefined> {
+  const r = await trx.selectFrom('assets').selectAll().where('project', '=', project).where('hash', '=', hash).executeTakeFirst()
+  return r && map(r)
 }
 
 /** 올린 순서. */
-export function list(db: Db, project: string): AssetRow[] {
-  return (db.prepare('SELECT * FROM assets WHERE project = ? ORDER BY created_at, hash').all(project) as Raw[]).map(map)
+export async function list({ trx }: OrgTx, project: string): Promise<AssetRow[]> {
+  const rows = await trx.selectFrom('assets').selectAll().where('project', '=', project).orderBy('created_at').orderBy('hash').execute()
+  return rows.map(map)
 }
 
-export function hashes(db: Db, project: string): Set<string> {
-  return new Set((db.prepare('SELECT hash FROM assets WHERE project = ?').all(project) as { hash: string }[]).map((r) => r.hash))
+export async function hashes({ trx }: OrgTx, project: string): Promise<Set<string>> {
+  const rows = await trx.selectFrom('assets').select('hash').where('project', '=', project).execute()
+  return new Set(rows.map((r) => r.hash))
 }

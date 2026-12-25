@@ -15,10 +15,12 @@ import { describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.ts'
 import { BlobStore } from '../src/blobs.ts'
 import { loadConfig } from '../src/config.ts'
-import { openDb } from '../src/db.ts'
-import * as fontsRepo from '../src/repo/fonts.ts'
-import * as outputs from '../src/repo/outputs.ts'
+import * as fontsRepoTx from '../src/repo/fonts.ts'
+import * as outputsTx from '../src/repo/outputs.ts'
 import { JobQueue } from '../src/worker.ts'
+import { onDb, rows, serverDb } from './pg.ts'
+const fontsRepo = onDb(fontsRepoTx)
+const outputs = onDb(outputsTx)
 
 const FIXTURES = new URL('../../../packages/core/test/fixtures/', import.meta.url)
 const fixture = (path: string): Uint8Array<ArrayBuffer> => new Uint8Array(readFileSync(new URL(path, FIXTURES)))
@@ -34,9 +36,9 @@ const SVG = fixture('images/logo.svg')
 const GENERATED = new TextEncoder().encode('generated-bytes')
 const TEMPLATE = JSON.parse(readFileSync(new URL('../../../packages/core/src/template/builtin/og-basic.json', import.meta.url), 'utf8'))
 
-function setup() {
+async function setup() {
   const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: 'https://stamp.example.com' })
-  const db = openDb(':memory:')
+  const db = await serverDb()
   const blobs = new BlobStore(mkdtempSync(join(tmpdir(), 'mintage-web-api-')))
   const queue = new JobQueue({
     db,
@@ -69,7 +71,7 @@ function setup() {
 
 /** P 에 예시 설정(판 2)과 logo 원본을 넣고, OTHER 는 빈 프로젝트로 둔다. */
 async function withProjects() {
-  const env = setup()
+  const env = await setup()
   expect((await env.send('PUT', `/api/v1/projects/${P}`)).status).toBe(200)
   expect((await env.send('PUT', `/api/v1/projects/${OTHER}`)).status).toBe(200)
   const saved = await env.send('PUT', `/api/v1/projects/${P}/config`, {
@@ -81,13 +83,13 @@ async function withProjects() {
   return env
 }
 
-const count = (env: ReturnType<typeof setup>, table: string, project: string): number =>
-  (env.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE project = ?`).get(project) as { n: number }).n
+const count = async (env: Awaited<ReturnType<typeof setup>>, table: string, project: string): Promise<number> =>
+  ((await rows(env.db, `SELECT COUNT(*) AS n FROM ${table} WHERE project = ?`, [project]))[0] as { n: number }).n
 
 describe('projects', () => {
   it('projects list summarises outputs', async () => {
     const env = await withProjects()
-    env.queue.start()
+    await env.queue.start()
     await env.queue.drain()
     await env.queue.stop()
 
@@ -96,7 +98,7 @@ describe('projects', () => {
     const list = (await res.json()) as ProjectSummary[]
     expect(list.map((p) => p.name)).toEqual([OTHER, P])
 
-    const rows = outputs.list(env.db, P)
+    const rows = await outputs.list(env.db, P)
     const by = (s: string) => rows.filter((o) => o.status === s).length
     const p = list[1]!
     expect(p.configVersion).toBe(2)
@@ -130,11 +132,11 @@ describe('projects', () => {
     for (const body of [WIDE, SCREEN, SVG, PNG, WIDE]) {
       expect((await env.send('PUT', `/api/v1/projects/${P}/sources/logo`, { body })).status).toBe(201)
     }
-    const jobs = env.db
-      .prepare(
-        'SELECT output_id, status, error, COALESCE(finished_at, started_at, created_at) AS at FROM jobs WHERE project = ? ORDER BY id DESC',
-      )
-      .all(P) as { output_id: string; status: string; error: string | null; at: string }[]
+    const jobs = (await rows(
+      env.db,
+      'SELECT output_id, status, error, COALESCE(finished_at, started_at, created_at) AS at FROM jobs WHERE project = ? ORDER BY id DESC',
+      [P],
+    )) as { output_id: string; status: string; error: string | null; at: string }[]
     expect(jobs.length).toBeGreaterThan(10)
 
     const res = await env.get(`/api/v1/projects/${P}`, await env.issue('read', P))
@@ -161,9 +163,9 @@ describe('projects', () => {
     }
     const noBody = await env.send('DELETE', `/api/v1/projects/${P}`)
     expect(noBody.status).toBe(400)
-    expect(count(env, 'sources', P)).toBe(1)
-    expect(count(env, 'project_configs', P)).toBe(2)
-    expect(count(env, 'outputs', P)).toBeGreaterThan(0)
+    expect(await count(env, 'sources', P)).toBe(1)
+    expect(await count(env, 'project_configs', P)).toBe(2)
+    expect(await count(env, 'outputs', P)).toBeGreaterThan(0)
     expect((await env.get(`/api/v1/projects/${P}`)).status).toBe(200)
   })
 
@@ -174,7 +176,7 @@ describe('projects', () => {
     const bound = await env.issue('push', P)
     const all = await env.issue('push')
     const otherToken = await env.issue('read', OTHER)
-    const logoHash = (env.db.prepare('SELECT hash FROM sources WHERE project = ?').get(P) as { hash: string }).hash
+    const logoHash = ((await rows(env.db, 'SELECT hash FROM sources WHERE project = ?', [P]))[0] as { hash: string }).hash
 
     // 프로젝트 토큰과 admin 이 아닌 모든 프로젝트 토큰은 지우지 못한다.
     const byBound = await env.json('DELETE', `/api/v1/projects/${P}`, { confirm: P }, bound)
@@ -185,8 +187,8 @@ describe('projects', () => {
     const res = await env.json('DELETE', `/api/v1/projects/${P}`, { confirm: P })
     expect(res.status).toBe(204)
     for (const table of ['project_configs', 'sources', 'outputs', 'jobs', 'template_versions', 'assets', 'tokens'])
-      expect(count(env, table, P)).toBe(0)
-    expect(env.db.prepare('SELECT 1 FROM projects WHERE slug = ?').get(P)).toBeUndefined()
+      expect(await count(env, table, P)).toBe(0)
+    expect((await rows(env.db, 'SELECT 1 FROM projects WHERE slug = ?', [P]))[0]).toBeUndefined()
     expect(env.blobs.has(logoHash)).toBe(true)
 
     expect((await env.get(`/api/v1/projects/${P}/sources`, bound)).status).toBe(401)
@@ -226,36 +228,31 @@ describe('sources', () => {
     const env = await withProjects()
     expect((await env.send('PUT', `/api/v1/projects/${P}/sources/logo?locale=ko`, { body: WIDE })).status).toBe(201)
     expect((await env.send('PUT', `/api/v1/projects/${P}/sources/screen-home`, { body: SCREEN })).status).toBe(201)
-    const favicons = () => outputs.list(env.db, P).filter((o) => o.id.startsWith('favicon/'))
-    expect(favicons().every((o) => o.status === 'pending')).toBe(true)
-    const okBefore = new Set(
-      outputs
-        .list(env.db, P)
-        .filter((o) => o.status !== 'failed')
-        .map((o) => o.id),
-    )
+    const favicons = async () => (await outputs.list(env.db, P)).filter((o) => o.id.startsWith('favicon/'))
+    expect((await favicons()).every((o) => o.status === 'pending')).toBe(true)
+    const okBefore = new Set((await outputs.list(env.db, P)).filter((o) => o.status !== 'failed').map((o) => o.id))
 
     const token = await env.issue('push', P)
     expect((await env.send('DELETE', `/api/v1/projects/${P}/sources/logo`, { token: await env.issue('read', P) })).status).toBe(403)
     const res = await env.send('DELETE', `/api/v1/projects/${P}/sources/logo`, { token })
     expect(res.status).toBe(200)
     const counts = (await res.json()) as ManifestPushResponse
-    const after = outputs.list(env.db, P)
+    const after = await outputs.list(env.db, P)
     expect(counts.failed).toBe(after.filter((o) => o.status === 'failed').length)
     expect(counts.outputs).toBe(after.length)
     // logo 를 쓰던 산출물(favicon 전부 포함)이 새로 실패하고, 그 원인은 원본 없음이다.
     const newlyFailed = after.filter((o) => o.status === 'failed' && okBefore.has(o.id))
-    expect(newlyFailed.map((o) => o.id)).toEqual(expect.arrayContaining(favicons().map((o) => o.id)))
-    expect(favicons().length).toBeGreaterThan(0)
+    expect(newlyFailed.map((o) => o.id)).toEqual(expect.arrayContaining((await favicons()).map((o) => o.id)))
+    expect((await favicons()).length).toBeGreaterThan(0)
     for (const o of newlyFailed) expect(o.error).toContain('원본 logo 이 없습니다')
     // screen-home 만 쓰는 산출물은 그대로다.
     expect(after.some((o) => o.status === 'pending')).toBe(true)
     // 실패한 산출물의 대기 작업은 닫힌다.
-    const queued = env.db
-      .prepare(`SELECT COUNT(*) AS n FROM jobs WHERE project = ? AND output_id LIKE 'favicon/%' AND status = 'queued'`)
-      .get(P) as { n: number }
+    const queued = (
+      await rows(env.db, `SELECT COUNT(*) AS n FROM jobs WHERE project = ? AND output_id LIKE 'favicon/%' AND status = 'queued'`, [P])
+    )[0] as { n: number }
     expect(queued.n).toBe(0)
-    expect(count(env, 'sources', P)).toBe(1)
+    expect(await count(env, 'sources', P)).toBe(1)
     expect((await env.get(`/api/v1/projects/${P}/sources/logo/versions`)).status).toBe(200)
 
     const missing = await env.send('DELETE', `/api/v1/projects/${P}/sources/logo`, { token })
@@ -329,8 +326,8 @@ describe('templates', () => {
 describe('fonts', () => {
   it('fonts list', async () => {
     const env = await withProjects()
-    fontsRepo.put(env.db, { name: 'Inter', weight: 700, style: 'normal', hash: 'b'.repeat(64) })
-    fontsRepo.put(env.db, { name: 'Inter', weight: 400, style: 'italic', hash: 'c'.repeat(64) })
+    await fontsRepo.put(env.db, { name: 'Inter', weight: 700, style: 'normal', hash: 'b'.repeat(64) })
+    await fontsRepo.put(env.db, { name: 'Inter', weight: 400, style: 'italic', hash: 'c'.repeat(64) })
     const res = await env.get('/api/v1/fonts', await env.issue('read', P))
     expect(res.status).toBe(200)
     const list = (await res.json()) as FontInfo[]

@@ -4,7 +4,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
 import { apiError, hasValidSession, safeEqual, SESSION_COOKIE, type AppEnv } from '../auth.ts'
 import { LoginLimiter } from '../login-limit.ts'
-import { create, remove, sha256Session } from '../repo/sessions.ts'
+import { create, remove, removeExpired, sha256Session } from '../repo/sessions.ts'
 
 const REMEMBER_SECONDS = 30 * 24 * 60 * 60
 const SESSION_SECONDS = 12 * 60 * 60
@@ -36,7 +36,7 @@ export function sessionRoutes(): Hono<AppEnv> {
   // createApp 마다 하나다. 같은 프로세스의 앱끼리는 세지 않는다.
   const limiter = new LoginLimiter()
 
-  app.get('/api/v1/session', (c) => c.json({ authenticated: hasValidSession(c) }))
+  app.get('/api/v1/session', async (c) => c.json({ authenticated: await hasValidSession(c) }))
 
   app.post('/api/v1/session', async (c) => {
     const ip = clientIp(c)
@@ -52,15 +52,16 @@ export function sessionRoutes(): Hono<AppEnv> {
     const id = randomBytes(32).toString('base64url')
     const now = new Date()
     const seconds = parsed.data.remember ? REMEMBER_SECONDS : SESSION_SECONDS
-    create(db, sha256Session(id), now, new Date(now.getTime() + seconds * 1000))
+    await removeExpired(db.server, now)
+    await create(db.server, sha256Session(id), now, new Date(now.getTime() + seconds * 1000))
     // 유지하지 않으면 Max-Age 없는 브라우저 세션 쿠키로 두고, 서버 쪽 만료(12시간)가 따로 끊는다.
     setCookie(c, SESSION_COOKIE, id, parsed.data.remember ? { ...cookieOptions(c), maxAge: REMEMBER_SECONDS } : cookieOptions(c))
     return c.body(null, 204)
   })
 
-  app.delete('/api/v1/session', (c) => {
+  app.delete('/api/v1/session', async (c) => {
     const id = getCookie(c, SESSION_COOKIE)
-    if (id) remove(c.get('deps').db, sha256Session(id))
+    if (id) await remove(c.get('deps').db.server, sha256Session(id))
     deleteCookie(c, SESSION_COOKIE, cookieOptions(c))
     return c.body(null, 204)
   })

@@ -3,8 +3,8 @@ import type { DbMode } from '@sillplate/db'
 import { sql } from 'kysely'
 import type { Transaction } from 'kysely'
 import type { Pg } from './pg/client.ts'
-import { toJob } from './pg/repo/jobs.ts'
-import type { JobRow } from './pg/repo/jobs.ts'
+import { toJob } from './repo/jobs.ts'
+import type { JobRow } from './repo/jobs.ts'
 import type { OrgDatabase } from './pg/types.ts'
 
 /**
@@ -36,11 +36,12 @@ export function claimNextJob(pg: Pg, mode: DbMode): Promise<ClaimedJob | undefin
 
 /**
  * 이 프로세스가 돌리고 있지 않은 running 작업을 queued 로 되돌리고 개수를 돌려준다. 앞 프로세스가 죽었거나, DB 가 끊겨 결과를 남기지 못한 것이다.
- * 서버가 한 프로세스일 때만 맞다.
+ * 서버가 한 프로세스일 때만 맞다(`ServerLock`). startedBefore 를 주면 그보다 먼저 시작한 것만 되돌린다.
  */
-export function requeueOrphanJobs(pg: Pg, mode: DbMode, own: readonly number[]): Promise<number> {
+export function requeueOrphanJobs(pg: Pg, mode: DbMode, own: readonly number[], startedBefore?: Date): Promise<number> {
   return system(pg, mode, async (trx) => {
     let query = trx.updateTable('jobs').set({ status: 'queued', started_at: null }).where('status', '=', 'running')
+    if (startedBefore) query = query.where('started_at', '<', startedBefore)
     if (own.length > 0) query = query.where('id', 'not in', own.map(String))
     return Number((await query.executeTakeFirst()).numUpdatedRows)
   })

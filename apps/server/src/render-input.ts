@@ -1,43 +1,38 @@
 import { ConfigError, expandProfile, parseProjectConfig, templateFor, templateRenderInput } from '@mintage/core'
 import type { ExpandedOutput, FontSet, GenerateContext, RenderInput, RenderOverrides, TemplateDoc } from '@mintage/core'
-import type { BlobStore } from './blobs.ts'
-import type { Db } from './db.ts'
+import type { Org } from './auth.ts'
 import { loadFontSet, loadProjectTemplates, sourceIndex, templateNames } from './reconcile.ts'
 import * as assets from './repo/assets.ts'
 import * as configs from './repo/configs.ts'
 import * as fontsRepo from './repo/fonts.ts'
 import { presetRegistry } from './repo/presets.ts'
 
-let fontCache: { key: string; set: Promise<FontSet> } | undefined
+const fontCache = new Map<string, { key: string; set: Promise<FontSet> }>()
 
-/** 등록 폰트 목록이 같으면 이전 FontSet 을 다시 쓴다(작업 큐와 미리보기가 함께 쓴다). 실패한 적재는 남기지 않는다. */
-export function cachedFontSet(db: Db, blobs: BlobStore): Promise<FontSet> {
-  const key = JSON.stringify(fontsRepo.list(db))
-  if (fontCache?.key !== key) {
-    const set = loadFontSet(db, blobs).then((r) => r.fonts)
-    set.catch(() => {
-      if (fontCache?.set === set) fontCache = undefined
-    })
-    fontCache = { key, set }
-  }
-  return fontCache.set
+/** 조직이 올린 폰트 목록이 같으면 이전 FontSet 을 다시 쓴다(작업 큐와 미리보기가 함께 쓴다). 실패한 적재는 남기지 않는다. */
+export async function cachedFontSet({ orgId, run, blobs }: Org): Promise<FontSet> {
+  const uploaded = await run(fontsRepo.list)
+  const key = JSON.stringify(uploaded)
+  const cached = fontCache.get(orgId)
+  if (cached?.key === key) return cached.set
+  const set = loadFontSet(uploaded, blobs).then((r) => r.fonts)
+  set.catch(() => {
+    if (fontCache.get(orgId)?.set === set) fontCache.delete(orgId)
+  })
+  fontCache.set(orgId, { key, set })
+  return set
 }
 
-/** 한 프로젝트의 원본·자산 blob 과 폰트로 그리는 문맥. 자산은 그 프로젝트에 올린 것만 읽는다. */
-export async function generateContext(
-  db: Db,
-  blobs: BlobStore,
-  project: string,
-  templates: Record<string, TemplateDoc>,
-): Promise<GenerateContext> {
+/** 한 프로젝트의 원본·자산 blob 과 폰트로 그리는 문맥. 자산은 그 프로젝트에 올린 것만 읽는다. 트랜잭션 밖에서 부른다. */
+export async function generateContext(org: Org, project: string, templates: Record<string, TemplateDoc>): Promise<GenerateContext> {
   return {
-    loadBlob: async (hash) => blobs.get(hash),
+    loadBlob: async (hash) => org.blobs.get(hash),
     loadAsset: async (hash) => {
-      const row = assets.get(db, project, hash)
+      const row = await org.run((t) => assets.get(t, project, hash))
       if (!row) throw new Error(`이 프로젝트에 없는 자산이다: ${hash}`)
-      return { bytes: blobs.get(hash), contentType: row.contentType }
+      return { bytes: org.blobs.get(hash), contentType: row.contentType }
     },
-    fonts: await cachedFontSet(db, blobs),
+    fonts: await cachedFontSet(org),
     templates,
   }
 }
@@ -62,19 +57,24 @@ export type SourceMapping = Record<string, string>
  * sources 는 그 조합(장이 있으면 그 장, 없으면 프로필)의 매핑을 이 렌더에서만 덮는다. 이름은 이 프로젝트의 원본 목록에서만 찾는다.
  */
 export async function buildRenderInput(
-  db: Db,
-  blobs: BlobStore,
+  org: Org,
   project: string,
   combo: RenderCombo,
   overrides: RenderOverrides,
   sources?: SourceMapping,
 ): Promise<{ out: ExpandedOutput; input: RenderInput }> {
-  const stored = configs.current(db, project)
+  // 한 번에 읽고 연결을 놓은 뒤에 그린다.
+  const { stored, presets, names, loaded, index } = await org.run(async (t) => ({
+    stored: await configs.current(t, project),
+    presets: await presetRegistry(t),
+    names: await templateNames(t, project),
+    loaded: await loadProjectTemplates(t, org.blobs, project),
+    index: await sourceIndex(t, project),
+  }))
   if (!stored) throw new ComboError('프로젝트 설정이 없다')
-  const presets = presetRegistry(db)
   let config
   try {
-    config = parseProjectConfig(JSON.parse(stored.json), presets, { templateNames: templateNames(db, project) })
+    config = parseProjectConfig(JSON.parse(stored.json), presets, { templateNames: names })
   } catch (e) {
     if (e instanceof ConfigError) throw new ComboError(`저장된 설정을 읽을 수 없다: ${e.message}`)
     throw e
@@ -84,7 +84,7 @@ export async function buildRenderInput(
   const preset = presets.get(profile.preset)
   if (preset?.kind !== 'template') throw new ComboError(`템플릿 프리셋이 아니라 그릴 수 없다: ${profile.preset}`)
 
-  const templates = { ...loadProjectTemplates(db, blobs, project).templates }
+  const templates = { ...loaded.templates }
   let shot = combo.shot !== undefined ? profile.shots?.find((s) => s.id === combo.shot) : profile.shots?.[0]
   if (sources && Object.keys(sources).length > 0) {
     // 설정 사본만 고친다. 저장된 설정과 다른 조합은 그대로다.
@@ -100,13 +100,13 @@ export async function buildRenderInput(
   const templateId = templateFor(profile, shot, preset)
   if (overrides.template && templateId !== undefined) templates[templateId] = overrides.template
 
-  const out = expandProfile(combo.profile, config, sourceIndex(db, project), { presets, templates, fontHashes: [] }).find(
+  const out = expandProfile(combo.profile, config, index, { presets, templates, fontHashes: [] }).find(
     (o) =>
       (combo.shot === undefined || o.key.shot === combo.shot) &&
       (combo.locale === undefined || o.key.locale === combo.locale) &&
       (combo.device === undefined || o.key.device === combo.device),
   )
   if (!out) throw new ComboError(`프로필 ${combo.profile} 에 없는 조합이다: ${JSON.stringify(combo)}`)
-  const input = await templateRenderInput(out, await generateContext(db, blobs, project, templates), overrides)
+  const input = await templateRenderInput(out, await generateContext(org, project, templates), overrides)
   return { out, input }
 }

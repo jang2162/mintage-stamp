@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { apiError, requireScope, type AppEnv } from '../auth.ts'
 import { buildRenderInput, ComboError } from '../render-input.ts'
 import { RenderBusyError, RenderTimeoutError } from '../render-limit.ts'
-import { bodyJson, existingProject, writeDeps } from './common.ts'
+import { bodyJson, existingProject } from './common.ts'
 import { blobHeaders } from './outputs.ts'
 import { unknownAssets } from './templates.ts'
 
@@ -65,14 +65,14 @@ export function renderRoutes(): Hono<AppEnv> {
         const issues = e.issues.map((i) => ({ ...i, path: i.path === '' ? 'template' : `template.${i.path}` }))
         return apiError(c, 422, 'invalid_template', '템플릿이 올바르지 않다', issues)
       }
-      const { db, blobs } = writeDeps(c)
+      const org = c.get('org')
       // 저장과 같은 규칙: 이 프로젝트에 없는 자산을 가리키면 그리기 전에 거부한다.
-      const assetIssues = unknownAssets(db, project, doc).map((i) => ({ ...i, path: `template.${i.path}` }))
+      const assetIssues = (await org.run((t) => unknownAssets(t, project, doc))).map((i) => ({ ...i, path: `template.${i.path}` }))
       if (assetIssues.length > 0) return apiError(c, 422, 'invalid_template', '템플릿이 올바르지 않다', assetIssues)
 
       try {
         const { file, missing } = await c.get('deps').renderLimiter.run(async () => {
-          const { out, input } = await buildRenderInput(db, blobs, project, combo, { template: doc, ...(vars ? { vars } : {}) }, sources)
+          const { out, input } = await buildRenderInput(org, project, combo, { template: doc, ...(vars ? { vars } : {}) }, sources)
           return renderTemplateOutput(out, { ...input, preview: true })
         })
         const header = missingHeader(missing)

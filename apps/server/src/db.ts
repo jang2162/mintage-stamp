@@ -1,32 +1,33 @@
-import { readFileSync } from 'node:fs'
-import { DatabaseSync } from 'node:sqlite'
+import { getDbMode } from '@sillplate/db'
+import type { DbMode } from '@sillplate/db'
+import type { Kysely } from 'kysely'
+import type { DatabaseConfig } from './config.ts'
+import { openPg } from './pg/client.ts'
+import type { Pg } from './pg/client.ts'
+import { assertMigrated } from './pg/migrate.ts'
+import type { ServerDatabase } from './pg/types.ts'
+import { tenantOf } from './tenant.ts'
+import type { Tenant } from './tenant.ts'
 
-export type Db = DatabaseSync
+/** 서버가 쓰는 DB. 조직 데이터는 `tenant` 로만, 조직이 없는 테이블은 `server` 로 다룬다. */
+export type Db = {
+  readonly pg: Pg
+  readonly mode: DbMode
+  readonly server: Kysely<ServerDatabase>
+  tenant(orgId: string): Tenant
+  close(): Promise<void>
+}
 
-export const SCHEMA_VERSION = 1
-
-const schema = readFileSync(new URL('./schema.sql', import.meta.url), 'utf8')
-
-export function openDb(path: string): Db {
-  const db = new DatabaseSync(path)
-  db.exec('PRAGMA journal_mode=WAL')
-  db.exec('PRAGMA foreign_keys=ON')
-  const { user_version: current } = db.prepare('PRAGMA user_version').get() as { user_version: number }
-  if (current > SCHEMA_VERSION) {
-    db.close()
-    throw new Error(`데이터베이스 판(${current})이 이 서버가 아는 판(${SCHEMA_VERSION})보다 새롭다`)
+/** 마이그레이션과 SQLite 옮기기가 끝나지 않았으면 할 일을 담아 던진다. */
+export async function openDb(config: DatabaseConfig): Promise<Db> {
+  const pg = openPg(config)
+  try {
+    await assertMigrated(pg, config.dataDir)
+    const mode = await getDbMode(pg.pool)
+    if (!mode) throw new Error('DB 모드를 읽지 못했습니다. migrate를 먼저 실행하세요.')
+    return { pg, mode, server: pg.db, tenant: (orgId) => tenantOf(pg, mode, orgId), close: () => pg.close() }
+  } catch (e) {
+    await pg.close()
+    throw e
   }
-  if (current < 1) {
-    db.exec('BEGIN')
-    try {
-      db.exec(schema)
-      db.exec(`PRAGMA user_version=${SCHEMA_VERSION}`)
-      db.exec('COMMIT')
-    } catch (e) {
-      db.exec('ROLLBACK')
-      db.close()
-      throw e
-    }
-  }
-  return db
 }

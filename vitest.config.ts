@@ -17,6 +17,8 @@ export default defineConfig({
           // 이 둘만 PostgreSQL 을 쓴다. core 와 web 의 시험은 Docker 없이 돈다.
           name: 'server',
           include: ['apps/{cli,server}/test/**/*.test.ts'],
+          // 시험마다 DB 를 만든다. 다른 작업으로 바쁜 컴퓨터에서 5초를 넘길 수 있다.
+          testTimeout: 20_000,
           globalSetup: ['apps/server/test/global-setup.ts'],
         },
       },

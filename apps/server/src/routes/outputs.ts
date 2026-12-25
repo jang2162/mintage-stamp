@@ -4,7 +4,7 @@ import { apiError, requireScope, type AppEnv } from '../auth.ts'
 import type { BlobStore } from '../blobs.ts'
 import * as outputs from '../repo/outputs.ts'
 import * as projects from '../repo/projects.ts'
-import { existingProject, writeDeps } from './common.ts'
+import { existingProject } from './common.ts'
 
 function toInfo(o: outputs.OutputRow): OutputInfo {
   // 경로 풀이에 필요한 값은 전개 결과에 있다(전개 오류로 failed 인 행도 갖는다).
@@ -63,16 +63,16 @@ function immutableBlob(blobs: BlobStore, hash: string, contentType: string): Res
 
 export function outputRoutes(): Hono<AppEnv> {
   const app = new Hono<AppEnv>()
-  app.get('/api/v1/projects/:p/outputs', requireScope('read', 'project'), existingProject, (c) =>
-    c.json(outputs.list(c.get('deps').db, c.req.param('p')).map(toInfo)),
+  app.get('/api/v1/projects/:p/outputs', requireScope('read', 'project'), existingProject, async (c) =>
+    c.json((await c.get('org').run((t) => outputs.list(t, c.req.param('p')))).map(toInfo)),
   )
 
-  app.get('/api/v1/projects/:p/outputs/:id/files', requireScope('read', 'project'), existingProject, (c) => {
-    const { db, blobs } = writeDeps(c)
+  app.get('/api/v1/projects/:p/outputs/:id/files', requireScope('read', 'project'), existingProject, async (c) => {
+    const { run, blobs } = c.get('org')
     const id = c.req.param('id')
     const name = c.req.query('name')
     if (name === undefined) return apiError(c, 400, 'invalid_request', 'name 쿼리가 필요하다')
-    const row = outputs.get(db, c.req.param('p'), id)
+    const row = await run((t) => outputs.get(t, c.req.param('p'), id))
     const file = row ? (JSON.parse(row.filesJson) as OutputFile[]).find((f) => f.name === name) : undefined
     const res = file ? blobResponse(blobs, file) : undefined
     return res ?? apiError(c, 404, 'not_found', `산출물 파일이 없다: ${id} ${name}`)
@@ -80,17 +80,17 @@ export function outputRoutes(): Hono<AppEnv> {
 
   // 해시로 바이트를 바로 받는다. 해시만 알면 남의 프로젝트 것도 읽히므로 모든 프로젝트 토큰만 쓴다.
   app.get('/api/v1/blobs/:hash', requireScope('read', 'global-write'), (c) => {
-    const { blobs } = writeDeps(c)
+    const { blobs } = c.get('org')
     const hash = c.req.param('hash')
     if (!blobs.has(hash)) return apiError(c, 404, 'not_found', `blob 이 없다: ${hash}`)
     return immutableBlob(blobs, hash, 'application/octet-stream')
   })
 
   // CLI pull 과 화면 미리보기가 쓴다. 그 프로젝트가 쓰는 해시가 아니면 blob 이 있어도 404 다(있다는 사실도 알리지 않는다).
-  app.get('/api/v1/projects/:p/blobs/:hash', requireScope('read', 'project'), existingProject, (c) => {
-    const { db, blobs } = writeDeps(c)
+  app.get('/api/v1/projects/:p/blobs/:hash', requireScope('read', 'project'), existingProject, async (c) => {
+    const { run, blobs } = c.get('org')
     const hash = c.req.param('hash')
-    const contentType = projects.blobContentType(db, c.req.param('p'), hash)
+    const contentType = await run((t) => projects.blobContentType(t, c.req.param('p'), hash))
     if (contentType === undefined || !blobs.has(hash)) return apiError(c, 404, 'not_found', `blob 이 없다: ${hash}`)
     return immutableBlob(blobs, hash, contentType)
   })

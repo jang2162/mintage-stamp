@@ -8,8 +8,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app.ts'
 import { BlobStore } from '../src/blobs.ts'
 import { loadConfig } from '../src/config.ts'
-import { openDb } from '../src/db.ts'
 import { JobQueue } from '../src/worker.ts'
+import { rows, serverDb } from './pg.ts'
 
 const FIXTURES = new URL('../../../packages/core/test/fixtures/', import.meta.url)
 const fixture = (path: string): Uint8Array<ArrayBuffer> => new Uint8Array(readFileSync(new URL(path, FIXTURES)))
@@ -19,9 +19,9 @@ const A = 'proj-a'
 const B = 'proj-b'
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
 
-function setup() {
+async function setup() {
   const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: 'https://stamp.example.com' })
-  const db = openDb(':memory:')
+  const db = await serverDb()
   const blobs = new BlobStore(mkdtempSync(join(tmpdir(), 'mintage-tokens-')))
   const queue = new JobQueue({
     db,
@@ -42,7 +42,7 @@ function setup() {
   return { app, db, blobs, queue, req, json, issue }
 }
 
-type Env = ReturnType<typeof setup>
+type Env = Awaited<ReturnType<typeof setup>>
 
 async function withProjects(env: Env) {
   for (const p of [A, B]) expect((await env.req(ADMIN, 'PUT', `/api/v1/projects/${p}`)).status).toBe(200)
@@ -54,7 +54,7 @@ afterEach(() => {
 
 describe('project-scoped tokens', () => {
   it('project token cannot reach other project', async () => {
-    const env = setup()
+    const env = await setup()
     await withProjects(env)
     const t = (await env.issue('push', A)).token
     expect((await env.req(t, 'GET', `/api/v1/projects/${A}/sources`)).status).toBe(200)
@@ -77,7 +77,7 @@ describe('project-scoped tokens', () => {
   })
 
   it('project token can read presets', async () => {
-    const env = setup()
+    const env = await setup()
     await withProjects(env)
     const t = (await env.issue('read', A)).token
     expect((await env.req(t, 'GET', '/api/v1/presets')).status).toBe(200)
@@ -86,7 +86,7 @@ describe('project-scoped tokens', () => {
   })
 
   it('project token cannot write presets/fonts/tokens', async () => {
-    const env = setup()
+    const env = await setup()
     await withProjects(env)
     const t = (await env.issue('push', A)).token
     const cases: [string, string][] = [
@@ -107,7 +107,7 @@ describe('project-scoped tokens', () => {
   })
 
   it('all-projects push token can create project', async () => {
-    const env = setup()
+    const env = await setup()
     const t = (await env.issue('push')).token
     const res = await env.req(t, 'PUT', '/api/v1/projects/new-one')
     expect(res.status).toBe(200)
@@ -115,7 +115,7 @@ describe('project-scoped tokens', () => {
   })
 
   it('project token cannot create project', async () => {
-    const env = setup()
+    const env = await setup()
     await withProjects(env)
     const t = (await env.issue('push', A)).token
     for (const p of [A, 'new-one']) {
@@ -126,24 +126,24 @@ describe('project-scoped tokens', () => {
   })
 
   it('issue token for missing project is 404', async () => {
-    const env = setup()
+    const env = await setup()
     const res = await env.json(ADMIN, 'POST', '/api/v1/tokens', { name: 'x', scope: 'read', project: 'nope' })
     expect(res.status).toBe(404)
     expect(await res.json()).toMatchObject({ error: { code: 'not_found' } })
-    expect(env.db.prepare('SELECT COUNT(*) AS n FROM tokens').get()).toEqual({ n: 0 })
+    expect((await rows(env.db, 'SELECT COUNT(*) AS n FROM tokens'))[0]).toEqual({ n: 0 })
     const bad = await env.json(ADMIN, 'POST', '/api/v1/tokens', { name: 'x', scope: 'read', project: 'Bad Slug' })
     expect(bad.status).toBe(400)
   })
 
   it('issued token response carries project', async () => {
-    const env = setup()
+    const env = await setup()
     await withProjects(env)
     expect(await env.issue('read', A)).toMatchObject({ scope: 'read', project: A })
     expect(await env.issue('push')).toMatchObject({ scope: 'push', project: null })
   })
 
   it('tokens list hides secrets and shows project', async () => {
-    const env = setup()
+    const env = await setup()
     await withProjects(env)
     const a = await env.issue('read', A)
     const all = await env.issue('push')
@@ -166,33 +166,34 @@ describe('project-scoped tokens', () => {
   it('last_used_at updates once per minute', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-12-04T10:00:05.000Z'))
-    const env = setup()
+    const env = await setup()
     await withProjects(env)
     const t = await env.issue('read', A)
-    const lastUsed = () => (env.db.prepare('SELECT last_used_at AS v FROM tokens WHERE id = ?').get(t.id) as { v: string | null }).v
-    expect(lastUsed()).toBeNull()
+    const lastUsed = async () =>
+      ((await rows(env.db, 'SELECT last_used_at AS v FROM tokens WHERE id = ?', [t.id]))[0] as { v: string | null }).v
+    expect(await lastUsed()).toBeNull()
 
     expect((await env.req(t.token, 'GET', '/api/v1/presets')).status).toBe(200)
-    expect(lastUsed()).toBe('2026-12-04T10:00:05.000Z')
+    expect(await lastUsed()).toBe('2026-12-04T10:00:05.000Z')
 
     vi.setSystemTime(new Date('2026-12-04T10:00:59.000Z'))
     expect((await env.req(t.token, 'GET', `/api/v1/projects/${A}/sources`)).status).toBe(200)
-    expect(lastUsed()).toBe('2026-12-04T10:00:05.000Z')
+    expect(await lastUsed()).toBe('2026-12-04T10:00:05.000Z')
 
     vi.setSystemTime(new Date('2026-12-04T10:01:00.000Z'))
     expect((await env.req(t.token, 'GET', `/api/v1/projects/${A}/sources`)).status).toBe(200)
-    expect(lastUsed()).toBe('2026-12-04T10:01:00.000Z')
+    expect(await lastUsed()).toBe('2026-12-04T10:01:00.000Z')
 
     // 거부된 요청은 사용으로 세지 않는다.
     vi.setSystemTime(new Date('2026-12-04T10:05:00.000Z'))
     expect((await env.req(t.token, 'GET', `/api/v1/projects/${B}/sources`)).status).toBe(403)
-    expect(lastUsed()).toBe('2026-12-04T10:01:00.000Z')
+    expect(await lastUsed()).toBe('2026-12-04T10:01:00.000Z')
   })
 })
 
 describe('blob routes', () => {
   async function seeded() {
-    const env = setup()
+    const env = await setup()
     await withProjects(env)
     const logo = fixture('images/logo.png')
     const wide = fixture('images/wide.png')
@@ -233,7 +234,7 @@ describe('blob routes', () => {
     }
     const saved = await env.json(ADMIN, 'PUT', `/api/v1/projects/${A}/config`, cfg, { 'If-Match': '"v1"' })
     expect(saved.status, await saved.clone().text()).toBe(200)
-    env.queue.start()
+    await env.queue.start()
     await env.queue.drain()
     await env.queue.stop()
     const t = (await env.issue('read', A)).token

@@ -7,9 +7,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app.ts'
 import { BlobStore } from '../src/blobs.ts'
 import { loadConfig } from '../src/config.ts'
-import { openDb } from '../src/db.ts'
 import { RenderBusyError, RenderLimiter, RenderTimeoutError } from '../src/render-limit.ts'
 import { JobQueue } from '../src/worker.ts'
+import { serverDb } from './pg.ts'
 
 const FIXTURES = new URL('../../../packages/core/test/fixtures/', import.meta.url)
 const fixture = (path: string): Uint8Array<ArrayBuffer> => new Uint8Array(readFileSync(new URL(path, FIXTURES)))
@@ -64,9 +64,9 @@ afterEach(async () => {
   await Promise.all(queues.splice(0).map((q) => q.stop()))
 })
 
-function setup(renderLimiter?: RenderLimiter) {
+async function setup(renderLimiter?: RenderLimiter) {
   const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: 'https://stamp.example.com' })
-  const db = openDb(':memory:')
+  const db = await serverDb()
   const blobs = new BlobStore(mkdtempSync(join(tmpdir(), 'mintage-render-')))
   const queue = new JobQueue({ db, blobs, concurrency: 1 })
   queues.push(queue)
@@ -87,11 +87,11 @@ function setup(renderLimiter?: RenderLimiter) {
   return { app, db, blobs, queue, send, json, issue }
 }
 
-type Env = ReturnType<typeof setup>
+type Env = Awaited<ReturnType<typeof setup>>
 
 /** 자산 → 템플릿 → 원본 → 설정 순으로 올린다(설정이 가리키기 전에 템플릿이 있어야 한다). */
 async function withProject(renderLimiter?: RenderLimiter): Promise<Env & { template: ReturnType<typeof heroTemplate> }> {
-  const env = setup(renderLimiter)
+  const env = await setup(renderLimiter)
   expect((await env.send('PUT', `/api/v1/projects/${P}`)).status).toBe(200)
   expect((await env.send('PUT', `/api/v1/projects/${OTHER}`)).status).toBe(200)
   const asset = (await (await env.send('PUT', `/api/v1/projects/${P}/assets`, { body: LOGO_PNG })).json()) as AssetInfo
@@ -127,7 +127,7 @@ function manualDelay() {
 describe('preview render', () => {
   it('preview equals generated output bytes', async () => {
     const env = await withProject()
-    env.queue.start()
+    await env.queue.start()
     await env.queue.drain()
     const file = await env.send('GET', `/api/v1/projects/${P}/outputs/${encodeURIComponent(BANNER_ID)}/files?name=readme-banner.png`)
     expect(file.status, await file.clone().text()).toBe(200)

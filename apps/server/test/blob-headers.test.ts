@@ -7,8 +7,8 @@ import { describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.ts'
 import { BlobStore } from '../src/blobs.ts'
 import { loadConfig } from '../src/config.ts'
-import { openDb } from '../src/db.ts'
 import { JobQueue } from '../src/worker.ts'
+import { serverDb } from './pg.ts'
 
 const FIXTURES = new URL('../../../packages/core/test/fixtures/', import.meta.url)
 const PNG = new Uint8Array(readFileSync(new URL('images/logo.png', FIXTURES)))
@@ -23,9 +23,9 @@ const EVIL_SVG = new TextEncoder().encode(
   `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><script>fetch('/api/v1/tokens',{method:'POST',headers:{'content-type':'application/json','X-Mintage-Client':'web'},body:'{"name":"x","scope":"push"}'})</script><rect width="16" height="16"/></svg>`,
 )
 
-function setup() {
+async function setup() {
   const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: ORIGIN })
-  const db = openDb(':memory:')
+  const db = await serverDb()
   const blobs = new BlobStore(mkdtempSync(join(tmpdir(), 'mintage-blobhdr-')))
   const queue = new JobQueue({
     db,
@@ -43,7 +43,7 @@ function setup() {
   return { app, queue, req }
 }
 
-type Env = ReturnType<typeof setup>
+type Env = Awaited<ReturnType<typeof setup>>
 
 async function issue(env: Env, scope: 'read' | 'push', project?: string): Promise<string> {
   const res = await env.req(ADMIN, 'POST', '/api/v1/tokens', JSON.stringify({ name: `t-${scope}`, scope, project }), {
@@ -59,7 +59,7 @@ function expectSandboxed(res: Response) {
 }
 
 async function seeded() {
-  const env = setup()
+  const env = await setup()
   expect((await env.req(ADMIN, 'PUT', `/api/v1/projects/${P}`)).status).toBe(200)
   const push = await issue(env, 'push', P)
   // 프로젝트 전용 push 토큰으로 스크립트가 든 SVG 를 원본으로 올린다(업로드는 SVG 를 받는다).
@@ -103,7 +103,7 @@ describe('blob response headers', () => {
       'If-Match': '"v1"',
     })
     expect(saved.status, await saved.clone().text()).toBe(200)
-    env.queue.start()
+    await env.queue.start()
     await env.queue.drain()
     await env.queue.stop()
     const outs = (await (await env.req(ADMIN, 'GET', `/api/v1/projects/${P}/outputs`)).json()) as OutputInfo[]

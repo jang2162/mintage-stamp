@@ -7,9 +7,9 @@ import { describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.ts'
 import { BlobStore } from '../src/blobs.ts'
 import { loadConfig } from '../src/config.ts'
-import { openDb } from '../src/db.ts'
 import type { Db } from '../src/db.ts'
 import { JobQueue } from '../src/worker.ts'
+import { rows, serverDb } from './pg.ts'
 
 const FIXTURES = new URL('../../../packages/core/test/fixtures/', import.meta.url)
 const LOGO = new Uint8Array(readFileSync(new URL('images/logo.svg', FIXTURES)))
@@ -34,9 +34,9 @@ const DEVICE_DEF = {
 
 type App = ReturnType<typeof createApp>
 
-function setup() {
+async function setup() {
   const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: 'https://stamp.example.com' })
-  const db = openDb(':memory:')
+  const db = await serverDb()
   const blobs = new BlobStore(mkdtempSync(join(tmpdir(), 'mintage-presets-')))
   // 시작하지 않은 큐: 작업 수를 그대로 셀 수 있다.
   const queue = new JobQueue({ db, blobs, concurrency: 1 })
@@ -78,8 +78,8 @@ const banner = (extra: Record<string, unknown> = {}) => ({
 })
 const og = { preset: 'web/og', template: 'builtin/og-basic', sources: { logo: 'logo' }, vars: { title: 'Hello' } }
 
-const jobCount = (db: Db, project: string): number =>
-  (db.prepare('SELECT COUNT(*) AS n FROM jobs WHERE project = ?').get(project) as { n: number }).n
+const jobCount = async (db: Db, project: string): Promise<number> =>
+  ((await rows(db, 'SELECT COUNT(*) AS n FROM jobs WHERE project = ?', [project]))[0] as { n: number }).n
 
 async function outputsOf(app: App, slug: string): Promise<OutputInfo[]> {
   return (await (await call(app, 'GET', `/api/v1/projects/${slug}/outputs`)).json()) as OutputInfo[]
@@ -91,7 +91,7 @@ async function configOf(app: App, slug: string): Promise<ConfigResponse> {
 
 describe('custom presets', () => {
   it('create custom preset with If-None-Match', async () => {
-    const { app } = setup()
+    const { app } = await setup()
     const res = await create(app)
     expect(res.status).toBe(201)
     expect(res.headers.get('etag')).toBe('"v1"')
@@ -107,7 +107,7 @@ describe('custom presets', () => {
   })
 
   it('create existing is 412', async () => {
-    const { app } = setup()
+    const { app } = await setup()
     await create(app)
     const res = await create(app, { ...DEF, title: 'Other' })
     expect(res.status).toBe(412)
@@ -118,7 +118,7 @@ describe('custom presets', () => {
   })
 
   it('put without If-Match is 428', async () => {
-    const { app } = setup()
+    const { app } = await setup()
     await create(app)
     const res = await putPreset(app, BANNER, DEF, {})
     expect(res.status).toBe(428)
@@ -132,7 +132,7 @@ describe('custom presets', () => {
   })
 
   it('update bumps the version', async () => {
-    const { app } = setup()
+    const { app } = await setup()
     await create(app)
     const res = await putPreset(app, BANNER, { ...DEF, title: 'New' }, { 'If-Match': '"v1"' })
     expect(res.status).toBe(200)
@@ -141,18 +141,18 @@ describe('custom presets', () => {
   })
 
   it('invalid preset is 422 and stores nothing', async () => {
-    const { app, db } = setup()
+    const { app, db } = await setup()
     const res = await create(app, { ...DEF, outputs: [{ ...DEF.outputs[0], width: 9000 }] })
     expect(res.status).toBe(422)
     const body = (await res.json()) as ApiError
     expect(body.error.code).toBe('invalid_preset')
     expect(body.error.issues?.map((i) => i.path)).toEqual(['outputs.0.width'])
-    expect(db.prepare('SELECT COUNT(*) AS n FROM custom_presets').get()).toEqual({ n: 0 })
+    expect((await rows(db, 'SELECT COUNT(*) AS n FROM custom_presets'))[0]).toEqual({ n: 0 })
     expect((await call(app, 'PUT', '/api/v1/presets/custom/bad%2Fname', JSON.stringify(DEF), { 'If-None-Match': '*' })).status).toBe(400)
   })
 
   it('builtin name write is 405', async () => {
-    const { app } = setup()
+    const { app } = await setup()
     for (const id of ['appstore', 'github%2Fsocial-preview', 'custom']) {
       const put = await putPreset(app, `/api/v1/presets/${id}`, DEF, { 'If-None-Match': '*' })
       expect(put.status, id).toBe(405)
@@ -163,12 +163,12 @@ describe('custom presets', () => {
   })
 
   it('read token cannot write preset', async () => {
-    const { app, db } = setup()
+    const { app, db } = await setup()
     for (const scope of ['read', 'push'] as const) {
       const token = await issue(app, scope)
       expect((await putPreset(app, BANNER, DEF, { 'If-None-Match': '*' }, token)).status, scope).toBe(403)
     }
-    expect(db.prepare('SELECT COUNT(*) AS n FROM custom_presets').get()).toEqual({ n: 0 })
+    expect((await rows(db, 'SELECT COUNT(*) AS n FROM custom_presets'))[0]).toEqual({ n: 0 })
     await create(app)
     const read = await issue(app, 'read')
     expect((await call(app, 'GET', BANNER, undefined, {}, read)).status).toBe(200)
@@ -176,7 +176,7 @@ describe('custom presets', () => {
   })
 
   it('config can use custom preset', async () => {
-    const { app } = setup()
+    const { app } = await setup()
     // 프리셋이 없으면 설정 저장이 422 다.
     expect((await call(app, 'PUT', '/api/v1/projects/alpha')).status).toBe(200)
     const missing = await call(
@@ -199,26 +199,26 @@ describe('custom presets', () => {
   })
 
   it('preset size change requeues only users', async () => {
-    const { app, db } = setup()
+    const { app, db } = await setup()
     await create(app)
     await project(app, 'alpha', { b: banner() })
     await project(app, 'beta', { og })
-    const before = { alpha: jobCount(db, 'alpha'), beta: jobCount(db, 'beta') }
+    const before = { alpha: await jobCount(db, 'alpha'), beta: await jobCount(db, 'beta') }
     const prev = (await outputsOf(app, 'alpha'))[0]!
 
     const res = await putPreset(app, BANNER, { ...DEF, outputs: [{ ...DEF.outputs[0], width: 1000 }] }, { 'If-Match': '"v1"' })
     expect(res.status).toBe(200)
     expect((await res.json()) as PresetSaveResponse).toEqual({ version: 2, projects: [{ project: 'alpha', queued: 1 }] })
-    expect(jobCount(db, 'alpha')).toBe(before.alpha + 1)
-    expect(jobCount(db, 'beta')).toBe(before.beta)
+    expect(await jobCount(db, 'alpha')).toBe(before.alpha + 1)
+    expect(await jobCount(db, 'beta')).toBe(before.beta)
     expect((await outputsOf(app, 'alpha'))[0]!.fingerprint).not.toBe(prev.fingerprint)
   })
 
   it('preset title change requeues nothing', async () => {
-    const { app, db } = setup()
+    const { app, db } = await setup()
     await create(app)
     await project(app, 'alpha', { b: banner() })
-    const before = jobCount(db, 'alpha')
+    const before = await jobCount(db, 'alpha')
     const prev = (await outputsOf(app, 'alpha'))[0]!
 
     const res = await putPreset(
@@ -230,16 +230,16 @@ describe('custom presets', () => {
       },
     )
     expect(res.status).toBe(200)
-    expect(jobCount(db, 'alpha')).toBe(before)
+    expect(await jobCount(db, 'alpha')).toBe(before)
     expect((await outputsOf(app, 'alpha'))[0]!.fingerprint).toBe(prev.fingerprint)
   })
 
   it('preset edit breaking a config is 422', async () => {
-    const { app, db } = setup()
+    const { app, db } = await setup()
     await create(app, DEVICE_DEF)
     await project(app, 'alpha', { b: banner({ devices: ['phone', 'tablet'] }) })
     await project(app, 'beta', { b: banner({ devices: ['phone'] }) })
-    const jobs = jobCount(db, 'alpha') + jobCount(db, 'beta')
+    const jobs = (await jobCount(db, 'alpha')) + (await jobCount(db, 'beta'))
     const configs = [await configOf(app, 'alpha'), await configOf(app, 'beta')]
 
     const { tablet: _, ...onlyPhone } = DEVICE_DEF.devices
@@ -253,11 +253,11 @@ describe('custom presets', () => {
     expect(stored.version).toBe(1)
     expect(Object.keys(stored.preset.devices ?? {})).toEqual(['phone', 'tablet'])
     expect([await configOf(app, 'alpha'), await configOf(app, 'beta')]).toEqual(configs)
-    expect(jobCount(db, 'alpha') + jobCount(db, 'beta')).toBe(jobs)
+    expect((await jobCount(db, 'alpha')) + (await jobCount(db, 'beta'))).toBe(jobs)
   })
 
   it('delete preset in use is 409', async () => {
-    const { app, db } = setup()
+    const { app, db } = await setup()
     await create(app)
     await project(app, 'alpha', { b: banner() })
     const outs = await outputsOf(app, 'alpha')
@@ -267,13 +267,13 @@ describe('custom presets', () => {
     const body = (await res.json()) as ApiError & { usedBy: unknown }
     expect(body.error.code).toBe('preset_in_use')
     expect(body.usedBy).toEqual([{ project: 'alpha', profile: 'b' }])
-    expect(db.prepare('SELECT COUNT(*) AS n FROM custom_presets').get()).toEqual({ n: 1 })
+    expect((await rows(db, 'SELECT COUNT(*) AS n FROM custom_presets'))[0]).toEqual({ n: 1 })
     expect((await configOf(app, 'alpha')).version).toBe(2)
     expect(await outputsOf(app, 'alpha')).toEqual(outs)
   })
 
   it('delete unused preset', async () => {
-    const { app } = setup()
+    const { app } = await setup()
     await create(app)
     expect((await call(app, 'DELETE', BANNER, undefined, { 'If-Match': '"v2"' })).status).toBe(412)
     const res = await call(app, 'DELETE', BANNER, undefined, { 'If-Match': '"v1"' })
@@ -285,7 +285,7 @@ describe('custom presets', () => {
   })
 
   it('list shows builtin flag and usedBy', async () => {
-    const { app } = setup()
+    const { app } = await setup()
     await create(app)
     await project(app, 'alpha', { b: banner(), card: og })
     const list = (await (await call(app, 'GET', '/api/v1/presets')).json()) as PresetInfo[]
@@ -302,7 +302,7 @@ describe('custom presets', () => {
   })
 
   it('project token sees only its own project in usedBy', async () => {
-    const { app } = setup()
+    const { app } = await setup()
     await project(app, 'alpha', { card: og })
     await project(app, 'beta', { card: og })
     const res = await call(app, 'POST', '/api/v1/tokens', JSON.stringify({ name: 'a', scope: 'read', project: 'alpha' }), {
@@ -319,7 +319,7 @@ describe('custom presets', () => {
   })
 
   it('text/plain table includes custom presets', async () => {
-    const { app } = setup()
+    const { app } = await setup()
     await create(app)
     for (const res of [
       await call(app, 'GET', '/api/v1/presets', undefined, { Accept: 'text/plain' }),

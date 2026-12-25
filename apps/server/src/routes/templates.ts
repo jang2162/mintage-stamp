@@ -12,13 +12,13 @@ import type { Context } from 'hono'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { apiError, requireScope, type AppEnv } from '../auth.ts'
-import type { Db } from '../db.ts'
-import { inTransaction, loadProjectTemplates, reconcile } from '../reconcile.ts'
+import { loadProjectTemplates, writeProject } from '../reconcile.ts'
 import * as assets from '../repo/assets.ts'
 import * as configs from '../repo/configs.ts'
 import { presetRegistry } from '../repo/presets.ts'
 import * as templates from '../repo/templates.ts'
-import { bodyJson, etag, existingProject, reconcileDeps, uploadLimit, versionConflict, writeDeps } from './common.ts'
+import type { OrgTx } from '../tenant.ts'
+import { bodyJson, etag, existingProject, projectNotFound, reconcileNow, uploadLimit, versionConflict } from './common.ts'
 
 const BUILTIN = 'builtin/'
 const PROJECT = 'project/'
@@ -30,11 +30,11 @@ const RevertBody = z.object({ version: z.number().int().min(1), ifMatch: z.strin
  * 저장된 설정은 검증을 지났지만, 지금의 core·프리셋으로 모양이 어긋난 판이면 목록이 실패하지 않게 쓰는 곳 없음으로 본다.
  * 목록 표시에만 쓴다. DELETE 는 이것이 아니라 templateReferences 로 판단한다(예외를 삼키지 않는다).
  */
-function usersOf(db: Db, project: string): (id: string) => TemplateUser[] {
-  const stored = configs.current(db, project)
+async function usersOf(t: OrgTx, project: string): Promise<(id: string) => TemplateUser[]> {
+  const stored = await configs.current(t, project)
   if (!stored) return () => []
   const config = JSON.parse(stored.json) as ProjectConfig
-  const registry = presetRegistry(db)
+  const registry = await presetRegistry(t)
   return (id) => {
     try {
       return templateUsers(config, registry, id)
@@ -48,8 +48,8 @@ function usersOf(db: Db, project: string): (id: string) => TemplateUser[] {
 const sizeOf = (doc: TemplateDoc | undefined): [number, number] => doc?.size ?? [0, 0]
 
 /** 그 프로젝트 자산에 없는 asset 을 가리키는 이미지 레이어마다 이슈 하나. */
-export function unknownAssets(db: Db, project: string, doc: TemplateDoc): ConfigIssue[] {
-  const known = assets.hashes(db, project)
+export async function unknownAssets(t: OrgTx, project: string, doc: TemplateDoc): Promise<ConfigIssue[]> {
+  const known = await assets.hashes(t, project)
   const issues: ConfigIssue[] = []
   doc.layers.forEach((l, i) => {
     if (l.type === 'image' && l.asset !== undefined && !known.has(l.asset)) {
@@ -70,7 +70,7 @@ type SaveResult =
  * 검증 → 판 확인 → 자산 확인 → 새 판 삽입 → 재조정을 한 트랜잭션으로 한다(설정 저장과 같다). 어느 단계든 실패하면 아무것도 바뀌지 않는다.
  * 현재 판과 같은 내용이면 판을 늘리지 않고 현재 판을 돌려준다.
  */
-async function save(c: Context<AppEnv>, project: string, name: string, pre: Precondition, json: unknown): Promise<SaveResult> {
+async function save(c: Context<AppEnv>, project: string, name: string, pre: Precondition, json: unknown): Promise<SaveResult | undefined> {
   let doc: TemplateDoc
   try {
     doc = parseTemplate(json)
@@ -78,24 +78,25 @@ async function save(c: Context<AppEnv>, project: string, name: string, pre: Prec
     if (e instanceof TemplateError) return { ok: false, issues: e.issues }
     throw e
   }
-  const deps = await reconcileDeps(c)
-  const hash = deps.blobs.put(new TextEncoder().encode(canonicalJson(json)))
-  const result = inTransaction(deps.db, (): SaveResult => {
-    const now = templates.get(deps.db, project, name)
+  const org = c.get('org')
+  const hash = org.blobs.put(new TextEncoder().encode(canonicalJson(json)))
+  const result = await writeProject(org, project, async (t): Promise<SaveResult> => {
+    const now = await templates.get(t, project, name)
     const version = now?.version ?? 0
     const matches = 'ifMatch' in pre ? now !== undefined && pre.ifMatch === etag(version) : now === undefined
     if (!matches) return { ok: false, conflict: version, create: 'create' in pre }
-    const issues = unknownAssets(deps.db, project, doc)
+    const issues = await unknownAssets(t, project, doc)
     if (issues.length > 0) return { ok: false, issues }
-    const saved = now?.hash === hash ? version : templates.put(deps.db, project, name, hash, c.get('tokenId'))
-    const counts = reconcile({ ...deps, presets: presetRegistry(deps.db) }, project)
+    const saved = now?.hash === hash ? version : await templates.put(t, project, name, hash, c.get('tokenId'))
+    const counts = await reconcileNow(c, t, project)
     return { ok: true, created: now === undefined, body: { version: saved, ...counts } }
   })
-  if (result.ok) deps.queue.kick()
+  if (result?.ok) c.get('deps').queue.kick()
   return result
 }
 
-function respond(c: Context<AppEnv>, name: string, result: SaveResult) {
+function respond(c: Context<AppEnv>, project: string, name: string, result: SaveResult | undefined) {
+  if (!result) return projectNotFound(c, project)
   if (result.ok) return c.json(result.body, result.created ? 201 : 200, { ETag: etag(result.body.version) })
   if ('conflict' in result) {
     const message = result.create
@@ -113,7 +114,7 @@ const notFound = (c: Context<AppEnv>, name: string) => apiError(c, 404, 'not_fou
 
 /** 저장된 판의 바이트(정규화한 JSON). blob 이 사라졌으면 undefined. */
 function templateBytes(c: Context<AppEnv>, hash: string): Uint8Array<ArrayBuffer> | undefined {
-  const { blobs } = writeDeps(c)
+  const { blobs } = c.get('org')
   return blobs.has(hash) ? (blobs.get(hash) as Uint8Array<ArrayBuffer>) : undefined
 }
 
@@ -123,11 +124,14 @@ export function templateRoutes(): Hono<AppEnv> {
   const app = new Hono<AppEnv>()
 
   // 내장(이름순) 다음 프로젝트 템플릿(이름순).
-  app.get('/api/v1/projects/:p/templates', requireScope('read', 'project'), existingProject, (c) => {
+  app.get('/api/v1/projects/:p/templates', requireScope('read', 'project'), existingProject, async (c) => {
     const project = c.req.param('p')
-    const { db, blobs } = writeDeps(c)
-    const users = usersOf(db, project)
-    const loaded = loadProjectTemplates(db, blobs, project).templates
+    const { run, blobs } = c.get('org')
+    const { users, loaded, rows } = await run(async (t) => ({
+      users: await usersOf(t, project),
+      loaded: (await loadProjectTemplates(t, blobs, project)).templates,
+      rows: await templates.list(t, project),
+    }))
     const builtin: TemplateInfo[] = Object.keys(builtinTemplates)
       .filter((id) => id.startsWith(BUILTIN))
       .sort()
@@ -139,7 +143,7 @@ export function templateRoutes(): Hono<AppEnv> {
         version: 0,
         usedBy: users(id),
       }))
-    const own: TemplateInfo[] = templates.list(db, project).map((t) => ({
+    const own: TemplateInfo[] = rows.map((t) => ({
       name: t.name,
       builtin: false,
       size: sizeOf(loaded[`${PROJECT}${t.name}`]),
@@ -151,9 +155,9 @@ export function templateRoutes(): Hono<AppEnv> {
   })
 
   // 현재 판의 올린 그대로(정규화한 JSON) 바이트와 ETag.
-  app.get('/api/v1/projects/:p/templates/:name', requireScope('read', 'project'), existingProject, (c) => {
+  app.get('/api/v1/projects/:p/templates/:name', requireScope('read', 'project'), existingProject, async (c) => {
     const name = c.req.param('name')
-    const row = SLOT_PATTERN.test(name) ? templates.get(c.get('deps').db, c.req.param('p'), name) : undefined
+    const row = SLOT_PATTERN.test(name) ? await c.get('org').run((t) => templates.get(t, c.req.param('p'), name)) : undefined
     const bytes = row && templateBytes(c, row.hash)
     if (!row || !bytes) return notFound(c, name)
     return c.body(bytes, 200, { ...JSON_TYPE, ETag: etag(row.version) })
@@ -179,22 +183,23 @@ export function templateRoutes(): Hono<AppEnv> {
       return apiError(c, 422, 'invalid_template', '본문이 JSON 이 아니다', [{ path: '', message: 'JSON 을 읽을 수 없습니다' }])
     }
     const pre: Precondition = ifMatch !== undefined ? { ifMatch } : { create: true }
-    return respond(c, name, await save(c, c.req.param('p'), name, pre, json))
+    const project = c.req.param('p')
+    return respond(c, project, name, await save(c, project, name, pre, json))
   })
 
   // 없는 템플릿(지운 것 포함)은 빈 목록이다.
-  app.get('/api/v1/projects/:p/templates/:name/versions', requireScope('read', 'project'), existingProject, (c) => {
+  app.get('/api/v1/projects/:p/templates/:name/versions', requireScope('read', 'project'), existingProject, async (c) => {
     const name = c.req.param('name')
     if (!SLOT_PATTERN.test(name)) return badName(c, name)
-    return c.json(templates.versions(c.get('deps').db, c.req.param('p'), name))
+    return c.json(await c.get('org').run((t) => templates.versions(t, c.req.param('p'), name)))
   })
 
-  app.get('/api/v1/projects/:p/templates/:name/versions/:v', requireScope('read', 'project'), existingProject, (c) => {
+  app.get('/api/v1/projects/:p/templates/:name/versions/:v', requireScope('read', 'project'), existingProject, async (c) => {
     const name = c.req.param('name')
     const v = c.req.param('v')
     if (!SLOT_PATTERN.test(name)) return badName(c, name)
     if (!/^[1-9][0-9]{0,8}$/.test(v)) return apiError(c, 400, 'invalid_request', `판 번호가 올바르지 않다: ${v}`)
-    const row = templates.getVersion(c.get('deps').db, c.req.param('p'), name, Number(v))
+    const row = await c.get('org').run((t) => templates.getVersion(t, c.req.param('p'), name, Number(v)))
     const bytes = row && templateBytes(c, row.hash)
     if (!row || !bytes) return apiError(c, 404, 'not_found', `템플릿 판이 없다: ${PROJECT}${name} v${v}`)
     return c.body(bytes, 200, JSON_TYPE)
@@ -209,37 +214,37 @@ export function templateRoutes(): Hono<AppEnv> {
     if (!parsed.success) return apiError(c, 400, 'invalid_request', '본문은 { version: 판 번호, ifMatch: "v<판>" } 이다')
     const { version, ifMatch } = parsed.data
     if (ifMatch === undefined) return apiError(c, 428, 'precondition_required', 'ifMatch: "v<판>" 이 필요하다(GET 의 ETag)')
-    const old = templates.getVersion(c.get('deps').db, project, name, version)
+    const old = await c.get('org').run((t) => templates.getVersion(t, project, name, version))
     const bytes = old && templateBytes(c, old.hash)
     if (!old || !bytes) return apiError(c, 404, 'not_found', `템플릿 판이 없다: ${PROJECT}${name} v${version}`)
-    return respond(c, name, await save(c, project, name, { ifMatch }, JSON.parse(new TextDecoder().decode(bytes))))
+    return respond(c, project, name, await save(c, project, name, { ifMatch }, JSON.parse(new TextDecoder().decode(bytes))))
   })
 
   // 쓰는 프로필·장이 있으면 409 이고 아무것도 지우지 않는다. 지우면 판 이력도 함께 지운다.
-  app.delete('/api/v1/projects/:p/templates/:name', requireScope('push', 'project'), existingProject, (c) => {
+  app.delete('/api/v1/projects/:p/templates/:name', requireScope('push', 'project'), existingProject, async (c) => {
     const project = c.req.param('p')
     const name = c.req.param('name')
     if (!SLOT_PATTERN.test(name)) return badName(c, name)
     const ifMatch = c.req.header('If-Match')
     if (ifMatch === undefined) return apiError(c, 428, 'precondition_required', 'If-Match: "v<판>" 이 필요하다(GET 의 ETag)')
-    const { db } = c.get('deps')
-    return inTransaction(db, () => {
-      const now = templates.get(db, project, name)
+    const res = await writeProject(c.get('org'), project, async (t) => {
+      const now = await templates.get(t, project, name)
       if (!now) return notFound(c, name)
       if (ifMatch !== etag(now.version)) {
         return versionConflict(c, now.version, `템플릿의 현재 판은 ${now.version} 이다. 다시 받아 확인한 뒤 지운다`)
       }
       // 프리셋과 무관하게 글자 그대로의 참조를 센다(설정 검증과 같은 기준). 읽다가 실패하면 삼키지 않는다 — 500 으로 롤백된다.
-      const stored = configs.current(db, project)
+      const stored = await configs.current(t, project)
       const usedBy = stored ? templateReferences(JSON.parse(stored.json) as ProjectConfig, `${PROJECT}${name}`) : []
       if (usedBy.length > 0) {
         const where = usedBy.map((u) => (u.shots ? `${u.profile}(${u.shots.join(', ')})` : u.profile)).join(', ')
         return c.json({ error: { code: 'template_in_use', message: `이 템플릿을 쓰는 프로필이 있다: ${where}` }, usedBy }, 409)
       }
       // 쓰는 곳이 없으니 산출물의 지문은 그대로다 — 재조정하지 않는다.
-      templates.remove(db, project, name)
+      await templates.remove(t, project, name)
       return c.body(null, 204)
     })
+    return res ?? projectNotFound(c, project)
   })
 
   return app

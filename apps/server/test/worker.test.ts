@@ -3,18 +3,25 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { builtinPresets, generateOutput, sha256Hex } from '@mintage/core'
 import type { ExpandedOutput, GenerateContext, GeneratedFile, OutputFile, PresetRegistry } from '@mintage/core'
+import { DEFAULT_ORG_ID } from '@sillplate/config'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { BlobStore } from '../src/blobs.ts'
-import { openDb } from '../src/db.ts'
 import type { Db } from '../src/db.ts'
-import { loadFontSet, reconcile } from '../src/reconcile.ts'
-import * as jobs from '../src/repo/jobs.ts'
+import { loadFontSet, reconcile as reconcileTx, writeProject } from '../src/reconcile.ts'
+import { claimNextJob } from '../src/system.ts'
+import * as jobsTx from '../src/repo/jobs.ts'
 import type { JobRow } from '../src/repo/jobs.ts'
-import * as configs from '../src/repo/configs.ts'
-import * as outputs from '../src/repo/outputs.ts'
-import * as projects from '../src/repo/projects.ts'
-import * as sources from '../src/repo/sources.ts'
+import * as configsTx from '../src/repo/configs.ts'
+import * as outputsTx from '../src/repo/outputs.ts'
+import * as projectsTx from '../src/repo/projects.ts'
+import * as sourcesTx from '../src/repo/sources.ts'
 import { JobQueue } from '../src/worker.ts'
+import { onDb, rows, serverDb } from './pg.ts'
+const sources = onDb(sourcesTx)
+const projects = onDb(projectsTx)
+const configs = onDb(configsTx)
+const jobs = onDb(jobsTx)
+const outputs = onDb(outputsTx)
 
 const FIXTURES = new URL('../../../packages/core/test/fixtures/', import.meta.url)
 const image = (name: string): Uint8Array => new Uint8Array(readFileSync(new URL(`images/${name}`, FIXTURES)))
@@ -29,45 +36,52 @@ function smallConfig(): Record<string, any> {
   return m
 }
 
+/** 저장이 하는 것과 같이 프로젝트를 잠그고 재조정한다. */
+const reconcile = async (deps: Env['deps'], project: string) => {
+  const counts = await writeProject(deps.db.tenant(DEFAULT_ORG_ID), project, (t) => reconcileTx(t, deps, project))
+  return counts!
+}
+
 let fontHashes: string[]
 
 type Env = { db: Db; blobs: BlobStore; blobDir: string; deps: { db: Db; blobs: BlobStore; fontHashes: string[]; presets: PresetRegistry } }
 
-function setup(config: Record<string, any> = exampleConfig()): Env {
-  const db = openDb(':memory:')
+async function setup(config: Record<string, any> = exampleConfig()): Promise<Env> {
+  const db = await serverDb()
   const blobDir = mkdtempSync(join(tmpdir(), 'mintage-worker-'))
   const blobs = new BlobStore(blobDir)
-  projects.ensure(db, P)
-  const put = (slot: string, locale: string, file: string, contentType = 'image/png'): void => {
-    sources.put(db, { project: P, slot, locale, hash: blobs.put(image(file)), contentType, size: 0 })
+  await projects.ensure(db, P)
+  const put = async (slot: string, locale: string, file: string, contentType = 'image/png'): Promise<void> => {
+    await sources.put(db, { project: P, slot, locale, hash: blobs.put(image(file)), contentType, size: 0 })
   }
-  put('logo', '*', 'logo.svg', 'image/svg+xml')
+  await put('logo', '*', 'logo.svg', 'image/svg+xml')
   for (const locale of ['ko', 'en']) {
-    put('screen-home', locale, 'screen-portrait.png')
-    put('screen-list', locale, 'screen-portrait.png')
+    await put('screen-home', locale, 'screen-portrait.png')
+    await put('screen-list', locale, 'screen-portrait.png')
   }
-  configs.insert(db, P, JSON.stringify(config), null)
+  await configs.insert(db, P, JSON.stringify(config), null)
   return { db, blobs, blobDir, deps: { db, blobs, fontHashes, presets: builtinPresets } }
 }
 
-function jobsOf(db: Db): JobRow[] {
-  return (db.prepare('SELECT id FROM jobs ORDER BY id').all() as { id: number }[]).map((r) => jobs.get(db, r.id)!)
+async function jobsOf(db: Db): Promise<JobRow[]> {
+  const ids = await rows<{ id: number }>(db, 'SELECT id FROM jobs ORDER BY id')
+  return Promise.all(ids.map(async ({ id }) => (await jobs.get(db, id))!))
 }
 
-const filesOf = (db: Db, id: string): OutputFile[] => JSON.parse(outputs.get(db, P, id)!.filesJson)
+const filesOf = async (db: Db, id: string): Promise<OutputFile[]> => JSON.parse((await outputs.get(db, P, id))!.filesJson)
 
 type Generate = (out: ExpandedOutput, ctx: GenerateContext) => Promise<GeneratedFile[]>
 
 const queues: JobQueue[] = []
-function startQueue(env: Env, concurrency: number, generate?: Generate): JobQueue {
+async function startQueue(env: Env, concurrency: number, generate?: Generate): Promise<JobQueue> {
   const q = new JobQueue({ db: env.db, blobs: env.blobs, concurrency, ...(generate ? { generate } : {}) })
   queues.push(q)
-  q.start()
+  await q.start()
   return q
 }
 
 beforeAll(async () => {
-  fontHashes = (await loadFontSet(openDb(':memory:'), new BlobStore(mkdtempSync(join(tmpdir(), 'mintage-fonts-'))))).hashes
+  fontHashes = (await loadFontSet([], new BlobStore(mkdtempSync(join(tmpdir(), 'mintage-fonts-'))))).hashes
 })
 
 afterEach(async () => {
@@ -76,12 +90,12 @@ afterEach(async () => {
 
 describe('JobQueue', () => {
   it('generates and stores files', async () => {
-    const env = setup()
-    reconcile(env.deps, P)
-    const q = startQueue(env, 2)
+    const env = await setup()
+    await reconcile(env.deps, P)
+    const q = await startQueue(env, 2)
     await q.drain()
 
-    const rows = outputs.list(env.db, P)
+    const rows = await outputs.list(env.db, P)
     expect(rows).toHaveLength(10)
     for (const o of rows) {
       expect(o.status).toBe('done')
@@ -98,12 +112,12 @@ describe('JobQueue', () => {
         expect(f.name).not.toContain('/')
       }
     }
-    expect(jobsOf(env.db).every((j) => j.status === 'done')).toBe(true)
+    expect((await jobsOf(env.db)).every((j) => j.status === 'done')).toBe(true)
   }, 120_000)
 
   it('stale job result is discarded', async () => {
-    const env = setup(smallConfig())
-    reconcile(env.deps, P)
+    const env = await setup(smallConfig())
+    await reconcile(env.deps, P)
     const banner = 'readme-banner/-/-/en'
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
@@ -121,38 +135,38 @@ describe('JobQueue', () => {
       }
       return files
     }
-    const q = startQueue(env, 1, generate)
+    const q = await startQueue(env, 1, generate)
     await bannerStarted
-    const oldJob = jobsOf(env.db).find((j) => j.outputId === banner && j.status === 'running')!
+    const oldJob = (await jobsOf(env.db)).find((j) => j.outputId === banner && j.status === 'running')!
     expect(oldJob).toBeDefined()
 
     const m = smallConfig()
     m.profiles['readme-banner'].vars.title = 'Tote Notes 2'
-    configs.insert(env.db, P, JSON.stringify(m), null)
-    reconcile(env.deps, P)
-    const newFingerprint = outputs.get(env.db, P, banner)!.fingerprint
+    await configs.insert(env.db, P, JSON.stringify(m), null)
+    await reconcile(env.deps, P)
+    const newFingerprint = (await outputs.get(env.db, P, banner))!.fingerprint
     expect(newFingerprint).not.toBe(oldJob.fingerprint)
 
     release()
     await q.drain()
 
-    expect(jobs.get(env.db, oldJob.id)!.status).toBe('superseded')
-    const o = outputs.get(env.db, P, banner)!
+    expect((await jobs.get(env.db, oldJob.id))!.status).toBe('superseded')
+    const o = (await outputs.get(env.db, P, banner))!
     expect(o.status).toBe('done')
     expect(o.fingerprint).toBe(newFingerprint)
     expect(bannerCalls).toBe(2)
     // 옛 제목으로 그린 결과가 아니다.
-    const [stored] = filesOf(env.db, banner)
+    const [stored] = await filesOf(env.db, banner)
     expect(stored.hash).not.toBe(sha256Hex(oldBytes!))
-    const newJob = jobsOf(env.db).find((j) => j.outputId === banner && j.id !== oldJob.id)!
+    const newJob = (await jobsOf(env.db)).find((j) => j.outputId === banner && j.id !== oldJob.id)!
     expect(newJob.status).toBe('done')
   }, 60_000)
 
   it('restart requeues running once', async () => {
-    const env = setup(smallConfig())
-    reconcile(env.deps, P)
+    const env = await setup(smallConfig())
+    await reconcile(env.deps, P)
     // 이전 서버가 꺼내 들고 있던 작업.
-    const claimed = jobs.claimNext(env.db)!
+    const claimed = (await claimNextJob(env.db.pg, env.db.mode))!
     expect(claimed.status).toBe('running')
 
     const runs = new Map<string, number>()
@@ -160,21 +174,21 @@ describe('JobQueue', () => {
     const generate: Generate = async (out, ctx) => {
       const id = [out.key.profile, out.key.shot ?? '-', out.key.device ?? '-', out.key.locale ?? '-'].join('/')
       runs.set(id, (runs.get(id) ?? 0) + 1)
-      for (const o of outputs.list(env.db, P)) {
-        const active = jobsOf(env.db).filter((j) => j.outputId === o.id && (j.status === 'queued' || j.status === 'running'))
+      for (const o of await outputs.list(env.db, P)) {
+        const active = (await jobsOf(env.db)).filter((j) => j.outputId === o.id && (j.status === 'queued' || j.status === 'running'))
         maxActivePerOutput = Math.max(maxActivePerOutput, active.length)
       }
       return generateOutput(out, ctx)
     }
-    const q = startQueue(env, 2, generate)
+    const q = await startQueue(env, 2, generate)
     await q.drain()
 
     expect(runs.get(claimed.outputId)).toBe(1)
     expect([...runs.values()].every((n) => n === 1)).toBe(true)
     expect(maxActivePerOutput).toBeLessThanOrEqual(1)
-    expect(jobs.get(env.db, claimed.id)!.status).toBe('done')
-    expect(jobsOf(env.db)).toHaveLength(2)
-    expect(outputs.list(env.db, P).every((o) => o.status === 'done')).toBe(true)
+    expect((await jobs.get(env.db, claimed.id))!.status).toBe('done')
+    expect(await jobsOf(env.db)).toHaveLength(2)
+    expect((await outputs.list(env.db, P)).every((o) => o.status === 'done')).toBe(true)
   }, 60_000)
 
   it('a config var that is not a color fails the job without fetching', async () => {
@@ -183,11 +197,11 @@ describe('JobQueue', () => {
     try {
       const m = smallConfig()
       m.profiles['readme-banner'].vars['brand.background'] = 'red 0%), url(http://example.com/x'
-      const env = setup(m)
-      reconcile(env.deps, P)
-      const q = startQueue(env, 1)
+      const env = await setup(m)
+      await reconcile(env.deps, P)
+      const q = await startQueue(env, 1)
       await q.drain()
-      const banner = outputs.get(env.db, P, 'readme-banner/-/-/en')!
+      const banner = (await outputs.get(env.db, P, 'readme-banner/-/-/en'))!
       expect(banner.status).toBe('failed')
       expect(banner.error).toContain('brand.background')
       expect(fetchSpy).not.toHaveBeenCalled()
@@ -200,50 +214,50 @@ describe('JobQueue', () => {
     // 파비콘에는 배너와 다른 원본을 줘서 그 blob 만 깨뜨린다.
     const m = smallConfig()
     m.profiles.favicon.sources = { icon: 'icon' }
-    const env = setup(m)
+    const env = await setup(m)
     const icon = env.blobs.put(image('logo.png'))
-    sources.put(env.db, { project: P, slot: 'icon', locale: '*', hash: icon, contentType: 'image/png', size: 0 })
-    reconcile(env.deps, P)
+    await sources.put(env.db, { project: P, slot: 'icon', locale: '*', hash: icon, contentType: 'image/png', size: 0 })
+    await reconcile(env.deps, P)
     writeFileSync(join(env.blobDir, 'sha256', icon.slice(0, 2), icon.slice(2, 4), icon), new TextEncoder().encode('not an image'))
-    const q = startQueue(env, 1)
+    const q = await startQueue(env, 1)
     await q.drain()
 
-    const favicon = outputs.get(env.db, P, 'favicon/-/-/-')!
+    const favicon = (await outputs.get(env.db, P, 'favicon/-/-/-'))!
     expect(favicon.status).toBe('failed')
     expect(favicon.error).toBeTypeOf('string')
     expect(favicon.error!.length).toBeGreaterThan(0)
-    const faviconJob = jobsOf(env.db).find((j) => j.outputId === 'favicon/-/-/-')!
+    const faviconJob = (await jobsOf(env.db)).find((j) => j.outputId === 'favicon/-/-/-')!
     expect(faviconJob.status).toBe('failed')
     expect(faviconJob.error).toBe(favicon.error)
     // 다른 작업은 계속 돈다.
-    expect(outputs.get(env.db, P, 'readme-banner/-/-/en')!.status).toBe('done')
-    expect(jobsOf(env.db).find((j) => j.outputId === 'readme-banner/-/-/en')!.status).toBe('done')
+    expect((await outputs.get(env.db, P, 'readme-banner/-/-/en'))!.status).toBe('done')
+    expect((await jobsOf(env.db)).find((j) => j.outputId === 'readme-banner/-/-/en')!.status).toBe('done')
   }, 60_000)
 
   it('a failed regeneration keeps the old files with the fingerprint that made them', async () => {
-    const env = setup(smallConfig())
-    reconcile(env.deps, P)
+    const env = await setup(smallConfig())
+    await reconcile(env.deps, P)
     let fail = false
     const generate: Generate = async (out, ctx) => {
       if (fail) throw new Error('생성 실패')
       return generateOutput(out, ctx)
     }
-    const q = startQueue(env, 1, generate)
+    const q = await startQueue(env, 1, generate)
     await q.drain()
     const banner = 'readme-banner/-/-/en'
-    const before = outputs.get(env.db, P, banner)!
+    const before = (await outputs.get(env.db, P, banner))!
     expect(before.status).toBe('done')
     expect(before.filesFingerprint).toBe(before.fingerprint)
 
     fail = true
     const m = smallConfig()
     m.profiles['readme-banner'].vars.title = 'Tote Notes 2'
-    configs.insert(env.db, P, JSON.stringify(m), null)
-    reconcile(env.deps, P)
+    await configs.insert(env.db, P, JSON.stringify(m), null)
+    await reconcile(env.deps, P)
     q.kick()
     await q.drain()
 
-    const after = outputs.get(env.db, P, banner)!
+    const after = (await outputs.get(env.db, P, banner))!
     expect(after.status).toBe('failed')
     expect(after.fingerprint).not.toBe(before.fingerprint)
     expect(after.filesJson).toBe(before.filesJson)
@@ -251,15 +265,15 @@ describe('JobQueue', () => {
   }, 60_000)
 
   it('corrupted expanded_json fails only that job without an unhandled rejection', async () => {
-    const env = setup(smallConfig())
-    reconcile(env.deps, P)
+    const env = await setup(smallConfig())
+    await reconcile(env.deps, P)
     const favicon = 'favicon/-/-/-'
-    outputs.upsert(env.db, { ...outputs.get(env.db, P, favicon)!, expandedJson: '{ not json' })
+    await outputs.upsert(env.db, { ...(await outputs.get(env.db, P, favicon))!, expandedJson: '{ not json' })
     const rejections: unknown[] = []
     const onRejection = (r: unknown): void => void rejections.push(r)
     process.on('unhandledRejection', onRejection)
     try {
-      const q = startQueue(env, 1)
+      const q = await startQueue(env, 1)
       await q.drain()
       // 처리되지 않은 거부는 다음 틱에 보고된다.
       await new Promise((r) => setTimeout(r, 10))
@@ -267,18 +281,18 @@ describe('JobQueue', () => {
       process.off('unhandledRejection', onRejection)
     }
     expect(rejections).toEqual([])
-    const o = outputs.get(env.db, P, favicon)!
+    const o = (await outputs.get(env.db, P, favicon))!
     expect(o.status).toBe('failed')
     expect(o.error).toBeTypeOf('string')
-    const job = jobsOf(env.db).find((j) => j.outputId === favicon)!
+    const job = (await jobsOf(env.db)).find((j) => j.outputId === favicon)!
     expect(job.status).toBe('failed')
     expect(job.error).toBe(o.error)
-    expect(outputs.get(env.db, P, 'readme-banner/-/-/en')!.status).toBe('done')
+    expect((await outputs.get(env.db, P, 'readme-banner/-/-/en'))!.status).toBe('done')
   }, 60_000)
 
   it('a failure while recording the result is logged and the queue keeps going', async () => {
-    const env = setup(smallConfig())
-    reconcile(env.deps, P)
+    const env = await setup(smallConfig())
+    await reconcile(env.deps, P)
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     const rejections: unknown[] = []
     const onRejection = (r: unknown): void => void rejections.push(r)
@@ -288,12 +302,16 @@ describe('JobQueue', () => {
     const generate: Generate = async (out) => {
       // 첫 작업의 결과 기록이 DB 오류로 실패하게 만든다(기록 트랜잭션 안의 첫 쓰기가 막힌다).
       if (calls++ === 0)
-        env.db.exec(`CREATE TEMP TRIGGER block_outputs BEFORE UPDATE ON outputs BEGIN SELECT RAISE(ABORT, 'disk on fire'); END`)
-      else env.db.exec('DROP TRIGGER IF EXISTS block_outputs')
+        await rows(
+          env.db,
+          `CREATE FUNCTION public.block() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'disk on fire'; END $$;
+           CREATE TRIGGER block_outputs BEFORE UPDATE ON outputs FOR EACH ROW EXECUTE FUNCTION public.block()`,
+        )
+      else await rows(env.db, 'DROP TRIGGER IF EXISTS block_outputs ON outputs')
       return [{ name: 'out.png', bytes: new TextEncoder().encode(out.fingerprint), contentType: 'image/png' }]
     }
     try {
-      const q = startQueue(env, 1, generate)
+      const q = await startQueue(env, 1, generate)
       await q.drain()
       await new Promise((r) => setTimeout(r, 10))
     } finally {
@@ -308,16 +326,12 @@ describe('JobQueue', () => {
     const [, detail] = loggedCalls[0] as [string, { recordError: Error }]
     expect(detail.recordError.message).toContain('disk on fire')
     // 기록에 실패한 작업은 running 으로 남는다(재시작 때 다시 돈다). 다른 작업은 끝난다.
-    expect(
-      jobsOf(env.db)
-        .map((j) => j.status)
-        .sort(),
-    ).toEqual(['done', 'running'])
+    expect((await jobsOf(env.db)).map((j) => j.status).sort()).toEqual(['done', 'running'])
   }, 60_000)
 
   it('concurrency respected', async () => {
-    const env = setup()
-    reconcile(env.deps, P)
+    const env = await setup()
+    await reconcile(env.deps, P)
     let inFlight = 0
     let maxInFlight = 0
     const generate: Generate = async (out) => {
@@ -330,31 +344,31 @@ describe('JobQueue', () => {
         inFlight--
       }
     }
-    const q = startQueue(env, 2, generate)
+    const q = await startQueue(env, 2, generate)
     await q.drain()
     expect(maxInFlight).toBe(2)
-    expect(outputs.list(env.db, P).every((o) => o.status === 'done')).toBe(true)
+    expect((await outputs.list(env.db, P)).every((o) => o.status === 'done')).toBe(true)
   })
 
   it('kick wakes an idle queue', async () => {
-    const env = setup(smallConfig())
+    const env = await setup(smallConfig())
     const generate: Generate = async (out) => [
       { name: 'out.png', bytes: new TextEncoder().encode(out.fingerprint), contentType: 'image/png' },
     ]
-    const q = startQueue(env, 2, generate)
+    const q = await startQueue(env, 2, generate)
     await q.drain()
-    reconcile(env.deps, P)
+    await reconcile(env.deps, P)
     q.kick()
     await q.drain()
-    expect(outputs.list(env.db, P).every((o) => o.status === 'done')).toBe(true)
+    expect((await outputs.list(env.db, P)).every((o) => o.status === 'done')).toBe(true)
   })
 
   it('a throwing onSettled listener cannot stall the queue', async () => {
-    const env = setup(smallConfig())
+    const env = await setup(smallConfig())
     const generate: Generate = async (out) => [
       { name: 'out.png', bytes: new TextEncoder().encode(out.fingerprint), contentType: 'image/png' },
     ]
-    reconcile(env.deps, P)
+    await reconcile(env.deps, P)
     const unhandled = vi.fn()
     process.on('unhandledRejection', unhandled)
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -363,12 +377,12 @@ describe('JobQueue', () => {
       q.onSettled(() => {
         throw new Error('listener boom')
       })
-      q.start()
+      await q.start()
       await q.drain()
       await new Promise((r) => setTimeout(r, 20))
       expect(unhandled).not.toHaveBeenCalled()
       expect(log).toHaveBeenCalled()
-      expect(outputs.list(env.db, P).every((o) => o.status === 'done')).toBe(true)
+      expect((await outputs.list(env.db, P)).every((o) => o.status === 'done')).toBe(true)
       await q.stop()
     } finally {
       process.off('unhandledRejection', unhandled)

@@ -1,40 +1,31 @@
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { openDb } from '../src/db.ts'
-import * as projects from '../src/repo/projects.ts'
-import * as sources from '../src/repo/sources.ts'
+import { ServerLock } from '../src/server-lock.ts'
+import { claimNextJob, requeueOrphanJobs } from '../src/system.ts'
+import { appPg, onDb, rows, serverDb, superPool, testDb } from './pg.ts'
+import * as repo from './repo.ts'
 
-function version(db: ReturnType<typeof openDb>): number {
-  return (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
-}
+const jobs = onDb(repo.jobs)
+const projects = onDb(repo.projects)
+const sources = onDb(repo.sources)
+const { sessions } = repo
 
 describe('openDb', () => {
-  it('schema applies once', () => {
-    const file = join(mkdtempSync(join(tmpdir(), 'mintage-db-')), 'a.sqlite')
-    const first = openDb(file)
-    expect(version(first)).toBe(1)
-    first.close()
-    const second = openDb(file)
-    expect(version(second)).toBe(1)
-    expect((second.prepare('PRAGMA foreign_keys').get() as { foreign_keys: number }).foreign_keys).toBe(1)
-    second.close()
-  })
-
-  it('accepts :memory:', () => {
-    expect(version(openDb(':memory:'))).toBe(1)
+  it('refuses a database that was never migrated and says what to run', async () => {
+    const { ownerUrl } = await testDb('roles', { migrated: false })
+    const config = { DATABASE_URL: ownerUrl, DATABASE_POOL_MAX: 2, MIGRATE_ON_START: false, dataDir: '/nonexistent' }
+    await expect(openDb(config)).rejects.toThrow(/migrate/)
   })
 })
 
 describe('sources', () => {
-  it('sources latest version per slot/locale', () => {
-    const db = openDb(':memory:')
-    projects.ensure(db, 'p')
-    sources.put(db, { project: 'p', slot: 'logo', locale: '*', hash: 'h1', contentType: 'image/png', size: 0 })
-    sources.put(db, { project: 'p', slot: 'logo', locale: '*', hash: 'h2', contentType: 'image/png', size: 0 })
-    sources.put(db, { project: 'p', slot: 'logo', locale: 'ko', hash: 'h3', contentType: 'image/svg+xml', size: 0 })
-    const latest = sources.latest(db, 'p')
+  it('sources latest version per slot/locale', async () => {
+    const db = await serverDb()
+    await projects.ensure(db, 'p')
+    await sources.put(db, { project: 'p', slot: 'logo', locale: '*', hash: 'h1', contentType: 'image/png', size: 0 })
+    await sources.put(db, { project: 'p', slot: 'logo', locale: '*', hash: 'h2', contentType: 'image/png', size: 0 })
+    await sources.put(db, { project: 'p', slot: 'logo', locale: 'ko', hash: 'h3', contentType: 'image/svg+xml', size: 0 })
+    const latest = await sources.latest(db, 'p')
     expect(latest).toHaveLength(2)
     const base = latest.find((s) => s.locale === '*')
     expect(base).toMatchObject({ version: 2, hash: 'h2' })
@@ -44,12 +35,84 @@ describe('sources', () => {
 
 describe('jobs', () => {
   it('requeues running jobs after restart', async () => {
-    const jobs = await import('../src/repo/jobs.ts')
-    const db = openDb(':memory:')
-    const a = jobs.enqueue(db, 'p', 'o1', 'f1')
-    expect(jobs.claimNext(db)?.id).toBe(a.id)
-    expect(jobs.get(db, a.id)?.status).toBe('running')
-    expect(jobs.requeueRunning(db)).toBe(1)
-    expect(jobs.get(db, a.id)).toMatchObject({ status: 'queued', attempts: 1 })
+    const db = await serverDb()
+    await projects.ensure(db, 'p')
+    const a = await jobs.enqueue(db, 'p', 'o1', 'f1')
+    expect((await claimNextJob(db.pg, db.mode))?.id).toBe(a.id)
+    expect((await jobs.get(db, a.id))?.status).toBe('running')
+    expect(await requeueOrphanJobs(db.pg, db.mode, [])).toBe(1)
+    expect(await jobs.get(db, a.id)).toMatchObject({ status: 'queued', attempts: 1 })
   })
+
+  it('leaves a job that started after the given time alone', async () => {
+    const db = await serverDb()
+    await projects.ensure(db, 'p')
+    const a = await jobs.enqueue(db, 'p', 'o1', 'f1')
+    await claimNextJob(db.pg, db.mode)
+    expect(await requeueOrphanJobs(db.pg, db.mode, [], new Date(Date.now() - 60_000))).toBe(0)
+    await rows(db, `UPDATE jobs SET started_at = now() - interval '2 minutes'`)
+    expect(await requeueOrphanJobs(db.pg, db.mode, [a.id], new Date(Date.now() - 60_000))).toBe(0)
+    expect(await requeueOrphanJobs(db.pg, db.mode, [], new Date(Date.now() - 60_000))).toBe(1)
+  })
+})
+
+it('sessions belong to the server, not to an organization', async () => {
+  const { server: db } = await serverDb()
+  const now = new Date()
+  const later = new Date(now.getTime() + 60_000)
+  await sessions.rotateSessionsIfAdminChanged(db, 'first')
+  await sessions.create(db, 'live', now, later)
+  await sessions.create(db, 'dead', now, now)
+  await sessions.create(db, 'dead too', now, now)
+  const valid = [await sessions.isValid(db, 'live'), await sessions.isValid(db, 'dead'), await sessions.isValid(db, 'none')]
+  expect(valid).toEqual([true, false, false])
+  await sessions.removeExpired(db)
+  expect(await db.selectFrom('sessions').select('id_hash').execute()).toEqual([{ id_hash: 'live' }])
+  await sessions.rotateSessionsIfAdminChanged(db, 'first')
+  expect(await sessions.isValid(db, 'live')).toBe(true)
+  await sessions.rotateSessionsIfAdminChanged(db, 'second')
+  expect(await sessions.isValid(db, 'live')).toBe(false)
+  await sessions.create(db, 'again', now, later)
+  await sessions.remove(db, 'again')
+  expect(await sessions.isValid(db, 'again')).toBe(false)
+})
+
+describe('server lock', () => {
+  it('a second server waits, then gives up and says why', async () => {
+    const target = await testDb()
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const first = new ServerLock(appPg(target))
+    const second = new ServerLock(appPg(target))
+    await first.acquire()
+    expect(first.held).toBe(true)
+    await expect(second.acquire(200)).rejects.toThrow('같은 DB를 쓰는 서버가 이미 실행 중입니다')
+    expect(second.held).toBe(false)
+
+    const waiting = second.acquire(5_000)
+    await first.release()
+    await waiting
+    expect(second.held).toBe(true)
+    await second.release()
+    log.mockRestore()
+  })
+
+  it('reports a lost connection as not held and takes the lock again', async () => {
+    const target = await testDb()
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const lock = new ServerLock(appPg(target))
+    try {
+      await lock.acquire()
+      await superPool(target).query(
+        `SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND granted
+         AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
+      )
+      await vi.waitFor(() => expect(lock.held).toBe(false), { interval: 10, timeout: 3_000 })
+      expect(errors).toHaveBeenCalled()
+      await vi.waitFor(() => expect(lock.held).toBe(true), { interval: 50, timeout: 10_000 })
+    } finally {
+      await lock.release()
+      vi.restoreAllMocks()
+    }
+  }, 20_000)
 })

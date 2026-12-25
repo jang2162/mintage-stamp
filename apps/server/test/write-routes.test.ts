@@ -7,12 +7,14 @@ import { describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app.ts'
 import { BlobStore } from '../src/blobs.ts'
 import { loadConfig } from '../src/config.ts'
-import { openDb } from '../src/db.ts'
 import type { Db } from '../src/db.ts'
-import * as fontsRepo from '../src/repo/fonts.ts'
-import * as outputs from '../src/repo/outputs.ts'
+import * as fontsRepoTx from '../src/repo/fonts.ts'
+import * as outputsTx from '../src/repo/outputs.ts'
 import { sniffImage } from '../src/sniff.ts'
 import { JobQueue } from '../src/worker.ts'
+import { onDb, rows, serverDb } from './pg.ts'
+const fontsRepo = onDb(fontsRepoTx)
+const outputs = onDb(outputsTx)
 
 const FIXTURES = new URL('../../../packages/core/test/fixtures/', import.meta.url)
 const fixture = (path: string): Uint8Array<ArrayBuffer> => new Uint8Array(readFileSync(new URL(path, FIXTURES)))
@@ -26,9 +28,9 @@ const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x4
 
 type App = ReturnType<typeof createApp>
 
-function setup() {
+async function setup() {
   const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: 'https://stamp.example.com' })
-  const db = openDb(':memory:')
+  const db = await serverDb()
   const blobs = new BlobStore(mkdtempSync(join(tmpdir(), 'mintage-write-')))
   // 시작하지 않은 큐: kick 은 불리지만 작업을 꺼내지 않으므로 작업 수를 그대로 셀 수 있다.
   const queue = new JobQueue({ db, blobs, concurrency: 1 })
@@ -51,8 +53,8 @@ const createTemplate = (app: App, path: string, json: unknown) => putJson(app, p
 const putConfig = (app: App, json: unknown, ifMatch = '"v1"') =>
   call(app, 'PUT', `/api/v1/projects/${P}/config`, JSON.stringify(json), { 'content-type': 'application/json', 'If-Match': ifMatch })
 
-async function withProject(): Promise<ReturnType<typeof setup>> {
-  const env = setup()
+async function withProject(): Promise<Awaited<ReturnType<typeof setup>>> {
+  const env = await setup()
   const res = await call(env.app, 'PUT', `/api/v1/projects/${P}`)
   expect(res.status).toBe(200)
   expect(await res.json()).toEqual({ slug: P })
@@ -64,10 +66,10 @@ async function issue(app: App, scope: 'read' | 'push'): Promise<string> {
   return ((await res.json()) as { token: string }).token
 }
 
-const jobCount = (db: Db): number => (db.prepare('SELECT COUNT(*) AS n FROM jobs').get() as { n: number }).n
+const jobCount = async (db: Db): Promise<number> => ((await rows(db, 'SELECT COUNT(*) AS n FROM jobs'))[0] as { n: number }).n
 
 describe('sniffImage', () => {
-  it('reads magic bytes', () => {
+  it('reads magic bytes', async () => {
     expect(sniffImage(PNG)).toBe('image/png')
     expect(sniffImage(JPEG)).toBe('image/jpeg')
     expect(sniffImage(new TextEncoder().encode('RIFF\0\0\0\0WEBPVP8 '))).toBe('image/webp')
@@ -76,7 +78,7 @@ describe('sniffImage', () => {
     expect(sniffImage(new Uint8Array())).toBeNull()
   })
 
-  it('finds <svg after whitespace, XML declaration and comments', () => {
+  it('finds <svg after whitespace, XML declaration and comments', async () => {
     const svg = '﻿  \n<?xml version="1.0"?>\n<!-- made by hand -->\n<svg xmlns="http://www.w3.org/2000/svg"/>'
     expect(sniffImage(new TextEncoder().encode(svg))).toBe('image/svg+xml')
     expect(sniffImage(new TextEncoder().encode('<html><svg></svg></html>'))).toBeNull()
@@ -86,7 +88,7 @@ describe('sniffImage', () => {
 
 describe('projects', () => {
   it('PUT creates the project idempotently and validates the slug', async () => {
-    const { app } = setup()
+    const { app } = await setup()
     expect((await call(app, 'PUT', `/api/v1/projects/${P}`)).status).toBe(200)
     expect((await call(app, 'PUT', `/api/v1/projects/${P}`)).status).toBe(200)
     const bad = await call(app, 'PUT', '/api/v1/projects/Bad_Slug')
@@ -94,7 +96,7 @@ describe('projects', () => {
   })
 
   it('writes need push scope', async () => {
-    const { app } = setup()
+    const { app } = await setup()
     const token = await issue(app, 'read')
     expect((await call(app, 'PUT', `/api/v1/projects/${P}`, undefined, {}, token)).status).toBe(403)
   })
@@ -104,13 +106,13 @@ describe('sources', () => {
   it('re-upload same bytes creates no job', async () => {
     const { app, db, kick } = await withProject()
     expect((await putConfig(app, exampleConfig())).status).toBe(200)
-    const before = jobCount(db)
+    const before = await jobCount(db)
 
     const first = await call(app, 'PUT', `/api/v1/projects/${P}/sources/logo`, PNG)
     expect(first.status).toBe(201)
     const a = (await first.json()) as SourceInfo & { created: boolean }
     expect(a).toMatchObject({ slot: 'logo', locale: '*', version: 1, contentType: 'image/png', created: true })
-    const afterFirst = jobCount(db)
+    const afterFirst = await jobCount(db)
     expect(afterFirst).toBeGreaterThan(before)
     const kicks = kick.mock.calls.length
 
@@ -118,7 +120,7 @@ describe('sources', () => {
     expect(second.status).toBe(200)
     const b = (await second.json()) as SourceInfo & { created: boolean }
     expect(b).toMatchObject({ version: 1, hash: a.hash, created: false })
-    expect(jobCount(db)).toBe(afterFirst)
+    expect(await jobCount(db)).toBe(afterFirst)
     expect(kick.mock.calls.length).toBe(kicks)
   })
 
@@ -175,7 +177,7 @@ describe('sources', () => {
     const { app, db } = await withProject()
     expect((await putConfig(app, exampleConfig())).status).toBe(200)
     // 저장된 설정을 읽을 수 없게 만든다(새 core 가 옛 설정을 거부하는 경우).
-    db.prepare('UPDATE project_configs SET json = ? WHERE project = ?').run('{', P)
+    await rows(db, 'UPDATE project_configs SET json = ? WHERE project = ?', ['{', P])
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
       const res = await call(app, 'PUT', `/api/v1/projects/${P}/sources/logo`, PNG)
@@ -190,7 +192,7 @@ describe('sources', () => {
   })
 
   it('unknown project is 404', async () => {
-    const { app } = setup()
+    const { app } = await setup()
     expect((await call(app, 'PUT', `/api/v1/projects/${P}/sources/logo`, PNG)).status).toBe(404)
     expect((await call(app, 'GET', `/api/v1/projects/${P}/sources`)).status).toBe(404)
     expect((await putConfig(app, exampleConfig())).status).toBe(404)
@@ -215,7 +217,7 @@ describe('config', () => {
     expect(counts.outputs).toBeGreaterThan(0)
     expect(counts.queued + counts.unchanged + counts.failed).toBe(counts.outputs)
     expect(counts.failed).toBeGreaterThan(0)
-    const failed = outputs.list(db, P).filter((o) => o.status === 'failed')
+    const failed = (await outputs.list(db, P)).filter((o) => o.status === 'failed')
     expect(failed).toHaveLength(counts.failed)
     for (const o of failed) expect(o.error).toMatch(/원본 \S+ 이 없습니다/)
     expect(kick).toHaveBeenCalled()
@@ -226,13 +228,13 @@ describe('errors are ApiError', () => {
   it('config reconcile failure is 500 internal and saves nothing', async () => {
     const { app, db } = await withProject()
     // 검증은 지나지만 재조정이 쓰는 표가 없어 던진다.
-    db.exec('DROP TABLE outputs')
+    await rows(db, 'DROP TABLE outputs')
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
       const res = await putConfig(app, exampleConfig())
       expect(res.status).toBe(500)
       // 판 삽입과 재조정은 한 트랜잭션이라 판도 남지 않는다.
-      expect((db.prepare('SELECT MAX(version) AS v FROM project_configs WHERE project = ?').get(P) as { v: number }).v).toBe(1)
+      expect(((await rows(db, 'SELECT MAX(version) AS v FROM project_configs WHERE project = ?', [P]))[0] as { v: number }).v).toBe(1)
       expect(res.headers.get('content-type')).toContain('application/json')
       const body = (await res.json()) as ApiError
       expect(body.error.code).toBe('internal')
@@ -244,7 +246,7 @@ describe('errors are ApiError', () => {
   })
 
   it('unknown path is 404 not_found', async () => {
-    const { app } = setup()
+    const { app } = await setup()
     const res = await call(app, 'GET', '/api/v1/no-such-thing')
     expect(res.status).toBe(404)
     expect(((await res.json()) as ApiError).error.code).toBe('not_found')
@@ -273,16 +275,16 @@ describe('templates', () => {
     expect(await res.json()).toMatchObject({ version: 1 })
 
     expect((await putConfig(app, m)).status).toBe(200)
-    const bannerRow = () => outputs.list(db, P).find((o) => o.id.includes('readme-banner'))!
-    expect(bannerRow().error).toBe(null)
-    expect(bannerRow().status).toBe('pending')
-    expect(JSON.parse(bannerRow().expandedJson).templateId).toBe('project/hero')
+    const bannerRow = async () => (await outputs.list(db, P)).find((o) => o.id.includes('readme-banner'))!
+    expect((await bannerRow()).error).toBe(null)
+    expect((await bannerRow()).status).toBe('pending')
+    expect(JSON.parse((await bannerRow()).expandedJson).templateId).toBe('project/hero')
   })
 })
 
 describe('fonts', () => {
   it('woff2 font rejected 415', async () => {
-    const { app } = setup()
+    const { app } = await setup()
     const woff2 = new Uint8Array(64)
     woff2.set(new TextEncoder().encode('wOF2'))
     const res = await call(app, 'PUT', '/api/v1/fonts/Inter', woff2)
@@ -294,7 +296,7 @@ describe('fonts', () => {
     const { app, db, kick } = await withProject()
     await call(app, 'PUT', `/api/v1/projects/${P}/sources/logo`, SVG)
     await putConfig(app, exampleConfig())
-    const before = jobCount(db)
+    const before = await jobCount(db)
     kick.mockClear()
 
     const woff = fixture('fonts/inter-latin-400-normal.woff')
@@ -305,9 +307,9 @@ describe('fonts', () => {
     const res = await call(app, 'PUT', '/api/v1/fonts/Inter?weight=700&style=italic', woff)
     expect(res.status).toBe(200)
     expect(await res.json()).toMatchObject({ name: 'Inter', weight: 700, style: 'italic' })
-    expect(fontsRepo.list(db)).toEqual([expect.objectContaining({ name: 'Inter', weight: 700, style: 'italic' })])
+    expect(await fontsRepo.list(db)).toEqual([expect.objectContaining({ name: 'Inter', weight: 700, style: 'italic' })])
     // 폰트 해시는 지문에 든다 — 그리던 산출물이 다시 작업으로 들어간다.
-    expect(jobCount(db)).toBeGreaterThan(before)
+    expect(await jobCount(db)).toBeGreaterThan(before)
     expect(kick).toHaveBeenCalled()
   })
 })

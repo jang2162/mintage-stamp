@@ -7,8 +7,8 @@ import { describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.ts'
 import { BlobStore } from '../src/blobs.ts'
 import { loadConfig } from '../src/config.ts'
-import { openDb } from '../src/db.ts'
 import { JobQueue } from '../src/worker.ts'
+import { serverDb } from './pg.ts'
 
 const FIXTURES = new URL('../../../packages/core/test/fixtures/', import.meta.url)
 const fixture = (path: string): Uint8Array<ArrayBuffer> => new Uint8Array(readFileSync(new URL(path, FIXTURES)))
@@ -21,9 +21,9 @@ const P = 'tote-notes'
 const OTHER = 'aaa-other'
 const sha256 = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
 
-function setup() {
+async function setup() {
   const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: 'https://stamp.example.com' })
-  const db = openDb(':memory:')
+  const db = await serverDb()
   const blobs = new BlobStore(mkdtempSync(join(tmpdir(), 'mintage-assets-')))
   const queue = new JobQueue({ db, blobs, concurrency: 1 })
   const app = createApp({ config, db, blobs, queue })
@@ -41,7 +41,7 @@ function setup() {
 }
 
 async function withProjects() {
-  const env = setup()
+  const env = await setup()
   expect((await env.send('PUT', `/api/v1/projects/${P}`)).status).toBe(200)
   expect((await env.send('PUT', `/api/v1/projects/${OTHER}`)).status).toBe(200)
   return env

@@ -2,14 +2,13 @@ import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { createApp } from '../src/app.ts'
+import { bareApp } from './bare-app.ts'
 import { loadConfig } from '../src/config.ts'
-import { openDb } from '../src/db.ts'
 
 const INDEX = '<!doctype html><html><head><title>web</title></head><body>web app</body></html>'
 let webDir = ''
-let app: ReturnType<typeof createApp>
-let plain: ReturnType<typeof createApp>
+let app: ReturnType<typeof bareApp>
+let plain: ReturnType<typeof bareApp>
 
 function make(dir: string | undefined) {
   const config = loadConfig({
@@ -17,7 +16,7 @@ function make(dir: string | undefined) {
     MINTAGE_PUBLIC_URL: 'https://a.example.test',
     ...(dir ? { MINTAGE_WEB_DIR: dir } : {}),
   })
-  return createApp({ config, db: openDb(':memory:') })
+  return bareApp(config)
 }
 
 beforeAll(() => {

@@ -7,8 +7,8 @@ import { describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.ts'
 import { BlobStore } from '../src/blobs.ts'
 import { loadConfig } from '../src/config.ts'
-import { openDb } from '../src/db.ts'
 import { JobQueue } from '../src/worker.ts'
+import { rows, serverDb } from './pg.ts'
 
 const FIXTURES = new URL('../../../packages/core/test/fixtures/', import.meta.url)
 const exampleConfig = (): Record<string, any> => JSON.parse(readFileSync(new URL('project-config.example.json', FIXTURES), 'utf8'))
@@ -19,9 +19,9 @@ const ADMIN = 'a'.repeat(32)
 const P = 'tote-notes'
 const HERO = `/api/v1/projects/${P}/templates/hero`
 
-function setup() {
+async function setup() {
   const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: 'https://stamp.example.com' })
-  const db = openDb(':memory:')
+  const db = await serverDb()
   const blobs = new BlobStore(mkdtempSync(join(tmpdir(), 'mintage-templates-')))
   // 시작하지 않은 큐: 작업이 돌지 않는다.
   const queue = new JobQueue({ db, blobs, concurrency: 1 })
@@ -36,14 +36,15 @@ function setup() {
 }
 
 async function withProject() {
-  const env = setup()
+  const env = await setup()
   expect((await env.send('PUT', `/api/v1/projects/${P}`)).status).toBe(200)
   return env
 }
 
-const create = (env: ReturnType<typeof setup>, doc: unknown = TEMPLATE, path = HERO) => env.send('PUT', path, doc, { 'If-None-Match': '*' })
+const create = (env: Awaited<ReturnType<typeof setup>>, doc: unknown = TEMPLATE, path = HERO) =>
+  env.send('PUT', path, doc, { 'If-None-Match': '*' })
 
-async function saveConfig(env: ReturnType<typeof setup>, config: unknown) {
+async function saveConfig(env: Awaited<ReturnType<typeof setup>>, config: unknown) {
   const now = (await (await env.send('GET', `/api/v1/projects/${P}/config`)).json()) as ConfigResponse
   const res = await env.send('PUT', `/api/v1/projects/${P}/config`, config, { 'If-Match': `"v${now.version}"` })
   expect(res.status, await res.clone().text()).toBe(200)
@@ -172,9 +173,11 @@ describe('template versions', () => {
   it('delete fails closed when the stored config cannot be read', async () => {
     const env = await withProject()
     await create(env)
-    env.db
-      .prepare('INSERT INTO project_configs (project, version, json, created_at, token_id) VALUES (?, 99, ?, ?, NULL)')
-      .run(P, '{not json', new Date().toISOString())
+    await rows(
+      env.db,
+      'INSERT INTO project_configs (org_id, project, version, json, created_at, token_id) SELECT org_id, slug, 99, ?, ?, NULL FROM projects WHERE slug = ?',
+      ['{not json', new Date().toISOString(), P],
+    )
 
     const res = await env.send('DELETE', HERO, undefined, { 'If-Match': '"v1"' })
     expect(res.status).toBe(500)
