@@ -73,7 +73,7 @@ export function Templates() {
       <PageHeader
         project={p}
         title={t('nav.templates')}
-        actions={<Button onClick={() => setCreating(true)}>{t('templates.new')}</Button>}
+        actions={!templates.isLoadingError && <Button onClick={() => setCreating(true)}>{t('templates.new')}</Button>}
       />
 
       {notice && (
@@ -108,7 +108,7 @@ export function Templates() {
       )}
 
       {creating && <NewTemplateDialog project={p} onClose={() => setCreating(false)} />}
-      <UploadForm project={p} templates={own} />
+      {list && <UploadForm project={p} templates={own} />}
 
       {action?.kind === 'duplicate' && (
         <DuplicateDialog

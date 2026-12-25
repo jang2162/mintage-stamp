@@ -56,6 +56,15 @@ test('template preview falls back to placeholder', async () => {
   expect(within(og).queryByText(/사용 중/)).toBeNull()
 })
 
+test('a project that did not load offers no new template or upload', async () => {
+  const missing = () => json({ error: { code: 'not_found', message: '프로젝트가 없습니다: none' } }, 404)
+  fakeApi({ 'GET /projects/none/templates': missing, 'GET /projects/none/outputs': missing })
+  renderRoute('/p/none/templates', '/p/:p/templates', <Templates />)
+  expect((await screen.findByRole('alert')).textContent).toContain('프로젝트가 없습니다: none')
+  expect(screen.queryByRole('button', { name: '새 템플릿' })).toBeNull()
+  expect(screen.queryByRole('form', { name: 'JSON 파일 업로드' })).toBeNull()
+})
+
 test('template upload shows 422 issues', async () => {
   const a = fakeApi({
     'GET /projects/demo/templates': TEMPLATES,

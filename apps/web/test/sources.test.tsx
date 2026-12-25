@@ -75,6 +75,14 @@ function dropFile(target: HTMLElement, file: File) {
   for (const type of ['dragEnter', 'dragOver', 'drop'] as const) fireEvent[type](target, { dataTransfer })
 }
 
+test('a project that did not load offers no upload', async () => {
+  const missing = () => json({ error: { code: 'not_found', message: '프로젝트가 없습니다: demo' } }, 404)
+  api({ 'GET /projects/demo/config': missing, 'GET /projects/demo/sources': missing })
+  renderSources()
+  expect((await screen.findByRole('alert')).textContent).toContain('프로젝트가 없습니다: demo')
+  expect(screen.queryByRole('button', { name: '새 슬롯에 업로드' })).toBeNull()
+})
+
 test('sources lists referenced but missing slot', async () => {
   api()
   renderSources()

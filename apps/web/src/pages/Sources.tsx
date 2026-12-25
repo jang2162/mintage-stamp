@@ -142,9 +142,11 @@ export function Sources() {
         project={p}
         title={t('nav.sources')}
         actions={
-          <Button disabled={!ready} onClick={() => setNewSlot(true)}>
-            {t('sources.newSlot')}
-          </Button>
+          (ready || !error) && (
+            <Button disabled={!ready} onClick={() => setNewSlot(true)}>
+              {t('sources.newSlot')}
+            </Button>
+          )
         }
       >
         {cfg && <p className="m-0 text-ui-muted">{t('sources.intro', { locale: cfg.defaultLocale })}</p>}
