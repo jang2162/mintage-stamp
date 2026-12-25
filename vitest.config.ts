@@ -7,8 +7,17 @@ export default defineConfig({
       {
         extends: true,
         test: {
-          name: 'node',
-          include: ['packages/*/test/**/*.test.ts', 'apps/{cli,server}/test/**/*.test.ts'],
+          name: 'core',
+          include: ['packages/*/test/**/*.test.ts'],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          // 이 둘만 PostgreSQL 을 쓴다. core 와 web 의 시험은 Docker 없이 돈다.
+          name: 'server',
+          include: ['apps/{cli,server}/test/**/*.test.ts'],
+          globalSetup: ['apps/server/test/global-setup.ts'],
         },
       },
       {

@@ -79,21 +79,24 @@ export async function start(
   }
 }
 
+/** 서버를 띄우고 SIGTERM·SIGINT 를 받으면 정리한 뒤 돌아온다. */
+export async function serveUntilSignal(env: Record<string, string | undefined>): Promise<void> {
+  const running = await start(env)
+  const signal = await new Promise<NodeJS.Signals>((resolve) => {
+    // 거듭 와도 정리를 끝까지 한다.
+    process.on('SIGTERM', resolve)
+    process.on('SIGINT', resolve)
+  })
+  console.log(`[server] ${signal} — 종료한다`)
+  await running.close()
+}
+
 if (import.meta.main) {
-  const running = await start(process.env)
-  let closing = false
-  const shutdown = (signal: string) => {
-    if (closing) return
-    closing = true
-    console.log(`[server] ${signal} — 종료한다`)
-    running.close().then(
-      () => process.exit(0),
-      (e) => {
-        console.error('[server] 종료 중 오류', e)
-        process.exit(1)
-      },
-    )
+  try {
+    await serveUntilSignal(process.env)
+    process.exit(0)
+  } catch (e) {
+    console.error('[server] 오류로 끝난다', e)
+    process.exit(1)
   }
-  process.on('SIGTERM', () => shutdown('SIGTERM'))
-  process.on('SIGINT', () => shutdown('SIGINT'))
 }

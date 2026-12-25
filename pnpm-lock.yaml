@@ -84,6 +84,12 @@ importers:
       '@sillplate/testing':
         specifier: 0.1.2
         version: 0.1.2(bare-buffer@3.7.4)
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
       sharp:
         specifier: 0.35.6
         version: 0.35.6(@types/node@24.19.4)
@@ -4885,7 +4891,7 @@ snapshots:
 
   '@types/pg-pool@2.0.7':
     dependencies:
-      '@types/pg': 8.15.6
+      '@types/pg': 8.23.1
 
   '@types/pg@8.15.6':
     dependencies:

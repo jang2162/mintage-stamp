@@ -12,6 +12,8 @@
     "fmt:check": "oxfmt --check",
     "lint": "oxlint",
     "dev:server": "node --env-file=.env.local apps/server/src/main.ts",
+    "db": "docker compose -f docker/dev/compose.yaml",
+    "server": "node --env-file-if-exists=.env.local --import ./apps/server/src/instrument.ts apps/server/src/cli.ts",
     "gen:config": "node apps/server/src/config-files.ts",
     "dev:web": "pnpm --filter @mintage/web dev",
     "release:pack": "node scripts/release-pack.mjs",
