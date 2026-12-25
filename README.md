@@ -26,26 +26,13 @@ Every channel wants its own size of the same brand asset, so one new logo means 
 
 Requirements: Node.js 24 or later, pnpm, Git, and a running mintage-stamp server. To start a server with Docker, see [Deploy a server](docs/manual/en/how-to/deploy-server.md).
 
-> [!WARNING]
-> The `mintage-stamp` package is not on npm yet. Don't install it from npm by name: a package found there under that name is not from this project.
-
-Until it is published, build the CLI package from this repository:
+Install the CLI in your project:
 
 ```bash
-git clone https://github.com/jang2162/mintage-stamp.git
-cd mintage-stamp
-pnpm install
-cd apps/cli
-pnpm pack
+pnpm add -D mintage-stamp
 ```
 
-This creates `mintage-stamp-0.1.0.tgz` in `apps/cli`. Copy the file into your project, for example to `vendor/`, and install it from there:
-
-```bash
-pnpm add -D ./vendor/mintage-stamp-0.1.0.tgz
-```
-
-Commit the file too, so that other machines and CI can install it. Verify the installation:
+Verify the installation:
 
 ```bash
 pnpm exec mintage --version

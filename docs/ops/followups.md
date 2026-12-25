@@ -4,8 +4,7 @@
 
 ## 배포 전에 사람이 정하거나 할 일
 
-- [ ] `npm publish` — 패키지 `mintage-stamp` 0.1.0. 외부 공개라 사람이 한다. 명령은 `docs/guides/releasing.md` 「첫 버전」 절. **이름이 아직 비어 있어 남이 먼저 등록할 수 있다.** 그러면 이름만 보고 설치한 사람이 남의 패키지에 토큰을 넣게 된다.
-- [ ] 게시한 뒤 「아직 npm 에 없다」 안내를 `pnpm add -D mintage-stamp` 로 되돌린다 — `README.md`·`README.ko.md` 의 설치 절, `apps/server/src/llms.ts` 의 「준비」, `apps/web/src/pages/Connect.tsx` 의 첫 단계와 `strings.ts` 의 `connect.step1Hint`, 이를 지키는 시험(`llms.test.ts`·`connect.test.tsx`). `CHANGELOG.md` 의 0.1.0 에는 날짜를 적고, `docs/guides/deploy.md` 의 「0.1.0 이전에 만든 개발용 데이터」 절을 지운다.
+- [ ] 서버와 화면의 「아직 npm 에 없다」 안내를 `pnpm add -D mintage-stamp` 로 바꾼다 — `apps/server/src/llms.ts` 의 「준비」, `apps/web/src/pages/Connect.tsx` 의 첫 단계와 `strings.ts` 의 `connect.step1Hint`, 이를 지키는 시험(`llms.test.ts`·`connect.test.tsx`). `docs/guides/deploy.md` 의 「0.1.0 이전에 만든 개발용 데이터」 절을 지운다.
 - [ ] GitHub 릴리스 점검 — About 을 `README.md` 의 한 줄 설명과 같게, npm 에서 설치해 보기, 라이트/다크 화면(`docs/guideline/public-docs/07-release-check.md`).
 - [ ] **`MINTAGE_TOKEN` 의 전달 범위를 정한다.** 지금은 `MINTAGE_TOKEN` 이 있으면 `mintage.json` 의 `server` 가 가리키는 어떤 호스트에도 그 토큰을 보낸다. CI 에서 `mintage.json` 을 바꾸는 PR 로 토큰을 빼낼 수 있는 경로다. 스펙이 정한 우선순위의 결과라 리뷰어가 판정하지 않았다. 사용자 문서 「Connect a repository」 의 CI 절에는 경고를 적었다. 토큰을 허용된 origin 에만 보내는 설정을 둘지 정한다.
 

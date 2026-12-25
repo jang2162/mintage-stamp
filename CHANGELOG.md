@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.1.0 - Unreleased
+## 0.1.0 - 2026-12-25
 
-First version. It is not on npm yet, and there is no release tag.
+First version.
 
 ### Added
 

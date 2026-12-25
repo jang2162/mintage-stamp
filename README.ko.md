@@ -27,26 +27,13 @@
 
 요구 사항: Node.js 24 이상, pnpm, Git, 실행 중인 mintage-stamp 서버. Docker 로 서버를 띄우려면 [서버 배포하기](docs/manual/ko/how-to/deploy-server.md)를 보세요.
 
-> [!WARNING]
-> `mintage-stamp` 패키지는 아직 npm 에 없습니다. npm 에서 이름으로 설치하지 마세요. 거기서 같은 이름의 패키지가 보이더라도 이 프로젝트의 것이 아닙니다.
-
-npm 에 게시하기 전까지는 이 저장소에서 CLI 패키지를 만드세요.
+프로젝트에 CLI 를 설치하세요.
 
 ```bash
-git clone https://github.com/jang2162/mintage-stamp.git
-cd mintage-stamp
-pnpm install
-cd apps/cli
-pnpm pack
+pnpm add -D mintage-stamp
 ```
 
-`apps/cli` 에 `mintage-stamp-0.1.0.tgz` 가 생깁니다. 이 파일을 내 프로젝트의 `vendor/` 같은 곳에 복사하고 거기서 설치하세요.
-
-```bash
-pnpm add -D ./vendor/mintage-stamp-0.1.0.tgz
-```
-
-다른 기기와 CI 에서도 설치할 수 있게 이 파일도 커밋하세요. 설치를 확인하세요.
+설치를 확인하세요.
 
 ```bash
 pnpm exec mintage --version
