@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import type { Db } from '../src/db.ts'
 import { onDb, rows } from './pg.ts'
 import * as repo from './repo.ts'
 import { CONFIG, NEW, PNG, PRESET, routesOf, seeded, TEMPLATE } from './seeded.ts'
@@ -53,49 +54,55 @@ describe('successful answers', () => {
 })
 
 describe('growing lists', () => {
-  it('following nextCursor gives exactly the old list', async () => {
+  const P = 'demo'
+  type Add = (db: Db, i: number, hash: string) => Promise<unknown>
+  const lists: [path: string, total: number, add: Add][] = [
+    ['/config/versions', 13, (db) => onDb(repo.configs).insert(db, P, JSON.stringify(CONFIG), null)],
+    ['/templates/hero/versions', 12, (db, _, hash) => onDb(repo.templates).put(db, P, 'hero', hash)],
+    [
+      '/sources/logo/versions',
+      12,
+      (db, i, hash) =>
+        onDb(repo.sources).put(db, { project: P, slot: 'logo', locale: i % 2 ? 'ko' : '*', hash, contentType: 'image/png', size: i }),
+    ],
+    ['/assets', 12, (db, i, hash) => onDb(repo.assets).put(db, P, { hash, contentType: 'image/png', size: i })],
+  ]
+
+  // 목록마다 시험을 나누고 읽기는 함께 보낸다. 한 시험에서 차례로 보내면 바쁜 컴퓨터에서 시간 제한을 넘긴다.
+  it.each(lists)('following nextCursor gives exactly the old list: %s', async (path, total, add) => {
     const env = await seeded()
-    const [configs, templates, sources, assets] = [onDb(repo.configs), onDb(repo.templates), onDb(repo.sources), onDb(repo.assets)]
-    const P = 'demo'
-    for (let i = 0; i < 11; i++) {
-      const hash = i.toString(16).padStart(64, '0')
-      await configs.insert(env.db, P, JSON.stringify(CONFIG), null)
-      await templates.put(env.db, P, 'hero', hash)
-      await sources.put(env.db, { project: P, slot: 'logo', locale: i % 2 ? 'ko' : '*', hash, contentType: 'image/png', size: i })
-      await assets.put(env.db, P, { hash, contentType: 'image/png', size: i })
-    }
+    for (let i = 0; i < 11; i++) await add(env.db, i, i.toString(16).padStart(64, '0'))
     // 같은 시각에 올린 것이 쪽의 경계에 걸려도 빠지거나 겹치지 않는다.
     await rows(env.db, `UPDATE sources SET created_at = '2026-01-01T00:00:00.123Z' WHERE version > 2`)
     await rows(env.db, `UPDATE assets SET created_at = '2026-01-01T00:00:00.123Z' WHERE size > 2 AND size < 9`)
 
-    for (const path of ['/config/versions', '/templates/hero/versions', '/sources/logo/versions', '/assets']) {
-      const [now, old] = both(`/projects/${P}${path}`)
-      const all = (await (await env.call('GET', old)).json()) as unknown[]
-      expect(all, path).toHaveLength(path === '/config/versions' ? 13 : 12)
-      for (const limit of [1, 5, 12, 13, 200]) {
-        const seen: unknown[] = []
-        let cursor: string | null = null
-        do {
-          const query: string = cursor === null ? '' : `&cursor=${encodeURIComponent(cursor)}`
-          const page = (await (await env.call('GET', `${now}?limit=${limit}${query}`)).json()) as {
-            data: unknown[]
-            nextCursor: string | null
-          }
-          expect(page.data.length, path).toBeGreaterThan(0)
-          expect(page.data.length, path).toBeLessThanOrEqual(limit)
-          seen.push(...page.data)
-          cursor = page.nextCursor
-        } while (cursor !== null)
-        expect(seen, `${path} limit=${limit}`).toEqual(all)
-      }
-      for (const query of ['limit=0', 'limit=201', 'limit=x', 'cursor=;--', 'cursor=']) {
-        const res = await env.call('GET', `${now}?${query}`)
-        expect(res.status, `${path}?${query}`).toBe(400)
-        expect(((await res.json()) as Json).code).toBe('validation_failed')
-      }
-      // 옛 주소는 모르는 쿼리를 무시한다.
-      expect(await (await env.call('GET', `${old}?limit=1`)).json()).toEqual(all)
+    const [now, old] = both(`/projects/${P}${path}`)
+    const all = (await (await env.call('GET', old)).json()) as unknown[]
+    expect(all).toHaveLength(total)
+    const follow = async (limit: number) => {
+      const seen: unknown[] = []
+      let cursor: string | null = null
+      do {
+        const query: string = cursor === null ? '' : `&cursor=${encodeURIComponent(cursor)}`
+        const page = (await (await env.call('GET', `${now}?limit=${limit}${query}`)).json()) as {
+          data: unknown[]
+          nextCursor: string | null
+        }
+        expect(page.data.length).toBeGreaterThan(0)
+        expect(page.data.length).toBeLessThanOrEqual(limit)
+        seen.push(...page.data)
+        cursor = page.nextCursor
+      } while (cursor !== null)
+      expect(seen, `limit=${limit}`).toEqual(all)
     }
+    const refuse = async (query: string) => {
+      const res = await env.call('GET', `${now}?${query}`)
+      expect(res.status, query).toBe(400)
+      expect(((await res.json()) as Json).code).toBe('validation_failed')
+    }
+    await Promise.all([...[1, 5, 12, 13, 200].map(follow), ...['limit=0', 'limit=201', 'limit=x', 'cursor=;--', 'cursor='].map(refuse)])
+    // 옛 주소는 모르는 쿼리를 무시한다.
+    expect(await (await env.call('GET', `${old}?limit=1`)).json()).toEqual(all)
   })
 })
 

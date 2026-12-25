@@ -342,10 +342,14 @@ describe('JobQueue', () => {
     await reconcile(env.deps, P)
     let inFlight = 0
     let maxInFlight = 0
+    const met = Promise.withResolvers<void>()
     const generate: Generate = async (out) => {
       inFlight++
       maxInFlight = Math.max(maxInFlight, inFlight)
+      if (inFlight === 2) met.resolve()
       try {
+        // 둘이 만날 때까지 붙든다. 그 뒤의 20ms 는 셋째가 끼어들 틈이다.
+        await met.promise
         await new Promise((r) => setTimeout(r, 20))
         return [{ name: 'out.png', bytes: new TextEncoder().encode(out.fingerprint), contentType: 'image/png' }]
       } finally {
