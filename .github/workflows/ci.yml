@@ -1,0 +1,70 @@
+# push 와 PR 에서 도는 검사. `release.yml` 도 이것을 부르고, `package` 가 만든 묶음을 그대로 공개한다.
+#
+# 외부 액션은 커밋 SHA 로 고정한다. 태그는 나중에 다른 코드를 가리킬 수 있다.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  # 같은 PR 에 새로 민 것이 있으면 앞의 것은 멈춘다. 태그에서 불렸을 때는 멈추지 않는다.
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # `pnpm install` 이 훅을 심어도 돌지는 않게 한다.
+  LEFTHOOK: '0'
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: mise.toml
+          package-manager-cache: false
+      - &install
+        name: 설치
+        run: |
+          npm install --global "$(node -p 'require("./package.json").packageManager')"
+          pnpm install --frozen-lockfile
+      - run: pnpm fmt:check
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm build:web
+
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *node
+      - *install
+      - run: pnpm test
+
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - *node
+      - *install
+      - run: pnpm release:pack
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: temp/release/*.tgz
+          retention-days: 7
+          if-no-files-found: error

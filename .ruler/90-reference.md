@@ -5,3 +5,4 @@
 | 언제 | 읽을 파일 |
 | --- | --- |
 | 배포 설정(compose·Dockerfile·환경 변수)을 고칠 때 | `docs/guides/deploy.md` |
+| 새 버전을 내거나, 배포 워크플로·배포 스크립트·`apps/cli` 의 공개 묶음을 고칠 때 | `docs/guides/releasing.md` |

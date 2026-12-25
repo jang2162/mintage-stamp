@@ -13,6 +13,7 @@
     "lint": "oxlint",
     "dev:server": "node --env-file=.env.local apps/server/src/main.ts",
     "dev:web": "pnpm --filter @mintage/web dev",
+    "release:pack": "node scripts/release-pack.mjs",
     "prepare": "if git rev-parse --git-dir >/dev/null 2>&1; then lefthook install && guideline apply; fi"
   },
   "devDependencies": {
