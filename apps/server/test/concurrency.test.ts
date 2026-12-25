@@ -27,7 +27,7 @@ const PRESET = {
 const FAVICON = { locales: ['en'], profiles: { f: { preset: 'favicon', sources: { icon: 'logo' } } } }
 
 async function setup(generate?: JobQueueDeps['generate']) {
-  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: 'https://stamp.example.com' })
+  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, PUBLIC_URL: 'https://stamp.example.com' })
   const db = await serverDb()
   const blobs = new BlobStorage(mkdtempSync(join(tmpdir(), 'mintage-concurrency-')))
   const queue = new JobQueue({ db, blobs, concurrency: 2, generate })
@@ -159,7 +159,7 @@ describe('first start after moving from SQLite', () => {
     onTestFinished(() => void vi.restoreAllMocks())
     const env = {
       MINTAGE_ADMIN_TOKEN: ADMIN,
-      MINTAGE_PUBLIC_URL: 'https://stamp.example.com',
+      PUBLIC_URL: 'https://stamp.example.com',
       MINTAGE_DATA_DIR: dataDir,
       DATABASE_URL: target.appUrl,
     }

@@ -26,7 +26,7 @@ const PNG = fixture('images/logo.png')
 const GENERATED = new TextEncoder().encode('generated-bytes')
 
 async function setup() {
-  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: 'https://stamp.example.com' })
+  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, PUBLIC_URL: 'https://stamp.example.com' })
   const db = await serverDb()
   const blobs = new BlobStorage(mkdtempSync(join(tmpdir(), 'mintage-read-')))
   const queue = new JobQueue({

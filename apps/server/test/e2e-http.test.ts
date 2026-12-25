@@ -60,7 +60,7 @@ beforeAll(async () => {
   server = await start(
     {
       MINTAGE_ADMIN_TOKEN: ADMIN,
-      MINTAGE_PUBLIC_URL: 'https://stamp.example.com',
+      PUBLIC_URL: 'https://stamp.example.com',
       MINTAGE_DATA_DIR: dataDir,
       DATABASE_URL: database.appUrl,
     },
@@ -78,7 +78,7 @@ describe('startup', () => {
     const dir = mkdtempSync(join(tmpdir(), 'mintage-noweb-'))
     const env = {
       MINTAGE_ADMIN_TOKEN: ADMIN,
-      MINTAGE_PUBLIC_URL: 'https://stamp.example.com',
+      PUBLIC_URL: 'https://stamp.example.com',
       MINTAGE_DATA_DIR: dir,
       MINTAGE_WEB_DIR: dir,
       DATABASE_URL: database.appUrl,
@@ -142,7 +142,7 @@ describe('start', () => {
     chmodSync(dataDir, 0o555)
     const env = {
       MINTAGE_ADMIN_TOKEN: ADMIN,
-      MINTAGE_PUBLIC_URL: 'https://stamp.example.com',
+      PUBLIC_URL: 'https://stamp.example.com',
       MINTAGE_DATA_DIR: dataDir,
       DATABASE_URL: database.appUrl,
     }
@@ -160,7 +160,7 @@ describe('shutdown', () => {
     }
     const env = {
       MINTAGE_ADMIN_TOKEN: ADMIN,
-      MINTAGE_PUBLIC_URL: 'https://stamp.example.com',
+      PUBLIC_URL: 'https://stamp.example.com',
       MINTAGE_DATA_DIR: dataDir,
       MINTAGE_WORKERS: '1',
       DATABASE_URL: (await testDb()).appUrl,

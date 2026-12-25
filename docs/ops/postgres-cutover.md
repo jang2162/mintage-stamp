@@ -33,16 +33,17 @@
 | 순서 | 할 일 | 하지 않으면 |
 | --- | --- | --- |
 | 1 | **`main` 에 병합하기 전에** Stack 의 Webhook 과 자동 갱신(Poll, Auto Update)을 끈다 | 준비 전에 배포가 돈다. 비밀번호가 없어 compose 가 시작하지 않는다 |
-| 2 | Komodo Variables 에 Secret 을 둘 만든다. 값은 각각 `openssl rand -hex 24`. 이름 예: `MINTAGE_POSTGRES_PASSWORD`, `MINTAGE_APP_DB_PASSWORD` | |
-| 3 | Stack Environment 에 두 줄을 더한다: `POSTGRES_PASSWORD=[[MINTAGE_POSTGRES_PASSWORD]]`, `MINTAGE_APP_DB_PASSWORD=[[MINTAGE_APP_DB_PASSWORD]]` | compose 가 `… is required` 로 멈춘다 |
-| 4 | Environment 에 `PUBLIC_URL=<지금의 MINTAGE_PUBLIC_URL 과 같은 값>` 을 더한다. **`MINTAGE_PUBLIC_URL` 은 지우지 않는다.** 되돌릴 때 0.1.0 이 읽는다 | 더하지 않아도 뜬다. 1.0.0 부터 필요하다 |
-| 5 | 서버의 override 파일에서 `mintage` 의 `networks` 에 `default` 를 넣는다. `volumes` 를 바꿔 두었으면 `migrate` 에도 똑같이 적는다. 고친 모양은 `docs/guides/deploy.md` 의 「서버에 두는 override 파일」 | 서버가 `postgres` 를 못 찾아 뜨지 않는다(`getaddrinfo ENOTFOUND postgres`) |
-| 6 | Stack 설정의 Ignore Services 에 `migrate`, `grant` 를 넣는다 | 할 일을 마치고 끝난 컨테이너 때문에 Stack 이 비정상으로 보일 수 있다 |
-| 7 | 병합하고, Stack 을 **멈춘 뒤** `DATA_HOST_DIR` 을 다른 디스크에 복사한다 | 옮기는 동안 옛 서버가 쓴 것을 잃는다. 새 서버가 알아채고 멈추기는 한다 |
-| 8 | Deploy 한다. `migrate` → `grant` → `mintage` 의 순서로 저절로 돈다 | |
-| 9 | 프록시가 컨테이너에 바로 닿으면 대상 포트를 8080 에서 3000 으로 바꾼다. 바로 못 바꾸면 override 의 `mintage` 에 `environment: { PORT: 8080 }` 을 준다. 호스트 포트(`MINTAGE_PORT`)로 닿으면 할 일이 없다 | 프록시가 502 를 낸다 |
-| 10 | 위의 확인 목록을 끝내고, 1번에서 끈 것을 되돌린다 | |
+| 2 | Komodo Variables 에 DB 비밀번호를 Secret 으로 만든다. 값은 `openssl rand -hex 24`. 이름 예: `MINTAGE_DB_PASSWORD` | |
+| 3 | Stack Environment 에 `POSTGRES_PASSWORD=[[MINTAGE_DB_PASSWORD]]` 를 더한다 | compose 가 `POSTGRES_PASSWORD is required` 로 멈춘다 |
+| 4 | Environment 의 `MINTAGE_PUBLIC_URL` 을 `PUBLIC_URL` 로 이름을 바꾼다. 값은 그대로다. 옛 이름은 받지 않는다 | compose 가 `PUBLIC_URL is required` 로 멈춘다 |
+| 5 | Stack 설정의 Ignore Services 에 `migrate`, `grant` 를 넣는다 | 할 일을 마치고 끝난 컨테이너 때문에 Stack 이 비정상으로 보일 수 있다 |
+| 6 | 병합하고, Stack 을 **멈춘 뒤** `DATA_HOST_DIR` 을 다른 디스크에 복사한다 | 옮기는 동안 옛 서버가 쓴 것을 잃는다. 새 서버가 알아채고 멈추기는 한다 |
+| 7 | Deploy 한다. `migrate` → `grant` → `mintage` 의 순서로 저절로 돈다 | |
+| 8 | 위의 확인 목록을 끝내고, 1번에서 끈 것을 되돌린다 | |
 
+- **override 파일과 프록시는 손대지 않는다.** 컨테이너 포트는 0.1.0 과 같은 8080 이고, `networks: [proxy]` 만 적은 override 도 `default` 와 합쳐진다. 고쳐야 하는 것은 둘뿐이다.
+  - `networks: !override` 를 썼으면 `default` 를 목록에 더한다. 없으면 서버가 `postgres` 를 못 찾는다.
+  - `mintage` 의 `volumes` 를 바꿨으면 `migrate` 에도 똑같이 적는다. 없으면 `migrate` 가 다른 폴더를 본다.
 - **Stack 이름을 바꾸지 않는다.** 볼륨 이름의 앞부분이라 바꾸면 빈 PostgreSQL 로 뜬다. 이때는 `sqlite-import.json` 을 보고 서버가 스스로 멈춘다.
 - 서버의 Docker Compose 가 2.24.4 이상인지 먼저 본다(`docker compose version`).
 - 앱은 처음부터 권한이 적은 로그인(`mintage_app`)으로 뜬다. 사람이 SQL 을 칠 일은 없다.
@@ -63,8 +64,9 @@ docker run --rm -v "<DATA_HOST_DIR>:/data:ro" -e PUBLIC_URL=http://localhost \
 ## 되돌리기
 
 1. **먼저 DB 를 뜬다**(「백업의 순서」 1번). 옮긴 뒤에 바꾼 것은 이 덤프에만 있다.
-2. Stack 을 멈춘다. 가리키는 커밋을 `88654fe`(0.1.0)로 바꾸고 Deploy 한다. 옮기기 직전의 자료로 바로 뜬다.
-3. 프록시 포트를 3000 으로 바꿨으면 8080 으로 되돌린다. override 의 `default` 네트워크는 남아 있어도 된다.
+2. Environment 에 `MINTAGE_PUBLIC_URL` 을 다시 적는다. 0.1.0 은 `PUBLIC_URL` 을 읽지 않는다.
+3. Stack 을 멈춘다. 가리키는 커밋을 `88654fe`(0.1.0)로 바꾸고 Deploy 한다. 옮기기 직전의 자료로 바로 뜬다.
+4. override 와 프록시는 이때도 그대로 둔다.
 
 `postgres`, `migrate`, `grant` 컨테이너가 남았다는 경고(orphan)가 나온다. 그대로 두면 된다. 볼륨은 지우지 않는다.
 

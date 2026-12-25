@@ -8,9 +8,9 @@ The server now uses PostgreSQL. Upgrade the server before the CLI: CLI 0.1.0 wor
 
 Follow [Upgrade from 0.1.0](docs/manual/en/how-to/deploy-server.md#upgrade-from-010). The first start copies the SQLite data, compares every table and stops if anything differs. The old files are not changed.
 
-- Add `POSTGRES_PASSWORD` and `MINTAGE_APP_DB_PASSWORD` to `.env`.
-- Rename `MINTAGE_PUBLIC_URL` to `PUBLIC_URL`. The old name works until 1.0.0.
-- The container listens on port 3000 instead of 8080. The port on the host does not change.
+- Add `POSTGRES_PASSWORD` to `.env`.
+- Rename `MINTAGE_PUBLIC_URL` to `PUBLIC_URL`. The old name is not read.
+- Keep your override file and reverse proxy as they are. The container still listens on port 8080 and still joins the networks you added, unless the file replaces the list with `!override`.
 - Back up the database with `pg_dump` in addition to `DATA_HOST_DIR`.
 
 ### Added

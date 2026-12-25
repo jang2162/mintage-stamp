@@ -2,6 +2,17 @@
 
 `compose.yaml`·`Dockerfile`·서버 환경 변수를 고치는 사람이 지킬 것이다. 서버를 띄우고 갱신하고 백업하는 절차는 사용자 문서 `docs/manual/ko/how-to/deploy-server.md` 에 있다(영어 원본은 `docs/manual/en/how-to/deploy-server.md`).
 
+## 바꿀 환경 변수
+
+버전을 올리기 전에 서버의 `.env`(Komodo 면 Stack Environment)를 이 표에 맞춘다. 옛 이름은 받지 않는다. `.env` 의 옛 이름은 컨테이너에 넘어가지 않아 서버가 알리지 못하니, 배포 전에 이 표로 확인한다.
+
+| 버전 | 옛 이름 | 새 이름 | 할 일 |
+| --- | --- | --- | --- |
+| 0.2.0 | `MINTAGE_PUBLIC_URL` | `PUBLIC_URL` | 이름을 바꾼다. 값은 그대로다 |
+| 0.2.0 | | `POSTGRES_PASSWORD` | 새로 더한다(비밀). 예: `openssl rand -hex 24` |
+
+되돌릴 때는 옛 이름을 다시 적는다. 0.1.0 은 `PUBLIC_URL` 을 읽지 않는다.
+
 ## 배포 파일이 나눠 맡는 일
 
 | 파일 | 하는 일 |
@@ -17,11 +28,13 @@
 | `postgres` | PostgreSQL 17. 볼륨 `pgdata`. 빈 볼륨으로 처음 뜰 때 `mintage_app` 로그인을 만든다 | |
 | `migrate` | `mintage-server migrate`. 스키마를 올리고 0.1.0 의 SQLite 를 옮긴다. 마치면 끝난다 | `postgres`(슈퍼유저) |
 | `grant` | `mintage-server grant-app-login`. 로그인에 필요한 권한만 준다. 마치면 끝난다 | `postgres` |
-| `mintage` | 서버. 컨테이너 안의 포트는 3000 이다 | `mintage_app` |
+| `mintage` | 서버. 컨테이너 안의 포트는 0.1.0 과 같은 8080 이다 | `mintage_app` |
 
 - **`mintage` 가 슈퍼유저로 접속하지 않게 한다.** 슈퍼유저는 행 수준 보안을 건너뛰어 조직 격리가 걸리지 않는다.
+- 두 로그인은 권한만 다르고 비밀번호는 `POSTGRES_PASSWORD` 하나를 함께 쓴다.
 - **`build` 는 `migrate` 하나에만 둔다.** 서비스마다 두면 같은 이름의 이미지를 동시에 내보내다 `already exists` 로 가끔 실패한다.
-- **기본값 안에 필수 검사를 겹치지 않는다**(`${A:-${B:?…}}`). Compose 2.x 는 `A` 가 있어도 안쪽 검사에서 멈춘다. 그래서 `PUBLIC_URL` 이 비었는지는 `migrate` 가 본다.
+- **기본값 안에 필수 검사를 겹치지 않는다**(`${A:-${B:?…}}`). Compose 2.x 는 `A` 가 있어도 안쪽 검사에서 멈춘다.
+- **환경 변수는 이름 하나만 받는다.** 이름을 바꾸면 옛 이름을 함께 받지 않고 `apps/server/src/config.ts` 의 `RENAMED` 와 위 표에 적는다. 서버는 옛 이름이 보이면 알리고 뜨지 않는다.
 - 지원하는 가장 낮은 Compose 는 2.24.4 다. 이 파일들을 고치면 새 버전뿐 아니라 2.x 에서도 풀어 본다.
 - **서비스 이름 `mintage` 를 바꾸지 않는다.** 서버에만 있는 override 파일이 이 이름을 가리킨다.
 - **compose 프로젝트 이름(Komodo 면 Stack 이름)을 바꾸지 않는다.** 볼륨 이름의 앞부분이라 바꾸면 빈 DB 로 뜬다.
@@ -37,8 +50,7 @@
 services:
   mintage:
     ports: !reset []
-    networks: !override
-      - default
+    networks:
       - proxy
 
 networks:
@@ -47,9 +59,10 @@ networks:
     name: ${PROXY_NETWORK:?PROXY_NETWORK is required}
 ```
 
-- **`default` 를 빼면 서버가 `postgres` 를 찾지 못해 뜨지 않는다**(`getaddrinfo ENOTFOUND postgres`).
+- `compose.yaml` 이 `mintage` 에 `default` 를 적어 두어 두 목록이 합쳐진다. 0.1.0 때 쓰던 이 모양의 파일은 고치지 않아도 된다.
+- **`networks: !override` 를 쓰면 합쳐지지 않는다.** 그때는 `default` 도 적는다. 빠지면 서버가 `postgres` 를 찾지 못해 뜨지 않는다(`getaddrinfo ENOTFOUND postgres`).
 - `mintage` 의 `volumes` 를 바꾸면 `migrate` 의 것도 똑같이 바꾼다. 다르면 옮긴 파일을 서버가 보지 못한다.
-- 프록시는 `mintage` 의 3000 포트로 넘긴다. 프록시를 함께 바꿀 수 없으면 `environment` 에 `PORT: 8080` 을 준다. 상태 확인도 이 값을 따라간다.
+- 프록시는 `mintage` 의 8080 포트로 넘긴다. `environment` 의 `PORT` 를 바꾸면 상태 확인도 따라간다.
 
 ## 환경 변수를 바꾸면 함께 고치는 곳
 
@@ -64,7 +77,7 @@ networks:
 
 - `MINTAGE_DATA_DIR` — compose 가 `/data` 로 고정해 넘긴다.
 - `MINTAGE_WEB_DIR` — 이미지가 `/app/web`(빌드한 웹 앱)으로 정해 둔다. 이 값이 없으면 서버는 API 와 `/llms.txt` 만 낸다 — 이미지 밖에서 `pnpm dev:server` 로 띄울 때가 그렇다(`apps/server/.env.example`).
-- `PORT` — 기본값 `3000` 을 쓰고, `compose.yaml` 의 포트 매핑도 컨테이너 쪽을 `3000` 으로 고정한다. 호스트에 여는 포트는 `MINTAGE_PORT` 로 바꾼다.
+- `PORT` — 서버와 이미지의 기본값은 `3000` 이지만 `compose.yaml` 이 `8080` 으로 고정한다. 0.1.0 의 컨테이너 포트라, 바꾸면 컨테이너에 바로 연결한 프록시가 끊긴다. 호스트에 여는 포트는 `MINTAGE_PORT` 로 바꾼다.
 - `DATABASE_URL` — compose 가 서비스마다 정한다. 비밀번호는 주소에 넣지 않고 `PGPASSWORD` 로 넘긴다. 비밀번호의 `@`, `/`, `:` 이 주소를 깨기 때문이다.
 
 ## 프록시 뒤에서 걸리는 조건

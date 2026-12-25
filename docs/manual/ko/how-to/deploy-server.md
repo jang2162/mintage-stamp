@@ -17,7 +17,7 @@ Compose 2.24.4 이상이 있는 Docker 와 Git, 그리고 브라우저와 CLI �
    cp .env.example .env
    ```
 
-2. `.env` 에 필수 값 다섯 개를 채우세요. 각 값의 설명은 [서버 설정](../configuration.md#서버-설정) 표에 있습니다.
+2. `.env` 에 필수 값 네 개를 채우세요. 각 값의 설명은 [서버 설정](../configuration.md#서버-설정) 표에 있습니다.
 
    | 키 | 값 |
    | --- | --- |
@@ -25,7 +25,6 @@ Compose 2.24.4 이상이 있는 Docker 와 Git, 그리고 브라우저와 CLI �
    | `PUBLIC_URL` | 사람이 여는 주소. 예: `https://stamp.example.com` |
    | `DATA_HOST_DIR` | 그림 파일을 둘 호스트 디렉터리. 예: `/srv/mintage-stamp` |
    | `POSTGRES_PASSWORD` | 데이터베이스 비밀번호. 예: `openssl rand -hex 24` 의 출력 |
-   | `MINTAGE_APP_DB_PASSWORD` | 두 번째 데이터베이스 비밀번호. 앞의 것과 다르게 정하세요 |
 
 3. 값을 셸로 불러오세요. Compose 는 `.env` 를 스스로 읽지만, 이 문서의 명령에도 그 값이 필요합니다. `.env` 를 고치면 다시 하세요.
 
@@ -62,7 +61,7 @@ curl -s "$PUBLIC_URL/ready"
 
 ## 리버스 프록시 뒤에 두기
 
-HTTPS 로 열려면 리버스 프록시를 쓰세요. 프록시는 컨테이너의 `3000` 포트나 호스트의 `MINTAGE_PORT` 로 넘겨야 합니다. 설정 두 개가 중요합니다.
+HTTPS 로 열려면 리버스 프록시를 쓰세요. 프록시는 컨테이너의 `8080` 포트나 호스트의 `MINTAGE_PORT` 로 넘겨야 합니다. 설정 두 개가 중요합니다.
 
 - `PUBLIC_URL` 은 브라우저의 주소와 스킴·호스트·포트까지 똑같아야 합니다. 다르면 웹 관리 화면에 로그인은 되지만 모든 변경이 `csrf` 로 거부됩니다.
 - `MINTAGE_TRUST_PROXY=1` 로 두세요. 그래야 로그인 실패를 프록시가 아니라 방문자별로 셉니다.
@@ -112,7 +111,7 @@ docker compose up -d --build --wait
 
 서버는 새 판 때문에 달라지는 산출물만 다시 만듭니다. 재시작으로 끊긴 생성은 스스로 다시 시작합니다. 관리 토큰을 바꾸면 모두 웹 관리 화면에 다시 로그인해야 합니다.
 
-데이터베이스 비밀번호 두 개는 데이터베이스 볼륨을 만들 때 정해집니다. 나중에 바꾸려면 [문제 해결](../troubleshooting.md#password-authentication-failed)을 보세요.
+데이터베이스 비밀번호는 데이터베이스 볼륨을 만들 때 정해집니다. 나중에 바꾸려면 [문제 해결](../troubleshooting.md#password-authentication-failed)을 보세요.
 
 ## 0.1.0 에서 올리기
 
@@ -128,7 +127,7 @@ docker compose up -d --build --wait
    sudo cp -a "$DATA_HOST_DIR" "<BACKUP_DIR>"
    ```
 
-2. 새 코드를 받으세요. `.env` 에 `POSTGRES_PASSWORD` 와 `MINTAGE_APP_DB_PASSWORD` 를 더하고, `MINTAGE_PUBLIC_URL` 의 이름을 `PUBLIC_URL` 로 바꾸세요. 옛 이름은 1.0.0 까지 됩니다.
+2. 새 코드를 받으세요. `.env` 에 `POSTGRES_PASSWORD` 를 더하고, `MINTAGE_PUBLIC_URL` 의 이름을 `PUBLIC_URL` 로 바꾸세요. 옛 이름은 읽지 않습니다.
 
 3. 아무것도 바꾸지 않고 데이터를 검사하세요.
 
@@ -143,7 +142,7 @@ docker compose up -d --build --wait
    docker compose logs migrate
    ```
 
-하나라도 다르면 옮긴 것을 되돌리고 서버는 뜨지 않습니다. 옛 파일은 고치지 않습니다. 리버스 프록시가 컨테이너에 바로 닿는다면 포트를 `8080` 에서 `3000` 으로 바꾸세요.
+하나라도 다르면 옮긴 것을 되돌리고 서버는 뜨지 않습니다. 옛 파일은 고치지 않습니다. 리버스 프록시와 override 파일은 바꾸지 않아도 됩니다. `networks: !override` 를 쓴 파일만 그 목록에 `default` 를 더하세요.
 
 되돌리려면 서버를 멈추고, `v0.1.0` 을 체크아웃하고, `MINTAGE_PUBLIC_URL` 을 다시 적고 `docker compose up -d --build` 를 실행하세요.
 

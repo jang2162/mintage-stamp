@@ -620,9 +620,10 @@ sillplate 의 인증과 조직이 나온 뒤에 한다.
 
 5~10단계
 
-- **DB 로그인을 compose 가 만들고 권한까지 준다.** 앱이 처음부터 권한이 적은 `mintage_app` 으로 뜬다. 그래서 비밀번호가 둘(`POSTGRES_PASSWORD`, `MINTAGE_APP_DB_PASSWORD`)이고 서비스가 넷(`grant` 가 더 있다)이다. 「Komodo 로 올린 서버에서 바꿀 것」 의 9번은 없어졌다. 마지막 순서는 `docs/ops/postgres-cutover.md` 다.
+- **DB 로그인을 compose 가 만들고 권한까지 준다.** 앱이 처음부터 권한이 적은 `mintage_app` 으로 뜬다. 로그인은 둘이지만 비밀번호는 `POSTGRES_PASSWORD` 하나를 함께 쓴다. 서비스가 넷(`grant` 가 더 있다)이다. 「Komodo 로 올린 서버에서 바꿀 것」 의 9번은 없어졌다. 마지막 순서는 `docs/ops/postgres-cutover.md` 다.
 - 이미지는 `migrate` 하나만 빌드한다.
-- `MINTAGE_PUBLIC_URL` 은 이름을 바꾸지 않고 `PUBLIC_URL` 을 더한다. 되돌릴 때 0.1.0 이 옛 이름을 읽는다.
+- compose 의 컨테이너 포트는 0.1.0 과 같은 8080 으로 남기고 `mintage` 에 `networks: [default]` 를 적는다. 쓰던 override 파일과 프록시를 고치지 않고 올라간다. 이미지의 기본값은 3000 이다.
+- **환경 변수는 이름 하나만 받는다(주인 결정, 2026-12-25).** `MINTAGE_PUBLIC_URL` 은 `PUBLIC_URL` 로 바뀌었고 옛 이름이 보이면 서버가 뜨지 않는다. 되돌릴 때는 옛 이름을 다시 적는다. 옛 API 주소를 1.0.0 까지 받는 것은 그대로다.
 - blob 은 SQLite 를 살핀 다음, DB 에 넣기 전에 잇는다. 걸리는 자료면 폴더에도 손대지 않는다. 코드는 1.0.0 에서 함께 지우도록 `sqlite-import/` 에 있다.
 - `migrate` 와 서버는 데이터 폴더에 쓸 수 없으면 DB 를 건드리기 전에 멈추고 `chown` 을 알려 준다.
 - 끊긴 작업은 서버가 뜰 때뿐 아니라 도는 동안에도 다시 넣는다. DB 가 끊겨 결과를 남기지 못한 작업이 재시작 전까지 `pending` 에 머물지 않게 한다. 1분을 기다린 뒤에 한다.

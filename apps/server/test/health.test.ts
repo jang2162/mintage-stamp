@@ -4,7 +4,7 @@ import { loadConfig } from '../src/config.ts'
 import { bareApp } from './bare-app.ts'
 import { rows, serverDb } from './pg.ts'
 
-const config = loadConfig({ MINTAGE_ADMIN_TOKEN: 'a'.repeat(32), MINTAGE_PUBLIC_URL: 'https://stamp.example.com' })
+const config = loadConfig({ MINTAGE_ADMIN_TOKEN: 'a'.repeat(32), PUBLIC_URL: 'https://stamp.example.com' })
 
 describe('GET /api/v1/health', () => {
   it('health is public and reports api level', async () => {

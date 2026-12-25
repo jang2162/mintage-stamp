@@ -65,10 +65,9 @@
 | 키 | 기본값 | 설명 |
 | --- | --- | --- |
 | `MINTAGE_ADMIN_TOKEN` | 필수 | 관리 토큰, 32자 이상. 비밀로 지키세요 |
-| `PUBLIC_URL` | 필수 | 사람과 에이전트가 쓰는 주소. 브라우저의 주소와 똑같아야 합니다. 옛 이름 `MINTAGE_PUBLIC_URL` 은 1.0.0 까지 됩니다 |
+| `PUBLIC_URL` | 필수 | 사람과 에이전트가 쓰는 주소. 브라우저의 주소와 똑같아야 합니다 |
 | `DATA_HOST_DIR` | 필수 | 그림 파일을 둘 호스트 디렉터리. 데이터베이스는 Docker 볼륨 `pgdata` 에 있습니다 |
-| `POSTGRES_PASSWORD` | 필수 | 데이터베이스 소유자의 비밀번호. 올리는 단계에서만 씁니다 |
-| `MINTAGE_APP_DB_PASSWORD` | 필수 | 서버가 쓰는 데이터베이스 로그인의 비밀번호 |
+| `POSTGRES_PASSWORD` | 필수 | 데이터베이스의 비밀번호 |
 | `MINTAGE_WORKERS` | `2` | 동시에 만드는 산출물 수, 1–8 |
 | `MINTAGE_PORT` | `8080` | 호스트에 여는 포트 |
 | `MINTAGE_TRUST_PROXY` | `0` | 리버스 프록시 뒤에서만 `1` 로 두세요. 로그인 제한이 `X-Forwarded-For` 의 마지막 주소를 씁니다 |

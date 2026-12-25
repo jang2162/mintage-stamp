@@ -25,8 +25,26 @@ describe('compose.yaml', () => {
   it('every value it takes is in .env.example or has a default', () => {
     const example = read('.env.example')
     const required = new Set([...compose.matchAll(/\$\{([A-Z0-9_]+):\?/g)].map((m) => m[1]!))
-    expect([...required].sort()).toEqual(['DATA_HOST_DIR', 'MINTAGE_ADMIN_TOKEN', 'MINTAGE_APP_DB_PASSWORD', 'POSTGRES_PASSWORD'])
+    expect([...required].sort()).toEqual(['DATA_HOST_DIR', 'MINTAGE_ADMIN_TOKEN', 'POSTGRES_PASSWORD', 'PUBLIC_URL'])
     for (const name of required) expect(example, name).toContain(name)
+  })
+
+  it('keeps the container port and the network that 0.1.0 override files and proxies rely on', () => {
+    const mintage = compose.slice(compose.indexOf('\n  mintage:'), compose.indexOf('\nconfigs:'))
+    expect(mintage).toMatch(/^ {6}PORT: 8080$/m)
+    // 호스트 쪽만 바꿀 수 있다.
+    expect(mintage.match(/^ {4}ports:\n((?: {6}- .*\n)+)/m)?.[1]).toBe("      - '${MINTAGE_PORT:-8080}:8080'\n")
+    // 적혀 있어야 override 의 `networks: [proxy]` 와 합쳐진다. 빠지면 postgres 를 못 찾는다.
+    expect(mintage).toMatch(/^ {4}networks:\n {6}- default$/m)
+  })
+
+  it('creates and uses the server login with the one password', () => {
+    // 로그인을 만드는 자리와 접속하는 자리가 다르면 서버가 인증에서 막힌다.
+    expect(compose).toContain('-v password="$$POSTGRES_PASSWORD"')
+    expect(new Set(compose.match(/(?<=^ +(?:PGPASSWORD|POSTGRES_PASSWORD): ).*/gm))).toEqual(
+      new Set(['${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}']),
+    )
+    expect(compose).not.toContain('APP_DB_PASSWORD')
   })
 
   it('never nests a required check inside a default', () => {
@@ -34,7 +52,7 @@ describe('compose.yaml', () => {
     expect(compose).not.toMatch(/\$\{[^}]*\$\{[^}]*\?/)
   })
 
-  it('migrate names PUBLIC_URL when neither name is set', async () => {
+  it('migrate names PUBLIC_URL when it is empty', async () => {
     const lines: string[] = []
     const env = { PUBLIC_URL: '', MINTAGE_ADMIN_TOKEN: 'a'.repeat(32), DATABASE_URL: 'postgres://x@127.0.0.1:1/x' }
     const code = await runCli(['migrate'], env, { out: (l) => void lines.push(l), err: (l) => void lines.push(l) })

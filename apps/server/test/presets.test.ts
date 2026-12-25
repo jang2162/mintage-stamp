@@ -35,7 +35,7 @@ const DEVICE_DEF = {
 type App = ReturnType<typeof createApp>
 
 async function setup() {
-  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: 'https://stamp.example.com' })
+  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, PUBLIC_URL: 'https://stamp.example.com' })
   const db = await serverDb()
   const blobs = new BlobStorage(mkdtempSync(join(tmpdir(), 'mintage-presets-')))
   // 시작하지 않은 큐: 작업 수를 그대로 셀 수 있다.

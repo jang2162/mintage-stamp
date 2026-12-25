@@ -13,7 +13,7 @@ let plain: ReturnType<typeof bareApp>
 function make(dir: string | undefined) {
   const config = loadConfig({
     MINTAGE_ADMIN_TOKEN: 'a'.repeat(32),
-    MINTAGE_PUBLIC_URL: 'https://a.example.test',
+    PUBLIC_URL: 'https://a.example.test',
     ...(dir ? { MINTAGE_WEB_DIR: dir } : {}),
   })
   return bareApp(config)

@@ -8,12 +8,12 @@ import { configFiles } from '../src/config-files.ts'
 
 const base = {
   MINTAGE_ADMIN_TOKEN: 'a'.repeat(32),
-  MINTAGE_PUBLIC_URL: 'https://stamp.example.com',
+  PUBLIC_URL: 'https://stamp.example.com',
 }
 
 describe('loadConfig', () => {
   it('config requires admin token and public url', () => {
-    expect(() => loadConfig({ MINTAGE_PUBLIC_URL: base.MINTAGE_PUBLIC_URL })).toThrow(/MINTAGE_ADMIN_TOKEN/)
+    expect(() => loadConfig({ PUBLIC_URL: base.PUBLIC_URL })).toThrow(/MINTAGE_ADMIN_TOKEN/)
     expect(() => loadConfig({ MINTAGE_ADMIN_TOKEN: base.MINTAGE_ADMIN_TOKEN })).toThrow(/PUBLIC_URL/)
     expect(() => loadConfig({})).toThrow(ConfigError)
   })
@@ -23,12 +23,12 @@ describe('loadConfig', () => {
   })
 
   it('public url trailing slash removed', () => {
-    const c = loadConfig({ ...base, MINTAGE_PUBLIC_URL: 'https://stamp.example.com//' })
+    const c = loadConfig({ ...base, PUBLIC_URL: 'https://stamp.example.com//' })
     expect(c.publicUrl).toBe('https://stamp.example.com')
   })
 
   it('rejects public url without http(s) scheme', () => {
-    expect(() => loadConfig({ ...base, MINTAGE_PUBLIC_URL: 'stamp.example.com' })).toThrow(/PUBLIC_URL/)
+    expect(() => loadConfig({ ...base, PUBLIC_URL: 'stamp.example.com' })).toThrow(/PUBLIC_URL/)
   })
 
   it('applies defaults', () => {
@@ -65,17 +65,19 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ...base, PORT: '0' })).toThrow(/PORT/)
   })
 
-  it('the new name wins and the old name warns', () => {
-    const warnings: string[] = []
-    expect(loadConfig(base, (m) => warnings.push(m)).publicUrl).toBe('https://stamp.example.com')
-    expect(warnings).toEqual([expect.stringContaining('MINTAGE_PUBLIC_URL')])
-    expect(loadConfig({ ...base, PUBLIC_URL: 'http://localhost:1' }).publicUrl).toBe('http://localhost:1')
-  })
-
-  it('an environment written for 0.1.0 still loads', () => {
+  it('empty optional values fall back to the defaults', () => {
     // compose 는 비운 선택 값을 빈 글자로 넘긴다.
     const c = loadConfig({ ...base, MINTAGE_TRUST_PROXY: '1', MINTAGE_WORKERS: '', PORT: '8080', MINTAGE_WEB_DIR: '/app/web' })
     expect(c).toMatchObject({ trustProxy: true, workers: 2, port: 8080, webDir: '/app/web' })
+  })
+
+  it('refuses a renamed variable and names the new one, together with every other problem', () => {
+    const old = { MINTAGE_ADMIN_TOKEN: base.MINTAGE_ADMIN_TOKEN, MINTAGE_PUBLIC_URL: 'https://a.example' }
+    expect(() => loadConfig(old)).toThrow('MINTAGE_PUBLIC_URL은 PUBLIC_URL로 바뀌었습니다')
+    // 새 이름이 함께 있어도 멈춘다. 둘 가운데 무엇을 쓰는지 짐작하게 두지 않는다.
+    expect(() => loadConfig({ ...base, ...old })).toThrow('MINTAGE_PUBLIC_URL은 PUBLIC_URL로 바뀌었습니다')
+    expect(() => loadConfig({ ...old, MINTAGE_WORKERS: '9' })).toThrow(/바뀌었습니다[\s\S]*MINTAGE_WORKERS/)
+    expect(loadConfig({ ...base, MINTAGE_PUBLIC_URL: '' }).publicUrl).toBe(base.PUBLIC_URL)
   })
 
   it('reports every problem at once and never prints the token', () => {

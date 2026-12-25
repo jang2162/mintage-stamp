@@ -38,7 +38,7 @@ const GENERATED = new TextEncoder().encode('generated-bytes')
 const TEMPLATE = JSON.parse(readFileSync(new URL('../../../packages/core/src/template/builtin/og-basic.json', import.meta.url), 'utf8'))
 
 async function setup() {
-  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: 'https://stamp.example.com' })
+  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, PUBLIC_URL: 'https://stamp.example.com' })
   const db = await serverDb()
   const blobs = new BlobStorage(mkdtempSync(join(tmpdir(), 'mintage-web-api-')))
   const queue = new JobQueue({

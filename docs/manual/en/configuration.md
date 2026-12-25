@@ -64,10 +64,9 @@ Set these in `.env` next to `compose.yaml`. Run `docker compose up -d --build --
 | Key | Default | Description |
 | --- | --- | --- |
 | `MINTAGE_ADMIN_TOKEN` | required | Admin token, 32 characters or more. Keep it secret |
-| `PUBLIC_URL` | required | Address that people and agents use. It must match the browser's address exactly. The old name `MINTAGE_PUBLIC_URL` works until 1.0.0 |
+| `PUBLIC_URL` | required | Address that people and agents use. It must match the browser's address exactly. |
 | `DATA_HOST_DIR` | required | Host directory for images. The database is in the Docker volume `pgdata` |
-| `POSTGRES_PASSWORD` | required | Password of the database owner. Only the upgrade steps use it |
-| `MINTAGE_APP_DB_PASSWORD` | required | Password of the server's own database login |
+| `POSTGRES_PASSWORD` | required | Password of the database |
 | `MINTAGE_WORKERS` | `2` | How many outputs render at the same time, 1–8 |
 | `MINTAGE_PORT` | `8080` | Port opened on the host |
 | `MINTAGE_TRUST_PROXY` | `0` | Set to `1` only behind a reverse proxy. The sign-in limit then uses the last address in `X-Forwarded-For` |

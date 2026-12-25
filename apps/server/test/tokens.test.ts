@@ -20,7 +20,7 @@ const B = 'proj-b'
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
 
 async function setup() {
-  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: 'https://stamp.example.com' })
+  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, PUBLIC_URL: 'https://stamp.example.com' })
   const db = await serverDb()
   const blobs = new BlobStorage(mkdtempSync(join(tmpdir(), 'mintage-tokens-')))
   const queue = new JobQueue({

@@ -16,7 +16,7 @@ const P = 'proj-a'
 const SELF = 'https://stamp.example.com'
 
 async function setup(env: Record<string, string> = {}) {
-  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: SELF, ...env })
+  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, PUBLIC_URL: SELF, ...env })
   const db = await serverDb()
   const blobs = new BlobStorage(mkdtempSync(join(tmpdir(), 'mintage-session-')))
   const queue = new JobQueue({ db, blobs, concurrency: 1, generate: async () => [] })
@@ -110,7 +110,7 @@ describe('web session login', () => {
 
   it('secure flag when PUBLIC_URL is https', async () => {
     expect((await (await setup()).login(ADMIN)).headers.get('set-cookie')).toMatch(/;\s*Secure/i)
-    const plain = await setup({ MINTAGE_PUBLIC_URL: 'http://localhost:8080' })
+    const plain = await setup({ PUBLIC_URL: 'http://localhost:8080' })
     expect((await plain.login(ADMIN)).headers.get('set-cookie')).not.toMatch(/Secure/i)
   })
 })
@@ -212,7 +212,7 @@ describe('cookie authentication', () => {
     const dataDir = mkdtempSync(join(tmpdir(), 'mintage-rotate-'))
     const { appUrl } = await testDb()
     const boot = (token: string) =>
-      start({ MINTAGE_ADMIN_TOKEN: token, MINTAGE_PUBLIC_URL: SELF, MINTAGE_DATA_DIR: dataDir, DATABASE_URL: appUrl }, { port: 0 })
+      start({ MINTAGE_ADMIN_TOKEN: token, PUBLIC_URL: SELF, MINTAGE_DATA_DIR: dataDir, DATABASE_URL: appUrl }, { port: 0 })
     vi.spyOn(console, 'log').mockImplementation(() => {})
     const loginAt = async (url: string, token: string) => {
       const res = await fetch(`${url}/api/v1/session`, {

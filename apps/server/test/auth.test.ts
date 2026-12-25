@@ -10,7 +10,7 @@ import { rows as sqlRows, serverDb } from './pg.ts'
 const ADMIN = 'a'.repeat(32)
 
 async function setup() {
-  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: 'https://stamp.example.com' })
+  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, PUBLIC_URL: 'https://stamp.example.com' })
   const db = await serverDb()
   const app = bareApp(config, db)
   // 시험 전용 라우트. 조직 확인을 거친 라우트처럼 기본 조직을 넣는다.
@@ -130,7 +130,7 @@ describe('scope matrix', () => {
 
 describe('createApp deps', () => {
   it('rejects a missing db instead of falling back to memory', async () => {
-    const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: 'https://stamp.example.com' })
+    const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, PUBLIC_URL: 'https://stamp.example.com' })
     // @ts-expect-error db 는 필수다
     expect(() => createApp({ config })).toThrow(/db/)
   })

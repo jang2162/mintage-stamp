@@ -12,7 +12,7 @@ export MINTAGE_ADMIN_TOKEN=fixture-admin-token-0123456789abcdef
 export MINTAGE_PORT="${MINTAGE_PORT:-18473}"
 export PUBLIC_URL="http://127.0.0.1:$MINTAGE_PORT"
 # 주소에 그대로 넣으면 깨지는 글자를 일부러 쓴다.
-export POSTGRES_PASSWORD='p@/:#x%7' MINTAGE_APP_DB_PASSWORD='q@/:#y%8'
+export POSTGRES_PASSWORD='p@/:#x%7'
 mkdir -p temp
 DATA_HOST_DIR="$(mktemp -d "$PWD/temp/image-check.XXXXXX")"
 export DATA_HOST_DIR

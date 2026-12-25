@@ -24,7 +24,7 @@ const EVIL_SVG = new TextEncoder().encode(
 )
 
 async function setup() {
-  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: ORIGIN })
+  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, PUBLIC_URL: ORIGIN })
   const db = await serverDb()
   const blobs = new BlobStorage(mkdtempSync(join(tmpdir(), 'mintage-blobhdr-')))
   const queue = new JobQueue({

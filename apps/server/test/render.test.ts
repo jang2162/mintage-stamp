@@ -65,7 +65,7 @@ afterEach(async () => {
 })
 
 async function setup(renderLimiter?: RenderLimiter) {
-  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: 'https://stamp.example.com' })
+  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, PUBLIC_URL: 'https://stamp.example.com' })
   const db = await serverDb()
   const blobs = new BlobStorage(mkdtempSync(join(tmpdir(), 'mintage-render-')))
   const queue = new JobQueue({ db, blobs, concurrency: 1 })

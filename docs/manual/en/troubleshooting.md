@@ -61,16 +61,17 @@ Find an error message, its cause and the fix. This page is for people using the 
 ### `password authentication failed`
 
 - **Cause:** a database password in `.env` was changed after the database volume was created. The volume keeps the first one.
-- **Fix:** put the old value back, or change the password in the database too. Use `postgres` instead of `mintage_app` for `POSTGRES_PASSWORD`:
+- **Fix:** put the old value back, or change the password in the database too. Two logins share it, so change both:
 
   ```bash
   docker compose exec postgres psql -U postgres -c '\password mintage_app'
+  docker compose exec postgres psql -U postgres -c '\password postgres'
   ```
 
 ### `getaddrinfo ENOTFOUND postgres`
 
-- **Cause:** an override file replaces the server's networks, so it cannot reach the database.
-- **Fix:** add `default` to the `networks` of `mintage` in that file.
+- **Cause:** an override file replaces the server's networks with `networks: !override`, so it cannot reach the database.
+- **Fix:** add `default` to that list, or remove `!override`.
 
 ### `migrate` says that `mintage.sqlite` changed or was already copied
 

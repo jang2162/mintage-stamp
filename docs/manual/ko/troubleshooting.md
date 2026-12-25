@@ -62,16 +62,17 @@
 ### `password authentication failed`
 
 - **원인:** 데이터베이스 볼륨을 만든 뒤에 `.env` 의 데이터베이스 비밀번호를 바꿨습니다. 볼륨에는 처음 값이 남아 있습니다.
-- **해결:** 옛 값으로 되돌리거나 데이터베이스의 비밀번호도 바꾸세요. `POSTGRES_PASSWORD` 면 `mintage_app` 대신 `postgres` 를 쓰세요.
+- **해결:** 옛 값으로 되돌리거나 데이터베이스의 비밀번호도 바꾸세요. 로그인 두 개가 함께 쓰는 값이니 둘 다 바꾸세요.
 
   ```bash
   docker compose exec postgres psql -U postgres -c '\password mintage_app'
+  docker compose exec postgres psql -U postgres -c '\password postgres'
   ```
 
 ### `getaddrinfo ENOTFOUND postgres`
 
-- **원인:** override 파일이 서버의 네트워크를 바꿔 데이터베이스에 닿지 못합니다.
-- **해결:** 그 파일에서 `mintage` 의 `networks` 에 `default` 를 더하세요.
+- **원인:** override 파일이 `networks: !override` 로 서버의 네트워크를 바꿔 데이터베이스에 닿지 못합니다.
+- **해결:** 그 목록에 `default` 를 더하거나 `!override` 를 지우세요.
 
 ### `migrate` 가 `mintage.sqlite` 가 변경됐거나 이미 가져온 적이 있다고 한다
 

@@ -20,7 +20,7 @@ const P = 'tote-notes'
 const HERO = `/api/v1/projects/${P}/templates/hero`
 
 async function setup() {
-  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: 'https://stamp.example.com' })
+  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, PUBLIC_URL: 'https://stamp.example.com' })
   const db = await serverDb()
   const blobs = new BlobStorage(mkdtempSync(join(tmpdir(), 'mintage-templates-')))
   // 시작하지 않은 큐: 작업이 돌지 않는다.

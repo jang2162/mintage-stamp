@@ -1,4 +1,4 @@
-import { checkConfig, ConfigError, coreBase, env, extendFragment, mergeFragments, publicConfig } from '@sillplate/config'
+import { checkConfig, ConfigError, coreBase, env, mergeFragments, publicConfig } from '@sillplate/config'
 import type { CheckResult, ConfigFragment, ConfigIssue } from '@sillplate/config'
 import { dbConfig } from '@sillplate/db'
 import { telemetryConfig } from '@sillplate/telemetry/config'
@@ -25,13 +25,14 @@ export type Config = {
 
 type Env = Record<string, string | undefined>
 
+/** 이름이 바뀐 변수(옛 이름 → 새 이름). 옛 이름은 받지 않고, 적혀 있으면 알리고 멈춘다. */
+const RENAMED: Record<string, string> = { MINTAGE_PUBLIC_URL: 'PUBLIC_URL' }
+
 /**
  * core 의 `TRUST_PROXY`(프록시 주소의 목록)는 뺀다. Hono 에는 이 목록을 읽을 곳이 없어 적어도 아무 일이 없는 변수가 된다.
  * 켜고 끄는 `MINTAGE_TRUST_PROXY` 를 그대로 쓴다.
  */
-const base = extendFragment((coreBase as z.ZodObject<Record<string, z.ZodType>>).omit({ TRUST_PROXY: true }), {
-  PUBLIC_URL: { aliases: ['MINTAGE_PUBLIC_URL'] },
-})
+const base = (coreBase as z.ZodObject<Record<string, z.ZodType>>).omit({ TRUST_PROXY: true })
 
 const serviceConfig = z.object({
   MINTAGE_ADMIN_TOKEN: env(z.string().min(32), {
@@ -57,10 +58,16 @@ export const schema: ConfigFragment = mergeFragments(allFragments, serviceConfig
 /** 설정을 검증한다. 틀린 값을 모두 모아 돌려준다. `database` 가 거짓이면 DB 의 변수는 보지 않는다(`sqlite check` 처럼 DB 가 필요 없는 명령). */
 export function check(source: Env, opts: { database: boolean } = { database: false }): CheckResult {
   const result = checkConfig({ core: opts.database ? allFragments : appFragments, service: serviceConfig, env: source })
-  if (source.DEPLOYMENT_MODE !== 'cloud') return result
+  const extra: ConfigIssue[] = Object.entries(RENAMED)
+    // compose 는 비운 값을 빈 글자로 넘긴다.
+    .filter(([old]) => source[old])
+    .map(([old, now]) => ({ key: old, message: `${old}은 ${now}로 바뀌었습니다. 이름을 바꾸고 다시 시작하세요.` }))
   // 조직 기능 없이 클라우드로 띄우면 모든 고객의 데이터가 기본 조직 하나에 모인다.
-  const issue: ConfigIssue = { key: 'DEPLOYMENT_MODE', message: '이 버전은 cloud를 지원하지 않습니다. selfhost로 설정하세요.' }
-  return { ok: false, issues: result.ok ? [issue] : [issue, ...result.issues], warnings: result.warnings }
+  if (source.DEPLOYMENT_MODE === 'cloud') {
+    extra.push({ key: 'DEPLOYMENT_MODE', message: '이 버전은 cloud를 지원하지 않습니다. selfhost로 설정하세요.' })
+  }
+  if (extra.length === 0) return result
+  return { ok: false, issues: [...extra, ...(result.ok ? [] : result.issues)], warnings: result.warnings }
 }
 
 type Values = z.output<typeof serviceConfig> & {

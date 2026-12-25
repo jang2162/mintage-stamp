@@ -45,4 +45,4 @@
 ## 1.0.0 에서 지우는 것
 
 - `apps/server/src/sqlite-import/` 와 `sqlite` 명령, 표본 `apps/server/test/fixtures/0.1.0`
-- 옛 주소(`legacyResource`)와 `{ error }` 모양, `MINTAGE_PUBLIC_URL`
+- 옛 주소(`legacyResource`)와 `{ error }` 모양

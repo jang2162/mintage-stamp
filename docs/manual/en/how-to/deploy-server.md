@@ -16,7 +16,7 @@ You need Docker with Compose 2.24.4 or later, Git, and an address that browsers 
    cp .env.example .env
    ```
 
-2. Fill in the five required values in `.env`. The [server settings](../configuration.md#server-settings) table explains each one.
+2. Fill in the four required values in `.env`. The [server settings](../configuration.md#server-settings) table explains each one.
 
    | Key | Value |
    | --- | --- |
@@ -24,7 +24,6 @@ You need Docker with Compose 2.24.4 or later, Git, and an address that browsers 
    | `PUBLIC_URL` | The address people open, such as `https://stamp.example.com` |
    | `DATA_HOST_DIR` | The host directory for images, such as `/srv/mintage-stamp` |
    | `POSTGRES_PASSWORD` | A database password, such as the output of `openssl rand -hex 24` |
-   | `MINTAGE_APP_DB_PASSWORD` | A second database password, different from the first |
 
 3. Load the values into your shell. Compose reads `.env` on its own, but the commands on this page need them too. Repeat this after you change `.env`:
 
@@ -61,7 +60,7 @@ Open the address in a browser and you see the web admin. Coding agents read `/ll
 
 ## Put it behind a reverse proxy
 
-Use a reverse proxy to serve the address over HTTPS. The proxy must forward to port `3000` of the container, or to `MINTAGE_PORT` on the host. Two settings matter:
+Use a reverse proxy to serve the address over HTTPS. The proxy must forward to port `8080` of the container, or to `MINTAGE_PORT` on the host. Two settings matter:
 
 - `PUBLIC_URL` must match the address in the browser exactly: scheme, host and port. If it differs, you can sign in to the web admin but every change is refused with `csrf`.
 - Set `MINTAGE_TRUST_PROXY=1`. The sign-in limit then counts failures per visitor instead of per proxy.
@@ -111,7 +110,7 @@ Run the last command after changing `.env` too. A running container keeps its ol
 
 The server renders again only the outputs that the new version changes. Rendering that was cut off by the restart starts over on its own. If you change the admin token, everyone must sign in to the web admin again.
 
-The two database passwords are fixed when the database volume is created. To change one later, see [Troubleshooting](../troubleshooting.md#password-authentication-failed).
+The database password is fixed when the database volume is created. To change it later, see [Troubleshooting](../troubleshooting.md#password-authentication-failed).
 
 ## Upgrade from 0.1.0
 
@@ -127,7 +126,7 @@ Version 0.1.0 kept everything in a SQLite file. Version 0.2.0 uses PostgreSQL an
    sudo cp -a "$DATA_HOST_DIR" "<BACKUP_DIR>"
    ```
 
-2. Get the new code. Add `POSTGRES_PASSWORD` and `MINTAGE_APP_DB_PASSWORD` to `.env`, and rename `MINTAGE_PUBLIC_URL` to `PUBLIC_URL`. The old name works until 1.0.0.
+2. Get the new code. Add `POSTGRES_PASSWORD` to `.env`, and rename `MINTAGE_PUBLIC_URL` to `PUBLIC_URL`. The old name is not read.
 
 3. Check the data without changing anything:
 
@@ -142,7 +141,7 @@ Version 0.1.0 kept everything in a SQLite file. Version 0.2.0 uses PostgreSQL an
    docker compose logs migrate
    ```
 
-If anything differs, the copy is undone and the server does not start. The old files are never changed. If a reverse proxy reaches the container directly, change its port from `8080` to `3000`.
+If anything differs, the copy is undone and the server does not start. The old files are never changed. You do not need to change a reverse proxy or an override file, except one that uses `networks: !override`. Add `default` to that list.
 
 To go back, stop the server, check out `v0.1.0`, set `MINTAGE_PUBLIC_URL` again and run `docker compose up -d --build`.
 

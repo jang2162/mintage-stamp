@@ -33,7 +33,7 @@ type Init = { token?: string | null; json?: unknown; bytes?: Uint8Array; headers
 
 /** 기본 조직에 모든 종류의 자료가 하나씩 있는 앱. params 는 라우트의 자리를 실제로 있는 것으로 채운다. */
 export async function seeded(over: Partial<AppDeps> = {}) {
-  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: 'https://stamp.example.com' })
+  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, PUBLIC_URL: 'https://stamp.example.com' })
   const db = await serverDb()
   const blobs = new BlobStorage(mkdtempSync(join(tmpdir(), 'mintage-seeded-')))
   const generate = async () => [{ name: 'out.png', bytes: PNG, contentType: 'image/png' }]
