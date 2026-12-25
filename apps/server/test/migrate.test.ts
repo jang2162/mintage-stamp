@@ -5,6 +5,9 @@ import { describe, expect, it } from 'vitest'
 import { assertMigrated, migrate, migrationStatus } from '../src/pg/migrate.ts'
 import { appPg, MODES, ownerPg, superPool, testDb } from './pg.ts'
 
+/** SQLite 가 없는 데이터 폴더. */
+const NONE = '/nonexistent'
+
 /** 조직과 상관없는 테이블. 새 테이블에 org_id 를 빠뜨리면 아래 시험이 실패한다. */
 const SERVER_TABLES = ['kysely_migration', 'kysely_migration_lock', 'meta', 'sessions', 'sqlite_import']
 const TENANT_TABLES = [
@@ -24,14 +27,14 @@ describe.each(MODES)('migrate (%s)', (mode) => {
   it('applies to an empty database once', async () => {
     const db = await testDb(mode, { migrated: false })
     const pg = ownerPg(db)
-    await expect(assertMigrated(pg)).rejects.toThrow(/mintage-server migrate/)
-    await migrate(pg, () => undefined)
+    await expect(assertMigrated(pg, NONE)).rejects.toThrow(/mintage-server migrate/)
+    await migrate(pg, NONE, () => undefined)
     expect(await getDbMode(pg.pool)).toBe(mode)
-    await assertMigrated(pg)
+    await assertMigrated(pg, NONE)
     const lines: string[] = []
-    await migrate(pg, (l) => lines.push(l))
+    await migrate(pg, NONE, (l) => lines.push(l))
     expect(lines).toContain('적용할 마이그레이션이 없습니다.')
-    expect(await migrationStatus(pg)).toMatchObject({ pending: [], ahead: [], servicePending: 0 })
+    expect(await migrationStatus(pg, NONE)).toMatchObject({ pending: [], ahead: [], servicePending: 0 })
   })
 
   it('refuses to start while only core is migrated', async () => {
@@ -39,8 +42,8 @@ describe.each(MODES)('migrate (%s)', (mode) => {
     // 서비스 마이그레이션 하나가 남은 것처럼 만든다.
     await superPool(db).query('DELETE FROM public.kysely_migration')
     const pg = appPg(db)
-    expect(await migrationStatus(pg)).toMatchObject({ pending: [], servicePending: 1 })
-    await expect(assertMigrated(pg)).rejects.toThrow(/mintage-server migrate/)
+    expect(await migrationStatus(pg, NONE)).toMatchObject({ pending: [], servicePending: 1 })
+    await expect(assertMigrated(pg, NONE)).rejects.toThrow(/mintage-server migrate/)
   })
 
   it('every table with org_id has forced row level security and the policy', async () => {

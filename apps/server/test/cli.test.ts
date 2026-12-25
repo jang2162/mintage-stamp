@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { runCli } from '../src/cli.ts'
+import { editSqlite, fixtureDir, snapshot } from './fixture-data.ts'
 import { testDb } from './pg.ts'
 
 const env = (url: string) => ({
@@ -45,5 +46,36 @@ describe('mintage-server', () => {
     const missing = await cli('migrate', { ...env(''), DATABASE_URL: undefined })
     expect(missing).toMatchObject({ code: 1, err: expect.stringContaining('DATABASE_URL') })
     expect(await cli('migrat', env(''))).toMatchObject({ code: 2, err: expect.stringContaining('사용법') })
+  })
+})
+
+describe('sqlite commands', () => {
+  it('check, migrate, compare', async () => {
+    const dir = fixtureDir()
+    const vars = { ...env((await testDb('roles', { migrated: false })).ownerUrl), MINTAGE_DATA_DIR: dir }
+    const before = snapshot(dir)
+    // DB 가 없어도 된다.
+    expect(await cli('sqlite check', { ...vars, DATABASE_URL: undefined })).toMatchObject({
+      code: 0,
+      err: '',
+      out: expect.stringContaining('가져올 수 있습니다.'),
+    })
+    expect(snapshot(dir)).toEqual(before)
+    expect(await cli('sqlite compare', vars)).toMatchObject({ code: 1, err: expect.stringContaining('migrate') })
+    expect(await cli('migrate status', vars)).toMatchObject({ out: expect.stringMatching(/서비스 남음: 2건[\s\S]*가져오기 전/) })
+    expect(await cli('migrate', vars)).toMatchObject({ code: 0, err: '', out: expect.stringContaining('모두 가져왔습니다') })
+    expect(await cli('sqlite compare', vars)).toMatchObject({ code: 0, out: expect.stringContaining('모두 일치합니다.') })
+    editSqlite(dir, `UPDATE projects SET created_at = '2030-01-01T00:00:00.000Z' WHERE slug = 'tote'`)
+    expect(await cli('sqlite compare', vars)).toMatchObject({
+      code: 1,
+      out: expect.stringMatching(/projects .*다름[\s\S]*1개 테이블이 다릅니다/),
+    })
+  })
+
+  it('check lists every problem', async () => {
+    const dir = fixtureDir()
+    editSqlite(dir, 'ALTER TABLE outputs DROP COLUMN files_fingerprint', 'DROP TABLE assets')
+    const result = await cli('sqlite check', { ...env('x'), MINTAGE_DATA_DIR: dir })
+    expect(result).toMatchObject({ code: 1, err: expect.stringMatching(/assets[\s\S]*files_fingerprint|files_fingerprint[\s\S]*assets/) })
   })
 })

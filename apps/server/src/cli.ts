@@ -1,12 +1,15 @@
 import { formatConfigCheck } from '@sillplate/config'
 import { getDbMode, MigrationError, MigrationPendingError } from '@sillplate/db'
 import type { DbMode } from '@sillplate/db'
-import { check, ConfigError, loadDatabaseConfig, schema } from './config.ts'
+import { check, ConfigError, loadConfig, loadDatabaseConfig, schema } from './config.ts'
 import type { DatabaseConfig } from './config.ts'
 import { serveUntilSignal } from './main.ts'
 import { openPg, openPgForMigration } from './pg/client.ts'
 import type { Pg } from './pg/client.ts'
 import { migrate, migrationStatus } from './pg/migrate.ts'
+import { compareWithSource, formatComparison, importState, SqliteImportError } from './sqlite-import/import.ts'
+import type { ImportState } from './sqlite-import/import.ts'
+import { hasSource, sourcePath, SqliteSource } from './sqlite-import/source.ts'
 
 type Env = Record<string, string | undefined>
 export type CliIo = { out(line: string): void; err(line: string): void }
@@ -15,7 +18,17 @@ const USAGE = `사용법: mintage-server [명령]
   serve           서버를 시작합니다(기본)
   migrate         DB 마이그레이션을 적용합니다
   migrate status  DB 모드와 남은 마이그레이션을 표시합니다
-  config check    설정을 검사하고 최종 값을 표시합니다`
+  config check    설정을 검사하고 최종 값을 표시합니다
+  sqlite check    0.1.0의 SQLite 데이터를 가져올 수 있는지 검사합니다(저장하지 않음)
+  sqlite compare  SQLite와 PostgreSQL의 데이터를 비교합니다(가져온 직후에만 일치)`
+
+const IMPORT_STATE: Record<ImportState, string> = {
+  none: '가져올 데이터 없음',
+  pending: '가져오기 전',
+  done: '가져옴',
+  changed: '가져온 뒤 SQLite가 변경됨',
+  lost: '가져온 적이 있지만 이 DB에 기록 없음',
+}
 
 const describeMode = (mode: DbMode | null): string => mode ?? '미정(마이그레이션 전)'
 
@@ -44,13 +57,45 @@ async function configCheck(env: Env, io: CliIo): Promise<number> {
 
 async function status(config: DatabaseConfig, io: CliIo): Promise<number> {
   return withPg(openPg(config), async (pg) => {
-    const { applied, pending, ahead, servicePending } = await migrationStatus(pg)
+    const { applied, pending, ahead, servicePending } = await migrationStatus(pg, config.dataDir)
     io.out(`DB 모드: ${describeMode(await getDbMode(pg.pool))}`)
     io.out(`core 적용: ${applied.length}건, 남음: ${pending.length}건`)
     io.out(`서비스 남음: ${servicePending ?? 0}건`)
+    io.out(`SQLite 데이터: ${IMPORT_STATE[await importState(pg, config.dataDir)]}`)
     if (ahead.length > 0) io.out(`이 버전에 없는 core 마이그레이션: ${ahead.map((m) => m.name).join(', ')}`)
     return 0
   })
+}
+
+/** PostgreSQL 에 연결하지 않는다. 옮기기 전에 서버를 멈추지 않고도 미리 볼 수 있다. */
+async function sqliteCheck(dataDir: string, io: CliIo): Promise<number> {
+  if (!hasSource(dataDir)) {
+    io.out(`${sourcePath(dataDir)}이 없습니다. 가져올 데이터가 없습니다.`)
+    return 0
+  }
+  const source = await SqliteSource.open(dataDir)
+  try {
+    const { problems, digests, missingBlobs } = source.check(dataDir)
+    for (const problem of problems) io.err(`- ${problem}`)
+    if (problems.length > 0) {
+      io.err(`가져올 수 없습니다. 문제 ${problems.length}개를 먼저 해결하세요.`)
+      return 1
+    }
+    for (const d of digests) io.out(`${d.table.padEnd(18)}${String(d.rows).padStart(7)}행  ${d.sha256.slice(0, 16)}`)
+    if (missingBlobs.length > 0) io.out(`경고: blobs 폴더에 없는 파일 ${missingBlobs.length}개: ${missingBlobs.slice(0, 10).join(', ')}`)
+    io.out('가져올 수 있습니다.')
+    return 0
+  } finally {
+    source.close()
+  }
+}
+
+async function sqliteCompare(config: DatabaseConfig, io: CliIo): Promise<number> {
+  const rows = await withPg(openPg(config), (pg) => compareWithSource(pg, config.dataDir))
+  for (const line of formatComparison(rows)) io.out(line)
+  const different = rows.filter((r) => !r.same).length
+  io.out(different === 0 ? '모두 일치합니다.' : `${different}개 테이블이 다릅니다. 서버를 시작한 뒤라면 정상입니다.`)
+  return different === 0 ? 0 : 1
 }
 
 /** 종료 코드: 성공 0, 설정이나 DB 오류 1, 사용법 오류 2. */
@@ -62,9 +107,15 @@ export async function runCli(args: string[], env: Env, io: CliIo): Promise<numbe
       case 'serve':
         await serveUntilSignal(env)
         return 0
-      case 'migrate':
-        await withPg(openPgForMigration(loadDatabaseConfig(env, warn)), (pg) => migrate(pg, io.out))
+      case 'migrate': {
+        const config = loadDatabaseConfig(env, warn)
+        await withPg(openPgForMigration(config), (pg) => migrate(pg, config.dataDir, io.out))
         return 0
+      }
+      case 'sqlite check':
+        return await sqliteCheck(loadConfig(env, warn).dataDir, io)
+      case 'sqlite compare':
+        return await sqliteCompare(loadDatabaseConfig(env, warn), io)
       case 'migrate status':
         return await status(loadDatabaseConfig(env, warn), io)
       case 'config check':
@@ -80,9 +131,9 @@ export async function runCli(args: string[], env: Env, io: CliIo): Promise<numbe
         return 2
     }
   } catch (e) {
-    // 앞의 셋은 고치는 방법을 담고 있고 비밀값은 담지 않는다.
-    const known = e instanceof ConfigError || e instanceof MigrationError || e instanceof MigrationPendingError
-    io.err(known ? e.message : `오류: ${e instanceof Error ? e.message : String(e)}`)
+    // 고치는 방법을 담고 있고 비밀값은 담지 않는 오류들이다.
+    const known = [ConfigError, MigrationError, MigrationPendingError, SqliteImportError].some((type) => e instanceof type)
+    io.err(known ? (e as Error).message : `오류: ${e instanceof Error ? e.message : String(e)}`)
     return 1
   }
 }

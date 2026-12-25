@@ -78,5 +78,5 @@ export type OrgDatabase = {
 export type ServerDatabase = {
   sessions: { id_hash: string; created_at: Time; expires_at: Time }
   meta: { key: string; value: string }
-  sqlite_import: { id: Generated<boolean>; digest: string; tables: ColumnType<unknown, string>; imported_at: Time }
+  sqlite_import: { id: Generated<boolean>; files: string; digest: string; tables: ColumnType<unknown, string>; imported_at: Time }
 }

@@ -149,9 +149,10 @@ CREATE TABLE public.meta (
   value text COLLATE "C" NOT NULL
 );
 
--- 많아야 한 줄이다. tables 는 테이블마다의 줄 수와 내용의 해시다.
+-- 많아야 한 줄이다. files 는 옮긴 파일 바이트의 해시, digest 는 조직 데이터의 내용의 해시, tables 는 테이블마다의 줄 수와 해시다.
 CREATE TABLE public.sqlite_import (
   id boolean PRIMARY KEY DEFAULT true CHECK (id),
+  files text COLLATE "C" NOT NULL,
   digest text COLLATE "C" NOT NULL,
   tables jsonb NOT NULL,
   imported_at timestamptz(3) NOT NULL
@@ -176,12 +177,13 @@ export const init: Migration = {
   async up(db: Kysely<unknown>): Promise<void> {
     await sql.raw(TABLES).execute(db)
     for (const table of TENANT_TABLES) await sql`SELECT core.enable_tenant_rls(${`public.${table}`}::regclass)`.execute(db)
-    // 옮긴 기록은 옮긴 줄과 같은 트랜잭션(withTenant)에서 남겨야 한다. single 모드에는 역할이 없다.
+    // SQLite 의 자료는 한 트랜잭션(withSystem)에서 모든 테이블에 넣고 비교하고 기록한다. single 모드에는 역할이 없다.
     await sql`
       DO $$
       BEGIN
         IF (SELECT mode FROM core.db_mode) = 'roles' THEN
-          GRANT INSERT ON public.sqlite_import TO app_user;
+          GRANT SELECT, INSERT ON public.sessions, public.meta, public.sqlite_import TO app_system;
+          GRANT UPDATE ON SEQUENCE public.jobs_id_seq, public.sources_seq_seq TO app_system;
         END IF;
       END
       $$`.execute(db)

@@ -39,6 +39,16 @@ const at = (url: string, database: string, login?: string): string => {
   return next.toString()
 }
 
+async function run(url: string, statements: string[]): Promise<void> {
+  const client = new pg.Client({ connectionString: url })
+  await client.connect()
+  try {
+    for (const s of statements) await client.query(s)
+  } finally {
+    await client.end()
+  }
+}
+
 /** 시험 전체에서 한 번 돈다. `TEST_DATABASE_URL`(슈퍼유저)이 있으면 컨테이너를 띄우지 않고 그 서버를 쓴다. */
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
   const given = process.env.TEST_DATABASE_URL
@@ -46,6 +56,8 @@ export default async function setup(project: TestProject): Promise<() => Promise
   findDocker()
   const server = await startPostgres()
   try {
+    // 버릴 컨테이너라 디스크에 내려쓰기를 기다리지 않는다. 시험마다 DB 를 만들고 지우는 시간이 크게 준다.
+    await run(server.url, ['ALTER SYSTEM SET fsync = off', 'ALTER SYSTEM SET full_page_writes = off', 'SELECT pg_reload_conf()'])
     await prepare(project, server.url)
   } catch (e) {
     await server.stop()
@@ -61,19 +73,10 @@ async function prepare(project: TestProject, adminUrl: string): Promise<() => Pr
   const singleRole = `mt_${id}_single`
   const templates = { roles: `mt_${id}_roles`, single: `mt_${id}_tpl_single` }
 
-  const run = async (url: string, statements: string[]): Promise<void> => {
-    const client = new pg.Client({ connectionString: url })
-    await client.connect()
-    try {
-      for (const s of statements) await client.query(s)
-    } finally {
-      await client.end()
-    }
-  }
   const migrated = async (url: string): Promise<void> => {
     const handle = openPgForMigration({ DATABASE_URL: url, DATABASE_POOL_MAX: 2, dataDir: '/nonexistent' })
     try {
-      await migrate(handle, () => undefined)
+      await migrate(handle, '/nonexistent', () => undefined)
     } finally {
       await handle.close()
     }

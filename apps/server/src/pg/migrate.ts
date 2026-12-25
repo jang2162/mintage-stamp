@@ -2,6 +2,7 @@ import { assertMigrationsApplied, coreDbSource, getMigrationStatus, runMigration
 import type { MigrationStatus, ServiceMigrator } from '@sillplate/db'
 import { Migrator } from 'kysely/migration'
 import type { Migration } from 'kysely/migration'
+import { assertUsable, importIfNeeded, importState } from '../sqlite-import/import.ts'
 import type { Pg } from './client.ts'
 import { init } from './migrations/0001-init.ts'
 
@@ -12,7 +13,10 @@ const migrations: Record<string, Migration> = {
   '0001-init': init,
 }
 
-function serviceMigrator(pg: Pg): ServiceMigrator {
+type Log = (line: string) => void
+
+/** 스키마 다음에 0.1.0 의 SQLite 를 옮긴다. 옮기지 않은 것도 남은 일로 세므로 그 전에는 서버가 뜨지 않는다. */
+function serviceMigrator(pg: Pg, dataDir: string, log: Log = () => undefined): ServiceMigrator {
   // 기록 테이블의 스키마는 한 번 정하면 바꾸지 않는다.
   const migrator = new Migrator({ db: pg.db, provider: { getMigrations: async () => migrations }, migrationTableSchema: 'public' })
   return {
@@ -20,21 +24,27 @@ function serviceMigrator(pg: Pg): ServiceMigrator {
     async migrate() {
       const { error } = await migrator.migrateToLatest()
       if (error) throw error
+      await importIfNeeded(pg, dataDir, log)
     },
-    pending: async () => (await migrator.getMigrations()).filter((m) => !m.executedAt).length,
+    async pending() {
+      const schema = (await migrator.getMigrations()).filter((m) => !m.executedAt).length
+      return schema + ((await importState(pg, dataDir)) === 'pending' ? 1 : 0)
+    },
   }
 }
 
-/** core, 서비스의 순서로 적용한다. 두 번 돌려도 된다. */
-export async function migrate(pg: Pg, log: (line: string) => void): Promise<void> {
-  await runMigrations({ pool: pg.pool, sources: SOURCES, service: serviceMigrator(pg), log })
+/** core, 서비스 스키마, SQLite 옮기기의 순서로 한다. 두 번 돌려도 된다. */
+export async function migrate(pg: Pg, dataDir: string, log: Log): Promise<void> {
+  await runMigrations({ pool: pg.pool, sources: SOURCES, service: serviceMigrator(pg, dataDir, log), log })
 }
 
-export function migrationStatus(pg: Pg): Promise<MigrationStatus> {
-  return getMigrationStatus({ pool: pg.pool, sources: SOURCES, service: serviceMigrator(pg) })
+export function migrationStatus(pg: Pg, dataDir: string): Promise<MigrationStatus> {
+  return getMigrationStatus({ pool: pg.pool, sources: SOURCES, service: serviceMigrator(pg, dataDir) })
 }
 
-/** 적용하지 않은 것이 있으면 할 명령을 담아 던진다. 서버를 시작하기 전에 부른다. */
-export async function assertMigrated(pg: Pg): Promise<void> {
-  await assertMigrationsApplied({ pool: pg.pool, sources: SOURCES, service: serviceMigrator(pg), command: 'mintage-server migrate' })
+/** 적용하거나 옮기지 않은 것이 있으면 할 일을 담아 던진다. 서버를 시작하기 전에 부른다. */
+export async function assertMigrated(pg: Pg, dataDir: string): Promise<void> {
+  const service = serviceMigrator(pg, dataDir)
+  await assertMigrationsApplied({ pool: pg.pool, sources: SOURCES, service, command: 'mintage-server migrate' })
+  assertUsable(await importState(pg, dataDir), dataDir)
 }
