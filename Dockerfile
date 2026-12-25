@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# 서버 이미지. TypeScript 는 빌드하지 않고 Node 의 타입 제거로 그대로 실행한다(node apps/server/src/main.ts).
+# 서버 이미지. TypeScript 는 빌드하지 않고 Node 의 타입 제거로 그대로 실행한다. 명령은 `mintage-server` 하나다(docker/mintage-server).
 # 웹 관리 화면만 Vite 로 빌드해 /app/web 에 담는다(MINTAGE_WEB_DIR).
 
 FROM node:24.21.0-bookworm-slim AS deps
@@ -28,18 +28,16 @@ RUN pnpm --filter @mintage/web build
 FROM node:24.21.0-bookworm-slim
 ENV NODE_ENV=production \
     MINTAGE_DATA_DIR=/data \
-    MINTAGE_WEB_DIR=/app/web \
-    PORT=8080
+    MINTAGE_WEB_DIR=/app/web
 WORKDIR /app
 COPY --from=deps /app ./
 COPY packages/core/src packages/core/src
-# schema.sql 은 실행 중에 import.meta.url 기준으로 읽으므로 src 전체를 싣는다.
 COPY apps/server/src apps/server/src
 COPY --from=web /app/apps/web/dist web
+COPY --chmod=755 docker/mintage-server /usr/local/bin/mintage-server
 RUN mkdir -p /data && chown node:node /data
 USER node
 VOLUME ["/data"]
-EXPOSE 8080
-HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+'/api/v1/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
-CMD ["node", "apps/server/src/main.ts"]
+EXPOSE 3000
+ENTRYPOINT ["mintage-server"]
+CMD ["serve"]

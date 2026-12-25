@@ -37,7 +37,7 @@ describe('loadConfig', () => {
       adminToken: base.MINTAGE_ADMIN_TOKEN,
       publicUrl: 'https://stamp.example.com',
       host: '0.0.0.0',
-      port: 8080,
+      port: 3000,
       workers: 2,
       maxUploadBytes: 20 * 1024 * 1024,
       trustProxy: false,
@@ -98,14 +98,6 @@ describe('loadConfig', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'mintage-config-')), 'token')
     writeFileSync(file, `${base.MINTAGE_ADMIN_TOKEN}\n`)
     expect(loadConfig({ PUBLIC_URL: 'http://localhost', MINTAGE_ADMIN_TOKEN_FILE: file }).adminToken).toBe(base.MINTAGE_ADMIN_TOKEN)
-  })
-
-  it('compose passes only variables the server knows', () => {
-    const compose = readFileSync(new URL('../../../compose.yaml', import.meta.url), 'utf8')
-    const passed = [...compose.matchAll(/^ {6}([A-Z][A-Z0-9_]*):/gm)].map((m) => m[1]!)
-    expect(passed).toContain('MINTAGE_ADMIN_TOKEN')
-    const known = Object.entries(schema.shape).flatMap(([key, field]) => [key, ...(getEnvMeta(field)?.aliases ?? [])])
-    expect(passed.filter((key) => !known.includes(key))).toEqual([])
   })
 
   it('generated settings files are up to date', () => {

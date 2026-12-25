@@ -5,7 +5,7 @@
 | `DEPLOYMENT_MODE` | 아니오 | `selfhost` | 아니오 | `deploymentMode` | 배포 형태(selfhost 또는 cloud). 실행 중에 바뀌지 않는다. |
 | `PUBLIC_URL` | 예 | - | 아니오 | `publicUrl` | 외부에서 접속하는 주소. 링크·쿠키·OIDC 콜백·웹훅 생성에 쓴다. |
 | `HOST` | 아니오 | `0.0.0.0` | 아니오 | 아니오 | 서버가 바인딩할 주소. |
-| `PORT` | 아니오 | `8080` (cloud: 3000) | 아니오 | 아니오 | 서버가 듣는 포트(1~65535). |
+| `PORT` | 아니오 | `3000` | 아니오 | 아니오 | 서버가 듣는 포트(1~65535). |
 | `LOG_LEVEL` | 아니오 | `info` | 아니오 | 아니오 | 로그 수준(fatal, error, warn, info, debug, trace). |
 | `LOG_FORMAT` | 아니오 | `json` | 아니오 | 아니오 | 로그 형식(json 또는 pretty). |
 | `TELEMETRY_DISABLED` | 아니오 | `false` | 아니오 | 아니오 | true면 익명 사용 통계 전송을 끈다. |

@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.2.0
+
+The server now uses PostgreSQL. Upgrade the server before the CLI: CLI 0.1.0 works with the new server, but the new CLI refuses a 0.1.0 server.
+
+### Upgrading the server
+
+Follow [Upgrade from 0.1.0](docs/manual/en/how-to/deploy-server.md#upgrade-from-010). The first start copies the SQLite data, compares every table and stops if anything differs. The old files are not changed.
+
+- Add `POSTGRES_PASSWORD` and `MINTAGE_APP_DB_PASSWORD` to `.env`.
+- Rename `MINTAGE_PUBLIC_URL` to `PUBLIC_URL`. The old name works until 1.0.0.
+- The container listens on port 3000 instead of 8080. The port on the host does not change.
+- Back up the database with `pg_dump` in addition to `DATA_HOST_DIR`.
+
+### Added
+
+- API paths under `/api/v1/orgs/default/…`. Lists answer `{ "data", "nextCursor" }` and errors answer `application/problem+json`.
+- `/health`, `/ready` and `/api/config`, structured logs, and OpenTelemetry traces when `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
+- `mintage-server` commands inside the image: `migrate`, `migrate status`, `config check`, `sqlite check` and `sqlite compare`.
+
+### Changed
+
+- The server connects to the database with a login that cannot bypass the separation between organizations. There is one organization for now.
+- Wrong settings are reported all at once.
+- Only one server can run on a database. A second one waits 60 seconds and stops.
+
+### Deprecated
+
+- The API paths without `orgs/default`. They keep their 0.1.0 answers until 1.0.0.
+
 ## 0.1.0 - 2026-12-25
 
 First version.

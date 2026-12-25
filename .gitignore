@@ -142,3 +142,6 @@ node_modules/
 /apps/cli/dist/
 # 웹 빌드(pnpm build:web 의 생성물)
 /apps/web/dist/
+
+# 서버에서 직접 쓰는 override. 서버마다 다르며 커밋하지 않는다
+/compose.override.yaml

@@ -5,7 +5,7 @@ import { startPostgres } from '@sillplate/testing'
 import pg from 'pg'
 import type { TestProject } from 'vitest/node'
 import { openPgForMigration } from '../src/pg/client.ts'
-import { migrate } from '../src/pg/migrate.ts'
+import { grantAppLogin, migrate } from '../src/pg/migrate.ts'
 
 export type TestPg = {
   /** 슈퍼유저 주소. */
@@ -38,6 +38,8 @@ const at = (url: string, database: string, login?: string): string => {
   if (login) next.username = next.password = login
   return next.toString()
 }
+
+const configOf = (url: string) => ({ DATABASE_URL: url, DATABASE_POOL_MAX: 2, MIGRATE_ON_START: false, dataDir: '/nonexistent' })
 
 async function run(url: string, statements: string[]): Promise<void> {
   const client = new pg.Client({ connectionString: url })
@@ -74,7 +76,7 @@ async function prepare(project: TestProject, adminUrl: string): Promise<() => Pr
   const templates = { roles: `mt_${id}_roles`, single: `mt_${id}_tpl_single` }
 
   const migrated = async (url: string): Promise<void> => {
-    const handle = openPgForMigration({ DATABASE_URL: url, DATABASE_POOL_MAX: 2, MIGRATE_ON_START: false, dataDir: '/nonexistent' })
+    const handle = openPgForMigration(configOf(url))
     try {
       await migrate(handle, '/nonexistent', () => undefined)
     } finally {
@@ -90,12 +92,9 @@ async function prepare(project: TestProject, adminUrl: string): Promise<() => Pr
   ])
   await migrated(at(adminUrl, templates.roles))
   await migrated(at(adminUrl, templates.single, singleRole))
-  // 운영자가 배포 문서대로 앱 전용 로그인에 줄 권한과 같다.
-  await run(at(adminUrl, templates.roles), [
-    `SELECT core.grant_app_login('${appRole}')`,
-    `GRANT SELECT ON public.kysely_migration, public.sqlite_import TO ${appRole}`,
-    `GRANT SELECT, INSERT, UPDATE, DELETE ON public.sessions, public.meta TO ${appRole}`,
-  ])
+  // compose 의 grant 서비스가 부르는 것과 같다.
+  const owner = openPgForMigration(configOf(at(adminUrl, templates.roles)))
+  await grantAppLogin(owner, appRole).finally(() => owner.close())
   project.provide('pg', { adminUrl, templates, appRole, singleRole })
 
   return async () => {

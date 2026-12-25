@@ -7,7 +7,7 @@ import { prepareDataDir } from './data-dir.ts'
 import { serveUntilSignal } from './main.ts'
 import { openPg, openPgForMigration } from './pg/client.ts'
 import type { Pg } from './pg/client.ts'
-import { migrate, migrationStatus } from './pg/migrate.ts'
+import { grantAppLogin, migrate, migrationStatus } from './pg/migrate.ts'
 import { compareWithSource, formatComparison, importState } from './sqlite-import/import.ts'
 import { SqliteImportError } from './sqlite-import/error.ts'
 import { corruptIn, missingIn } from './sqlite-import/relocate-blobs.ts'
@@ -21,6 +21,8 @@ const USAGE = `사용법: mintage-server [명령]
   serve           서버를 시작합니다(기본)
   migrate         DB 마이그레이션을 적용합니다
   migrate status  DB 모드와 남은 마이그레이션을 표시합니다
+  grant-app-login <로그인>
+                  서버 전용 DB 로그인에 필요한 권한을 부여합니다. migrate와 같은 DB 계정으로 실행합니다
   config check    설정을 검사하고 최종 값을 표시합니다
   sqlite check    0.1.0의 SQLite 데이터를 가져올 수 있는지 검사합니다(저장하지 않음)
   sqlite compare  SQLite와 PostgreSQL의 데이터를 비교합니다(가져온 직후에만 일치)
@@ -125,6 +127,12 @@ export async function runCli(args: string[], env: Env, io: CliIo): Promise<numbe
   const command = args.join(' ') || 'serve'
   const warn = (message: string) => io.err(`경고: ${message}`)
   try {
+    if (args[0] === 'grant-app-login' && args.length === 2) {
+      const login = args[1]!
+      await withPg(openPgForMigration(loadDatabaseConfig(env, warn)), (pg) => grantAppLogin(pg, login))
+      io.out(`DB 로그인 ${login}에 권한을 부여했습니다.`)
+      return 0
+    }
     switch (command) {
       case 'serve':
         await serveUntilSignal(env)

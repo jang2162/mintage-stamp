@@ -54,6 +54,15 @@ jobs:
       - *install
       - run: pnpm test
 
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *node
+      # 0.1.0 의 표본을 옮기며 뜨는 것까지 본다.
+      - run: sh scripts/image-check.sh
+
   package:
     runs-on: ubuntu-24.04
     timeout-minutes: 10

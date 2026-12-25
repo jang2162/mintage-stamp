@@ -4,7 +4,8 @@
 
 ## 배포 전에 사람이 정하거나 할 일
 
-- [ ] `docs/guides/deploy.md` 의 「0.1.0 이전에 만든 개발용 데이터」 절을 지운다 — 떠 있는 서버의 데이터가 `schema.sql` 과 같은지 확인한 뒤에.
+- [ ] **운영 서버를 0.2.0 으로 옮긴다.** 순서와 확인 목록은 `docs/ops/postgres-cutover.md`. 끝나면 그 문서를 지운다.
+- [ ] npm 의 0.2.0 은 서버를 옮긴 뒤에 태그를 민다. 새 CLI 는 0.1.0 서버에서 멈춘다.
 - [ ] GitHub 릴리스 점검 — About 을 `README.md` 의 한 줄 설명과 같게, npm 에서 설치해 보기, 라이트/다크 화면(`docs/guideline/public-docs/07-release-check.md`).
 - [ ] **`MINTAGE_TOKEN` 의 전달 범위를 정한다.** 지금은 `MINTAGE_TOKEN` 이 있으면 `mintage.json` 의 `server` 가 가리키는 어떤 호스트에도 그 토큰을 보낸다. CI 에서 `mintage.json` 을 바꾸는 PR 로 토큰을 빼낼 수 있는 경로다. 스펙이 정한 우선순위의 결과라 리뷰어가 판정하지 않았다. 사용자 문서 「Connect a repository」 의 CI 절에는 경고를 적었다. 토큰을 허용된 origin 에만 보내는 설정을 둘지 정한다.
 
@@ -45,14 +46,13 @@
 품질·일관성 수준이다.
 
 - [ ] CLI pull 테스트 스텁이 `/blobs/<hash>` 로 끝나는 모든 URL 을 받아, 전역 라우트로 회귀해도 못 잡는다(`apps/cli/test/pull.test.ts`).
-- [ ] `routes/tokens.ts` 의 `@mintage/core` 이중 import, 응답의 `project` 를 `row.project` 로.
+- [ ] `routes/tokens.ts` 응답의 `project` 를 `row.project` 로.
 - [ ] `touch`(마지막 사용 시각)가 `existingProject` 404 검사보다 먼저 돈다.
 - [ ] 로그인 제한기가 실패마다 모든 IP 키를 훑는다 — O(#IP).
 - [ ] 로그인 제한의 check-then-act 경쟁으로 같은 IP 가 몇 번 더 시도할 수 있다. 관리 토큰 엔트로피가 커서 실해는 없다.
-- [ ] 쿠키 인증 요청마다 만료 세션 `DELETE` 를 돈다.
 - [ ] 세션 테스트 공백: 쿠키 `HEAD` 의 CSRF 면제, 쿠키 `DELETE`·`POST` 의 CSRF 검사, 잘못된 로그인 본문이 제한에 세지 않음.
 - [ ] `usersByTemplate` 이 전개 규칙을 다시 구현하며 `kind` 가드를 빠뜨려 화면 표시만 어긋난다.
-- [ ] 읽기 라우트가 `writeDeps` 를 부른다, 잘못된 템플릿 이름이 GET 404·PUT 400 으로 갈린다.
+- [ ] 잘못된 템플릿 이름이 GET 404·PUT 400 으로 갈린다.
 - [ ] 번들 글꼴 `hash` 가 llms·`FontInfo` 에 「null 일 수 있음」 으로 적혀 있다.
 - [ ] 자리 지우기 테스트 이름이 「requeues」 인데 실패만 단언한다, `info` 매핑 중복, `GET /projects/:p` 의 닿지 않는 404 분기.
 - [ ] 정확히 `/api` 인 경로가 SPA 폴백으로 200 index.html 을 받는다.
@@ -107,11 +107,10 @@
 - [ ] `writeAndReconcile` 의 쓰지 않는 반환값, 저장 한 번에 `parseProjectConfig` 두 번.
 - [ ] 인코딩된 `custom%2F<name>` 쓰기가 「내장」 405 메시지를 받는다. `usedBy` 가 모든 프로젝트 설정을 파싱한다(자체 호스팅 규모에선 문제 없음).
 
-- [ ] 첫 배포 전에 `SCHEMA_VERSION` 을 올리고 이전 규칙을 정한다. 계획 3 이전 개발 DB 는 `project_configs` 가 없어 설정 라우트가 500 이다 — 데이터 디렉터리를 지우고 다시 띄운다.
 
 ### 테스트·도구
 
-- [ ] 계획 4 테스트 빈틈: 동시 저장(동기 트랜잭션이라 구조로 보장), 없는 프리셋에 If-Match, `preset put` 405·`preset get` 404 CLI, 자리표시자 오류 실서버 테스트가 옛 파일 존재를 직접 단언하지 않음, 제안 경로 테스트가 합성 데이터만 씀.
+- [ ] 계획 4 테스트 빈틈: 없는 프리셋에 If-Match, `preset put` 405·`preset get` 404 CLI, 자리표시자 오류 실서버 테스트가 옛 파일 존재를 직접 단언하지 않음, 제안 경로 테스트가 합성 데이터만 씀.
 - [ ] 실서버 describe 의 30초 타임아웃은 부하가 높을 때 5초를 넘겨서 늘린 값이다. 느린 원인이 생기면 다시 본다.
 
 - [ ] 테스트 임시 디렉터리 정리, 403/404 메시지 단언, login 경로 커버리지.

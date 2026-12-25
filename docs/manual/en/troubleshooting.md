@@ -43,8 +43,8 @@ Find an error message, its cause and the fix. This page is for people using the 
 
 ### Sign-in works but every change fails with `csrf`
 
-- **Cause:** `MINTAGE_PUBLIC_URL` differs from the address in the browser, often `http` instead of `https`.
-- **Fix:** set it to the exact address, then run `docker compose up -d --build`.
+- **Cause:** `PUBLIC_URL` differs from the address in the browser, often `http` instead of `https`.
+- **Fix:** set it to the exact address, then run `docker compose up -d --build --wait`.
 
 ### Sign-in fails with `too_many_attempts`
 
@@ -53,12 +53,31 @@ Find an error message, its cause and the fix. This page is for people using the 
 
 ## Server
 
-### The container stops with `ConfigError: MINTAGE_DATA_DIR`
+### `migrate` stops with `MINTAGE_DATA_DIR: /data 에 쓸 수 없다`
 
 - **Cause:** the container's user cannot write to the data directory.
-- **Fix:** run `sudo chown 1000:1000 "$DATA_HOST_DIR"` and start again.
+- **Fix:** run `sudo chown -R 1000:1000 "$DATA_HOST_DIR"` and start again.
 
-### The container stops with `ConfigError: MINTAGE_ADMIN_TOKEN`
+### `password authentication failed`
+
+- **Cause:** a database password in `.env` was changed after the database volume was created. The volume keeps the first one.
+- **Fix:** put the old value back, or change the password in the database too. Use `postgres` instead of `mintage_app` for `POSTGRES_PASSWORD`:
+
+  ```bash
+  docker compose exec postgres psql -U postgres -c '\password mintage_app'
+  ```
+
+### `getaddrinfo ENOTFOUND postgres`
+
+- **Cause:** an override file replaces the server's networks, so it cannot reach the database.
+- **Fix:** add `default` to the `networks` of `mintage` in that file.
+
+### `migrate` says that `mintage.sqlite` changed or was already copied
+
+- **Cause:** a 0.1.0 server ran again after the upgrade, or the database volume was lost. The server does not guess which data is right.
+- **Fix:** follow the choices in the message. Back up both the database and the data directory first.
+
+### `migrate` stops and names `MINTAGE_ADMIN_TOKEN`
 
 - **Cause:** the admin token is shorter than 32 characters.
 - **Fix:** set a longer one, such as the output of `openssl rand -base64 48`.

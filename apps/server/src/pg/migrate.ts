@@ -1,5 +1,6 @@
 import { assertMigrationsApplied, coreDbSource, getMigrationStatus, runMigrations } from '@sillplate/db'
 import type { MigrationStatus, ServiceMigrator } from '@sillplate/db'
+import { sql } from 'kysely'
 import { Migrator } from 'kysely/migration'
 import type { Migration } from 'kysely/migration'
 import { assertUsable, importIfNeeded, importState } from '../sqlite-import/import.ts'
@@ -58,4 +59,18 @@ export async function assertMigrated(pg: Pg, dataDir: string): Promise<void> {
 export async function schemaPending(pg: Pg): Promise<number> {
   const { pending } = await getMigrationStatus({ pool: pg.pool, sources: SOURCES })
   return pending.length + (await countPending(migratorOf(pg)))
+}
+
+/**
+ * 서버(`serve`) 전용 DB 로그인에 필요한 권한만 준다. `migrate` 를 돌린 로그인으로 부르고, 로그인은 미리 만들어 둔다.
+ * 조직 테이블은 주지 않는다. `withTenant` 를 빠뜨린 질의가 권한 오류로 드러나야 한다.
+ */
+export async function grantAppLogin({ db }: Pg, login: string): Promise<void> {
+  const role = sql.id(login)
+  await db.transaction().execute(async (trx) => {
+    await sql`SELECT core.grant_app_login(${sql.lit(`"${login.replaceAll('"', '""')}"`)}::regrole)`.execute(trx)
+    // 시작할 때와 /ready 에서 남은 마이그레이션과 옮긴 기록을 읽는다.
+    await sql`GRANT SELECT ON public.kysely_migration, public.sqlite_import TO ${role}`.execute(trx)
+    await sql`GRANT SELECT, INSERT, UPDATE, DELETE ON public.sessions, public.meta TO ${role}`.execute(trx)
+  })
 }

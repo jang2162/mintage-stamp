@@ -608,13 +608,37 @@ sillplate 의 인증과 조직이 나온 뒤에 한다.
 
 ## 구현하며 달라진 것
 
-0~4단계를 만들며 바꾼 것이다. 위의 본문과 다르면 여기가 맞다.
+단계를 만들며 바꾼 것이다. 위의 본문과 다르면 여기가 맞다.
 
 - **SQLite 를 옮기는 트랜잭션은 `withTenant` 가 아니라 `withSystem` 이다.** 세션과 서버의 상태 값까지 12개 테이블을 한 트랜잭션에 담는다. 그래야 하나라도 다를 때 PostgreSQL 이 정말로 빈 채로 남는다. 첫 마이그레이션이 `app_system` 에 필요한 권한을 준다.
 - 그래서 `withSystem` 을 부르는 파일은 둘이다: `system.ts` 와 `sqlite-import/import.ts`. 시험이 이 목록을 지킨다.
 - 원본이 바뀌었는지는 두 단계로 본다. 파일 바이트의 해시가 같으면 그대로고, 다르면 내용의 해시를 비교한다. 도구로 열어 보기만 한 것은 바뀐 것으로 치지 않는다.
 - `mintage-server sqlite check` 는 PostgreSQL 에 연결하지 않는다. DB 를 준비하기 전에 미리 볼 수 있다. 가리키는 blob 이 없는 것도 이때 경고한다.
-- 포트의 기본값은 10단계까지 8080 이다. 이미지와 함께 바꿔야 개발 환경이 중간에 어긋나지 않는다.
 - 서버는 5단계까지 SQLite 로 돌므로 `DATABASE_URL` 없이도 뜬다. 옮기지 않았거나 SQLite 가 바뀌었을 때 시작을 막는 `assertMigrated` 는 만들어 시험했고, `serve` 가 부르는 것은 5단계다.
 - 만료된 세션은 확인할 때마다가 아니라 로그인할 때 지운다. 확인은 읽기만 한다.
 - `docs/ops/postgres-cutover.md` 는 3단계에서 만들었다. 맨 앞이 옮긴 날의 확인 목록과 백업의 순서다.
+
+5~10단계
+
+- **DB 로그인을 compose 가 만들고 권한까지 준다.** 앱이 처음부터 권한이 적은 `mintage_app` 으로 뜬다. 그래서 비밀번호가 둘(`POSTGRES_PASSWORD`, `MINTAGE_APP_DB_PASSWORD`)이고 서비스가 넷(`grant` 가 더 있다)이다. 「Komodo 로 올린 서버에서 바꿀 것」 의 9번은 없어졌다. 마지막 순서는 `docs/ops/postgres-cutover.md` 다.
+- 이미지는 `migrate` 하나만 빌드한다.
+- `MINTAGE_PUBLIC_URL` 은 이름을 바꾸지 않고 `PUBLIC_URL` 을 더한다. 되돌릴 때 0.1.0 이 옛 이름을 읽는다.
+- blob 은 SQLite 를 살핀 다음, DB 에 넣기 전에 잇는다. 걸리는 자료면 폴더에도 손대지 않는다. 코드는 1.0.0 에서 함께 지우도록 `sqlite-import/` 에 있다.
+- `migrate` 와 서버는 데이터 폴더에 쓸 수 없으면 DB 를 건드리기 전에 멈추고 `chown` 을 알려 준다.
+- 끊긴 작업은 서버가 뜰 때뿐 아니라 도는 동안에도 다시 넣는다. DB 가 끊겨 결과를 남기지 못한 작업이 재시작 전까지 `pending` 에 머물지 않게 한다. 1분을 기다린 뒤에 한다.
+- 조직에 닿는 길의 이름은 `c.get('tenant')` 가 아니라 `c.get('org')` 다. `Tenant` 에 파일 저장소를 더한 것이다.
+- `/ready` 는 요청의 풀이 아닌 자기 연결 둘을 쓴다. SQLite 가 바뀌었는지는 시작할 때만 본다. 파일 전체를 읽는 일이라 5초마다 할 수 없다.
+- 웹과 CLI 는 오류를 core 의 `readApiError` 로 읽어 옛 모양과 같은 값으로 다룬다. 그래서 오류를 읽는 화면은 고치지 않았다.
+- `packages/core` 와 `apps/web` 의 버전은 0.1.0 그대로다. 밖에 나가지 않는 값이다.
+
+sillplate 에 필요한 것으로 더한 것
+
+| # | 필요한 것 | 까닭 | 그때까지의 길 |
+| --- | --- | --- | --- |
+| 9 | `errorToProblem` 이나 `HTTPException` 을 옮기는 함수를 `@sillplate/http` 에서 내보내기 | 옛 주소와 새 주소의 오류 모양을 고르려면 `mountCore` 의 `onError` 를 바꿔야 한다. 그러면 프레임워크 오류를 옮기는 규칙을 앱이 다시 쓴다 | 4xx 를 `bad_request` 로 직접 옮긴다 |
+| 10 | 상태 확인 전용 연결을 만드는 도우미 | `dbReadiness` 에 요청의 풀을 주면 풀이 가득 찼을 때 준비되지 않은 것으로 답한다. 저장소마다 짧은 제한의 풀을 따로 만든다 | `openProbe` 를 직접 쓴다 |
+| 11 | 서비스 마이그레이션의 남은 수를 `dbReadiness` 가 받기 | core 의 것만 본다. 서비스의 것이 남아도 준비됐다고 답한다 | `/ready` 의 `migrations` 를 직접 만든다 |
+| 12 | 앱 로그인에 줄 권한의 목록을 넘기는 `grantAppLogin` | 6번의 compose 구성을 두 저장소가 같은 모양으로 만들었다. 권한을 주는 명령도 거의 같다 | 저장소마다 `grant-app-login` 을 만든다 |
+| 13 | 로거가 `err` 밖의 자리에 든 Error 를 풀기 | pino 는 빈 객체로 남긴다. 오류 둘을 함께 남기면 하나를 잃는다 | `log.ts` 에서 바꿔 넘긴다 |
+
+6번은 compose 의 `configs` 와 `grant` 서비스로 풀었다. sillplate 의 배포 본보기에 넣을 만하다.

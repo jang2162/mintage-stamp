@@ -31,8 +31,6 @@ type Env = Record<string, string | undefined>
  */
 const base = extendFragment((coreBase as z.ZodObject<Record<string, z.ZodType>>).omit({ TRUST_PROXY: true }), {
   PUBLIC_URL: { aliases: ['MINTAGE_PUBLIC_URL'] },
-  // 이미지의 포트를 3000 으로 바꿀 때 함께 없앤다.
-  PORT: { selfhostDefault: '8080' },
 })
 
 const serviceConfig = z.object({

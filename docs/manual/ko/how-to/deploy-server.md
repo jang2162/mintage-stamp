@@ -1,13 +1,13 @@
-<!-- source: docs/manual/en/how-to/deploy-server.md @ v0.1.0 -->
+<!-- source: docs/manual/en/how-to/deploy-server.md @ v0.2.0 -->
 # 서버 배포하기
 
 Docker 로 mintage-stamp 서버를 띄우고, 갱신하고, 백업합니다. 서버를 운영하는 사람을 위한 문서입니다.
 
-서버는 컨테이너 하나입니다. 이미지는 이 저장소의 코드로 빌드하고, 데이터는 모두 호스트의 디렉터리 하나에 들어갑니다.
+서버는 컨테이너 하나이고 그 옆에 PostgreSQL 컨테이너가 있습니다. 이미지는 이 저장소의 코드로 빌드합니다. 그림 파일은 호스트의 디렉터리 하나에, 데이터베이스는 Docker 볼륨에 들어갑니다.
 
 ## 준비하기
 
-Compose 플러그인이 있는 Docker 와 Git, 그리고 브라우저와 CLI 가 닿을 수 있는 주소가 필요합니다.
+Compose 2.24.4 이상이 있는 Docker 와 Git, 그리고 브라우저와 CLI 가 닿을 수 있는 주소가 필요합니다.
 
 1. 코드를 받고 설정 파일을 만드세요.
 
@@ -17,13 +17,15 @@ Compose 플러그인이 있는 Docker 와 Git, 그리고 브라우저와 CLI 가
    cp .env.example .env
    ```
 
-2. `.env` 에 필수 값 세 개를 채우세요. 각 값의 설명은 [서버 설정](../configuration.md#서버-설정) 표에 있습니다.
+2. `.env` 에 필수 값 다섯 개를 채우세요. 각 값의 설명은 [서버 설정](../configuration.md#서버-설정) 표에 있습니다.
 
    | 키 | 값 |
    | --- | --- |
    | `MINTAGE_ADMIN_TOKEN` | 32자 이상의 비밀 값. 예: `openssl rand -base64 48` 의 출력 |
-   | `MINTAGE_PUBLIC_URL` | 사람이 여는 주소. 예: `https://stamp.example.com` |
-   | `DATA_HOST_DIR` | 데이터베이스와 이미지를 둘 호스트 디렉터리. 예: `/srv/mintage-stamp` |
+   | `PUBLIC_URL` | 사람이 여는 주소. 예: `https://stamp.example.com` |
+   | `DATA_HOST_DIR` | 그림 파일을 둘 호스트 디렉터리. 예: `/srv/mintage-stamp` |
+   | `POSTGRES_PASSWORD` | 데이터베이스 비밀번호. 예: `openssl rand -hex 24` 의 출력 |
+   | `MINTAGE_APP_DB_PASSWORD` | 두 번째 데이터베이스 비밀번호. 앞의 것과 다르게 정하세요 |
 
 3. 값을 셸로 불러오세요. Compose 는 `.env` 를 스스로 읽지만, 이 문서의 명령에도 그 값이 필요합니다. `.env` 를 고치면 다시 하세요.
 
@@ -41,26 +43,28 @@ Compose 플러그인이 있는 Docker 와 Git, 그리고 브라우저와 CLI 가
 ## 실행하고 확인하기
 
 ```bash
-docker compose up -d --build
+docker compose up -d --build --wait
 ```
 
-`docker compose ps` 에 `healthy` 가 보이면 기동이 끝난 것입니다. 상태 주소는 토큰 없이 열립니다.
+서버가 준비되면 명령이 끝납니다. 보조 컨테이너 `migrate` 와 `grant` 는 데이터베이스를 준비하고 멈춥니다. 상태 주소는 토큰 없이 열립니다.
 
 ```bash
-curl -s "$MINTAGE_PUBLIC_URL/api/v1/health"
+curl -s "$PUBLIC_URL/ready"
 ```
 
 ```json
-{"ok":true,"version":"0.1.0","api":1,"core":"0.1.0","renderer":"2"}
+{"status":"ready","checks":{"db":"ok","migrations":"ok"}}
 ```
+
+데이터베이스에 닿지 못하면 `/ready` 는 503 으로 답합니다. `/health` 는 프로세스가 살아 있는지만 알립니다.
 
 브라우저로 주소를 열면 웹 관리 화면이 보입니다. 코딩 에이전트는 같은 주소의 `/llms.txt` 를 읽습니다.
 
 ## 리버스 프록시 뒤에 두기
 
-HTTPS 로 열려면 리버스 프록시를 쓰세요. 설정 두 개가 중요합니다.
+HTTPS 로 열려면 리버스 프록시를 쓰세요. 프록시는 컨테이너의 `3000` 포트나 호스트의 `MINTAGE_PORT` 로 넘겨야 합니다. 설정 두 개가 중요합니다.
 
-- `MINTAGE_PUBLIC_URL` 은 브라우저의 주소와 스킴·호스트·포트까지 똑같아야 합니다. 다르면 웹 관리 화면에 로그인은 되지만 모든 변경이 `csrf` 로 거부됩니다.
+- `PUBLIC_URL` 은 브라우저의 주소와 스킴·호스트·포트까지 똑같아야 합니다. 다르면 웹 관리 화면에 로그인은 되지만 모든 변경이 `csrf` 로 거부됩니다.
 - `MINTAGE_TRUST_PROXY=1` 로 두세요. 그래야 로그인 실패를 프록시가 아니라 방문자별로 셉니다.
 
 > [!WARNING]
@@ -78,7 +82,7 @@ HTTPS 로 열려면 리버스 프록시를 쓰세요. 설정 두 개가 중요�
 토큰은 웹 관리 화면의 **토큰** 화면이나 API 로 발급하세요.
 
 ```bash
-curl -s -X POST "$MINTAGE_PUBLIC_URL/api/v1/tokens" \
+curl -s -X POST "$PUBLIC_URL/api/v1/tokens" \
   -H "Authorization: Bearer $MINTAGE_ADMIN_TOKEN" \
   -H 'content-type: application/json' \
   -d '{"name":"first","scope":"push"}'
@@ -96,25 +100,74 @@ curl -s -X POST "$MINTAGE_PUBLIC_URL/api/v1/tokens" \
 
 ## 갱신하거나 설정 바꾸기
 
-새 코드를 받고 다시 빌드해 띄우세요.
+새 코드를 받고, 서버를 멈춘 뒤, 다시 빌드해 띄우세요.
 
 ```bash
 git pull
-docker compose up -d --build
+docker compose stop mintage
+docker compose up -d --build --wait
 ```
 
-`.env` 를 바꾼 뒤에도 둘째 명령을 실행하세요. 떠 있는 컨테이너는 옛 값을 씁니다.
+`.env` 를 바꾼 뒤에도 마지막 명령을 실행하세요. 떠 있는 컨테이너는 옛 값을 씁니다.
 
 서버는 새 판 때문에 달라지는 산출물만 다시 만듭니다. 재시작으로 끊긴 생성은 스스로 다시 시작합니다. 관리 토큰을 바꾸면 모두 웹 관리 화면에 다시 로그인해야 합니다.
 
+데이터베이스 비밀번호 두 개는 데이터베이스 볼륨을 만들 때 정해집니다. 나중에 바꾸려면 [문제 해결](../troubleshooting.md#password-authentication-failed)을 보세요.
+
+## 0.1.0 에서 올리기
+
+0.1.0 은 모든 것을 SQLite 파일에 두었습니다. 0.2.0 은 PostgreSQL 을 쓰고, 처음 뜰 때 데이터를 옮깁니다. 토큰, 로그인, 주소는 그대로 쓸 수 있고 CLI 0.1.0 도 새 서버에서 됩니다.
+
+> [!WARNING]
+> 0.1.0 으로 되돌릴 수 있지만, 올린 뒤에 바꾼 것은 옛 데이터에 없습니다. 올린 날에 서버를 확인하세요.
+
+1. 서버를 멈추고 데이터 디렉터리를 다른 디스크에 복사하세요.
+
+   ```bash
+   docker compose stop
+   sudo cp -a "$DATA_HOST_DIR" "<BACKUP_DIR>"
+   ```
+
+2. 새 코드를 받으세요. `.env` 에 `POSTGRES_PASSWORD` 와 `MINTAGE_APP_DB_PASSWORD` 를 더하고, `MINTAGE_PUBLIC_URL` 의 이름을 `PUBLIC_URL` 로 바꾸세요. 옛 이름은 1.0.0 까지 됩니다.
+
+3. 아무것도 바꾸지 않고 데이터를 검사하세요.
+
+   ```bash
+   docker compose run --rm --no-deps --build migrate sqlite check
+   ```
+
+4. 띄운 뒤 옮긴 결과를 보세요. 테이블 12개가 모두 `일치` 로 끝나야 합니다.
+
+   ```bash
+   docker compose up -d --build --wait
+   docker compose logs migrate
+   ```
+
+하나라도 다르면 옮긴 것을 되돌리고 서버는 뜨지 않습니다. 옛 파일은 고치지 않습니다. 리버스 프록시가 컨테이너에 바로 닿는다면 포트를 `8080` 에서 `3000` 으로 바꾸세요.
+
+되돌리려면 서버를 멈추고, `v0.1.0` 을 체크아웃하고, `MINTAGE_PUBLIC_URL` 을 다시 적고 `docker compose up -d --build` 를 실행하세요.
+
 ## 백업하기
 
-모든 것이 `DATA_HOST_DIR` 에 있습니다. 사본이 어긋나지 않게 컨테이너를 멈춘 뒤 복사하세요.
+데이터베이스를 먼저, 그림 파일을 나중에 백업하세요. 이 순서면 데이터베이스가 가리키는 파일이 모두 사본에 있고, 서버를 멈추지 않아도 됩니다.
 
 ```bash
-docker compose stop
+docker compose exec -T postgres pg_dump -U postgres -Fc mintage > mintage.dump
 sudo cp -a "$DATA_HOST_DIR" "<BACKUP_DIR>"
-docker compose start
+```
+
+새 서버에 복원하려면 그림 파일을 `DATA_HOST_DIR` 에 되돌려 놓으세요. 소유자는 사용자 1000 이어야 합니다. 덤프에는 데이터베이스 역할이 없으니, 불러오기 전에 만드세요.
+
+```bash
+docker compose up -d --wait postgres
+docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres -d mintage <<'SQL'
+CREATE ROLE app_owner NOLOGIN;
+CREATE ROLE app_user NOLOGIN;
+CREATE ROLE app_system NOLOGIN BYPASSRLS;
+GRANT app_owner, app_user, app_system TO CURRENT_USER WITH INHERIT TRUE, SET TRUE;
+SQL
+docker compose exec -T postgres pg_restore --exit-on-error -U postgres -d mintage < mintage.dump
+docker compose up -d --build --wait
 ```
 
 ## 다음
