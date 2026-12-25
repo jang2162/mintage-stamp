@@ -17,6 +17,7 @@
 키를 더하거나 이름·기본값·뜻을 바꾸면 같은 커밋에서 아래를 고친다.
 
 - `apps/server/src/config.ts`(읽기와 검증), `compose.yaml` 의 `environment:`, `.env.example`
+- `docs/guides/configuration.md` 와 `apps/server/.env.example`. 손으로 고치지 않고 `pnpm gen:config` 로 다시 만든다. 다르면 시험이 실패한다
 - 사용자 문서 `docs/manual/en/configuration.md` 의 「Server settings」 와 번역본 `docs/manual/ko/configuration.md` 의 「서버 설정」
 - 그 키를 쓰는 나머지 자리. `git grep -n <키>` 로 찾는다 — 필수 키의 표와 프록시 설정은 `docs/manual/*/how-to/deploy-server.md` 에, 오류별 해결은 `docs/manual/*/troubleshooting.md` 에도 있다. `docs/superpowers/` 는 이력이라 고치지 않는다
 

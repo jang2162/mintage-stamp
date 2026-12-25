@@ -1,0 +1,16 @@
+# 서버가 읽는 환경 변수
+
+| 변수 | 필수 | 기본값 | 시크릿 | 공개 | 설명 |
+| --- | --- | --- | --- | --- | --- |
+| `DEPLOYMENT_MODE` | 아니오 | `selfhost` | 아니오 | `deploymentMode` | 배포 형태(selfhost 또는 cloud). 실행 중에 바뀌지 않는다. |
+| `PUBLIC_URL` | 예 | - | 아니오 | `publicUrl` | 외부에서 접속하는 주소. 링크·쿠키·OIDC 콜백·웹훅 생성에 쓴다. |
+| `HOST` | 아니오 | `0.0.0.0` | 아니오 | 아니오 | 서버가 바인딩할 주소. |
+| `PORT` | 아니오 | `8080` (cloud: 3000) | 아니오 | 아니오 | 서버가 듣는 포트(1~65535). |
+| `LOG_LEVEL` | 아니오 | `info` | 아니오 | 아니오 | 로그 수준(fatal, error, warn, info, debug, trace). |
+| `LOG_FORMAT` | 아니오 | `json` | 아니오 | 아니오 | 로그 형식(json 또는 pretty). |
+| `TELEMETRY_DISABLED` | 아니오 | `false` | 아니오 | 아니오 | true면 익명 사용 통계 전송을 끈다. |
+| `MINTAGE_ADMIN_TOKEN` | 예 | - | 예 | 아니오 | 관리 토큰(32자 이상). 웹 관리 화면에 로그인하고 토큰을 발급할 때 쓴다. 만들기: `openssl rand -base64 48` |
+| `MINTAGE_DATA_DIR` | 아니오 | `/data` | 아니오 | 아니오 | 원본과 산출물 파일을 둘 디렉터리. |
+| `MINTAGE_WORKERS` | 아니오 | `2` | 아니오 | 아니오 | 동시에 만드는 산출물 수(1~8). |
+| `MINTAGE_TRUST_PROXY` | 아니오 | `0` | 아니오 | 아니오 | `1`이면 로그인 실패를 셀 때 `X-Forwarded-For`의 마지막 주소를 쓴다. 리버스 프록시 뒤에서만 켠다. |
+| `MINTAGE_WEB_DIR` | 아니오 | - | 아니오 | 아니오 | 빌드한 웹 관리 화면의 디렉터리. 비우면 API만 제공한다. 이미지에는 정해져 있다. |

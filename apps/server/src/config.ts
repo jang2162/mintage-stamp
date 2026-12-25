@@ -1,7 +1,14 @@
+import { checkConfig, ConfigError, coreBase, env, extendFragment, mergeFragments } from '@sillplate/config'
+import type { CheckResult, ConfigFragment, ConfigIssue } from '@sillplate/config'
+import { z } from 'zod'
+
+export { ConfigError }
+
 export type Config = {
   dataDir: string
   adminToken: string
   publicUrl: string
+  host: string
   port: number
   workers: number
   maxUploadBytes: number
@@ -11,46 +18,64 @@ export type Config = {
   webDir?: string
 }
 
-export class ConfigError extends Error {
-  constructor(variable: string, reason: string) {
-    super(`${variable}: ${reason}`)
-    this.name = 'ConfigError'
-  }
+type Env = Record<string, string | undefined>
+
+/**
+ * core 의 `TRUST_PROXY`(프록시 주소의 목록)는 뺀다. Hono 에는 이 목록을 읽을 곳이 없어 적어도 아무 일이 없는 변수가 된다.
+ * 켜고 끄는 `MINTAGE_TRUST_PROXY` 를 그대로 쓴다.
+ */
+const base = extendFragment((coreBase as z.ZodObject<Record<string, z.ZodType>>).omit({ TRUST_PROXY: true }), {
+  PUBLIC_URL: { aliases: ['MINTAGE_PUBLIC_URL'] },
+  // 이미지의 포트를 3000 으로 바꿀 때 함께 없앤다.
+  PORT: { selfhostDefault: '8080' },
+})
+
+const serviceConfig = z.object({
+  MINTAGE_ADMIN_TOKEN: env(z.string().min(32), {
+    description: '관리 토큰(32자 이상). 웹 관리 화면에 로그인하고 토큰을 발급할 때 쓴다. 만들기: `openssl rand -base64 48`',
+    secret: true,
+    example: '<32자 이상의 비밀 값>',
+  }),
+  MINTAGE_DATA_DIR: env(z.string().default('/data'), { description: '원본과 산출물 파일을 둘 디렉터리.' }),
+  MINTAGE_WORKERS: env(z.coerce.number().int().min(1).max(8).default(2), { description: '동시에 만드는 산출물 수(1~8).' }),
+  MINTAGE_TRUST_PROXY: env(z.enum(['0', '1', 'false', 'true']).default('0'), {
+    description: '`1`이면 로그인 실패를 셀 때 `X-Forwarded-For`의 마지막 주소를 쓴다. 리버스 프록시 뒤에서만 켠다.',
+  }),
+  MINTAGE_WEB_DIR: env(z.string().optional(), {
+    description: '빌드한 웹 관리 화면의 디렉터리. 비우면 API만 제공한다. 이미지에는 정해져 있다.',
+    example: './apps/web/dist',
+  }),
+})
+
+const coreFragments: ConfigFragment[] = [base]
+export const schema: ConfigFragment = mergeFragments(coreFragments, serviceConfig)
+
+/** 설정 전체를 검증한다. 틀린 값을 모두 모아 돌려준다. */
+export function check(source: Env): CheckResult {
+  const result = checkConfig({ core: coreFragments, service: serviceConfig, env: source })
+  if (source.DEPLOYMENT_MODE !== 'cloud') return result
+  // 조직 기능 없이 클라우드로 띄우면 모든 고객의 데이터가 기본 조직 하나에 모인다.
+  const issue: ConfigIssue = { key: 'DEPLOYMENT_MODE', message: '이 버전은 cloud를 지원하지 않습니다. selfhost로 설정하세요.' }
+  return { ok: false, issues: result.ok ? [issue] : [issue, ...result.issues], warnings: result.warnings }
 }
 
-function intIn(env: Record<string, string | undefined>, name: string, def: number, min: number, max: number): number {
-  const raw = env[name]
-  if (raw === undefined || raw === '') return def
-  if (!/^\d+$/.test(raw)) throw new ConfigError(name, `정수여야 한다(받은 값: ${raw})`)
-  const n = Number(raw)
-  if (n < min || n > max) throw new ConfigError(name, `${min}–${max} 범위여야 한다(받은 값: ${raw})`)
-  return n
-}
+type Values = z.output<typeof serviceConfig> & { PUBLIC_URL: string; HOST: string; PORT: number }
 
-export function loadConfig(env: Record<string, string | undefined>): Config {
-  const adminToken = env.MINTAGE_ADMIN_TOKEN
-  if (!adminToken) throw new ConfigError('MINTAGE_ADMIN_TOKEN', '필수다')
-  if (adminToken.length < 32) throw new ConfigError('MINTAGE_ADMIN_TOKEN', '32자 이상이어야 한다')
-
-  const rawUrl = env.MINTAGE_PUBLIC_URL
-  if (!rawUrl) throw new ConfigError('MINTAGE_PUBLIC_URL', '필수다')
-  if (!/^https?:\/\/\S+$/.test(rawUrl)) {
-    throw new ConfigError('MINTAGE_PUBLIC_URL', 'http:// 또는 https:// 로 시작해야 한다')
-  }
-
-  const trust = env.MINTAGE_TRUST_PROXY
-  if (trust !== undefined && trust !== '' && trust !== '0' && trust !== '1') {
-    throw new ConfigError('MINTAGE_TRUST_PROXY', `0 또는 1 이어야 한다(받은 값: ${trust})`)
-  }
-
+export function loadConfig(source: Env, onWarning: (message: string) => void = () => undefined): Config {
+  const result = check(source)
+  for (const warning of result.warnings) onWarning(warning)
+  if (!result.ok) throw new ConfigError(result.issues)
+  // core 조각은 값의 타입이 지워져 있어 여기서 한 번 단언한다.
+  const v = result.values as unknown as Values
   return {
-    dataDir: env.MINTAGE_DATA_DIR || '/data',
-    adminToken,
-    publicUrl: rawUrl.replace(/\/+$/, ''),
-    port: intIn(env, 'PORT', 8080, 1, 65535),
-    workers: intIn(env, 'MINTAGE_WORKERS', 2, 1, 8),
+    dataDir: v.MINTAGE_DATA_DIR,
+    adminToken: v.MINTAGE_ADMIN_TOKEN,
+    publicUrl: v.PUBLIC_URL,
+    host: v.HOST,
+    port: v.PORT,
+    workers: v.MINTAGE_WORKERS,
     maxUploadBytes: 20 * 1024 * 1024,
-    trustProxy: trust === '1',
-    ...(env.MINTAGE_WEB_DIR ? { webDir: env.MINTAGE_WEB_DIR } : {}),
+    trustProxy: v.MINTAGE_TRUST_PROXY === '1' || v.MINTAGE_TRUST_PROXY === 'true',
+    ...(v.MINTAGE_WEB_DIR ? { webDir: v.MINTAGE_WEB_DIR } : {}),
   }
 }

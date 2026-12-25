@@ -9,10 +9,16 @@
   "dependencies": {
     "@hono/node-server": "2.1.11",
     "@mintage/core": "workspace:*",
+    "@sillplate/config": "0.2.0",
+    "@sillplate/db": "0.2.0",
+    "@sillplate/http": "0.2.1",
+    "@sillplate/telemetry": "0.1.1",
     "hono": "4.13.23",
+    "kysely": "0.29.9",
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@sillplate/testing": "0.1.2",
     "sharp": "0.35.6"
   }
 }
