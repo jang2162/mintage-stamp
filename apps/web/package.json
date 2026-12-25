@@ -5,8 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
-    "icons": "node scripts/icons.mjs"
+    "build": "vite build"
   },
   "dependencies": {
     "@develma/ui": "0.11.0",

@@ -12,6 +12,8 @@
     "docs/guideline/**",
     ".ruler/**",
     ".guideline/**",
-    "apps/web/src/brand.css"
+    "apps/web/src/brand.css",
+    "apps/web/brand/favicon/**",
+    "mintage-lock.json"
   ]
 }

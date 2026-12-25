@@ -1,0 +1,15 @@
+{
+  "server": "https://stamp.develma.com",
+  "project": "mintage-stamp",
+  "sources": {
+    "favicon": "apps/web/public/favicon.svg",
+    "app-icon": "docs/manual/images/logo.svg",
+    "app-icon-square": "apps/web/brand/app-icon-square.svg"
+  },
+  "outputs": {
+    "favicon": "apps/web/brand/favicon/",
+    "apple-touch-icon": "apps/web/public/apple-touch-icon.png",
+    "app-icon-192": "apps/web/public/app-icon-192.png",
+    "app-icon-512": "apps/web/public/app-icon-512.png"
+  }
+}

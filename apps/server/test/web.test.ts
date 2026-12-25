@@ -25,6 +25,7 @@ beforeAll(() => {
   mkdirSync(join(webDir, 'assets'), { recursive: true })
   writeFileSync(join(webDir, 'index.html'), INDEX)
   writeFileSync(join(webDir, 'assets', 'app.js'), 'console.log(1)')
+  writeFileSync(join(webDir, 'app.webmanifest'), '{}')
   writeFileSync(join(base, 'secret.txt'), 'TOPSECRET')
   symlinkSync(join(base, 'secret.txt'), join(webDir, 'link.txt'))
   app = make(webDir)
@@ -38,6 +39,10 @@ describe('web static', () => {
     expect(res.headers.get('content-type')).toMatch(/javascript/)
     expect(res.headers.get('cache-control')).toBe('public, max-age=31536000, immutable')
     expect(await res.text()).toBe('console.log(1)')
+  })
+
+  it('serves the web app manifest with its own type', async () => {
+    expect((await app.request('/app.webmanifest')).headers.get('content-type')).toMatch(/^application\/manifest\+json/)
   })
 
   it('missing asset is 404, not index', async () => {

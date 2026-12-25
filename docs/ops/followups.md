@@ -56,7 +56,7 @@
 - [ ] 자리 지우기 테스트 이름이 「requeues」 인데 실패만 단언한다, `info` 매핑 중복, `GET /projects/:p` 의 닿지 않는 404 분기.
 - [ ] 정확히 `/api` 인 경로가 SPA 폴백으로 200 index.html 을 받는다.
 - [ ] index.html 에 ETag·Last-Modified 가 없어 매 요청 디스크에서 다시 읽는다.
-- [ ] 웹 정적 파일의 content-type 표가 좁다(`.webp`·`.jpg`·`.otf`·`.webmanifest`).
+- [ ] 웹 정적 파일의 content-type 표가 좁다(`.webp`·`.jpg`·`.otf`).
 - [ ] 경로 정규화 테스트 이름과 단언이 어긋난다.
 - [ ] Shell 에 테스트가 없다 — 미인증 이동·세션 오류.
 - [ ] 401 뒤 세션 캐시가 `authenticated: true` 로 남는다. `errorBody` 가 `error` 모양을 확인하지 않는다.
