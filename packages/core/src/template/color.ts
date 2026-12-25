@@ -29,4 +29,4 @@ export function isCssColor(value: string): boolean {
   return HEX.test(value) || FUNC.test(value) || NAMED.has(value.toLowerCase())
 }
 
-export const COLOR_RULE = '색상은 #hex, rgb()/rgba()/hsl()/hsla()(숫자 인자), CSS 이름 색, transparent만 쓸 수 있습니다'
+export const COLOR_RULE = '색상은 #hex, rgb()/rgba()/hsl()/hsla()(숫자 인수), CSS 이름 색, transparent만 쓸 수 있습니다'

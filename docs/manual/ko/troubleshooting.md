@@ -18,7 +18,7 @@
 ### `version conflict: … nothing was saved`
 
 - **원인:** 설정을 받은 뒤에 다른 사람이 설정을 저장했습니다.
-- **해결:** `mintage config get --out <file>` 을 다시 실행해 수정한 내용을 옮기고 저장하세요.
+- **해결:** `mintage config get --out <file>` 을 다시 실행해 수정한 내용을 다시 반영하고 저장하세요.
 
 ### `the profile has several locale values, so its path needs {locale}`
 
@@ -33,7 +33,7 @@
 ### `API level mismatch`
 
 - **원인:** CLI 와 서버의 버전이 너무 다릅니다.
-- **해결:** 힌트가 말하는 쪽을 올리세요. CLI 면 저장소의 `mintage-stamp` 패키지를 올리세요.
+- **해결:** 힌트가 말하는 쪽을 업데이트하세요. CLI 면 저장소의 `mintage-stamp` 패키지를 업데이트하세요.
 
 ### `server … is too old for this CLI`
 
@@ -62,7 +62,7 @@
 ### `password authentication failed`
 
 - **원인:** 데이터베이스 볼륨을 만든 뒤에 `.env` 의 데이터베이스 비밀번호를 바꿨습니다. 볼륨에는 처음 값이 남아 있습니다.
-- **해결:** 이전 값으로 되돌리거나 데이터베이스의 비밀번호도 바꾸세요. 로그인 두 개가 함께 쓰는 값이니 둘 다 바꾸세요.
+- **해결:** 이전 값으로 되돌리거나 데이터베이스의 비밀번호도 변경하세요. 로그인 두 개가 함께 쓰는 값이니 둘 다 변경하세요.
 
   ```bash
   docker compose exec postgres psql -U postgres -c '\password mintage_app'
@@ -76,7 +76,7 @@
 
 ### `migrate` 가 `mintage.sqlite` 가 변경됐거나 이미 가져온 적이 있다고 한다
 
-- **원인:** 올린 뒤에 0.1.0 서버가 다시 돌았거나 데이터베이스 볼륨을 잃었습니다. 어느 데이터가 맞는지 서버가 짐작하지 않습니다.
+- **원인:** 업데이트한 뒤에 0.1.0 서버가 다시 돌았거나 데이터베이스 볼륨을 잃었습니다. 어느 데이터가 맞는지 서버가 짐작하지 않습니다.
 - **해결:** 메시지가 알려 주는 방법 가운데 하나를 선택하세요. 먼저 데이터베이스와 데이터 디렉터리를 모두 백업하세요.
 
 ### `migrate` 가 중단되고 `MINTAGE_ADMIN_TOKEN` 을 말한다

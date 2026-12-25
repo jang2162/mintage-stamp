@@ -56,7 +56,7 @@ export function assertUsable(state: ImportState, dataDir: string): void {
     throw new SqliteImportError(
       `${sourcePath(dataDir)}이 PostgreSQL로 가져온 뒤에 변경됐습니다. 이전 버전의 서버가 데이터를 저장한 것입니다.\n` +
         `이 SQLite의 데이터를 쓰려면: ${start}\n` +
-        'PostgreSQL의 데이터를 쓰려면: SQLite 파일을 다른 폴더로 옮기세요.',
+        'PostgreSQL의 데이터를 쓰려면: SQLite 파일을 다른 폴더로 이동하세요.',
     )
   }
   if (state === 'lost') {
@@ -186,7 +186,7 @@ export async function importSqlite(pg: Pg, dataDir: string, log: (line: string) 
           const { rows } = await sql`SELECT 1 FROM ${sql.table(spec.name)} LIMIT 1`.execute(trx)
           if (rows.length > 0) {
             throw new SqliteImportError(
-              `SQLite 데이터를 가져오지 않았습니다. PostgreSQL의 ${spec.name}에 이미 데이터가 있습니다. 빈 DB를 연결하거나, PostgreSQL의 데이터를 쓰려면 SQLite 파일을 다른 폴더로 옮기세요.`,
+              `SQLite 데이터를 가져오지 않았습니다. PostgreSQL의 ${spec.name}에 이미 데이터가 있습니다. 빈 DB를 연결하거나, PostgreSQL의 데이터를 쓰려면 SQLite 파일을 다른 폴더로 이동하세요.`,
             )
           }
         }

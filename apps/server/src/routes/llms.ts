@@ -14,9 +14,9 @@ const HTML = `<!doctype html>
 <link rel="alternate" type="text/markdown" href="/llms.txt">
 </head>
 <body>
-<p>에이전트는 이 서비스의 사용법을 <a href="/llms.txt">/llms.txt</a> 에서 읽는다.</p>
+<p>에이전트는 이 서비스의 사용법을 <a href="/llms.txt">/llms.txt</a> 에서 읽을 수 있습니다.</p>
 <h1>mintage-stamp</h1>
-<p>브랜드 에셋을 규격별로 만들어 내는 자체 호스팅 서비스다.</p>
+<p>브랜드 에셋을 규격별로 만들어 내는 자체 호스팅 서비스입니다.</p>
 </body>
 </html>
 `

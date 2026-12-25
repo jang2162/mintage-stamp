@@ -3,7 +3,7 @@
 
 Docker 로 mintage-stamp 서버를 시작하고, 갱신하고, 백업합니다. 서버를 운영하는 사람을 위한 문서입니다.
 
-서버는 컨테이너 하나이고 그 옆에 PostgreSQL 컨테이너가 있습니다. 이미지는 이 저장소의 코드로 빌드합니다. 그림 파일은 호스트의 디렉터리 하나에, 데이터베이스는 Docker 볼륨에 들어갑니다.
+서버는 컨테이너 하나이고 그 옆에 PostgreSQL 컨테이너가 있습니다. 이미지는 이 저장소의 코드로 빌드합니다. 이미지 파일은 호스트의 디렉터리 하나에, 데이터베이스는 Docker 볼륨에 들어갑니다.
 
 ## 준비하기
 
@@ -23,7 +23,7 @@ Compose 2.24.4 이상이 있는 Docker 와 Git, 그리고 브라우저와 CLI �
    | --- | --- |
    | `MINTAGE_ADMIN_TOKEN` | 32자 이상의 비밀 값. 예: `openssl rand -base64 48` 의 출력 |
    | `PUBLIC_URL` | 사람이 여는 주소. 예: `https://stamp.example.com` |
-   | `DATA_HOST_DIR` | 그림 파일을 둘 호스트 디렉터리. 예: `/srv/mintage-stamp` |
+   | `DATA_HOST_DIR` | 이미지 파일을 둘 호스트 디렉터리. 예: `/srv/mintage-stamp` |
    | `POSTGRES_PASSWORD` | 데이터베이스 비밀번호. 예: `openssl rand -hex 24` 의 출력 |
 
 3. 값을 셸로 불러오세요. Compose 는 `.env` 를 스스로 읽지만, 이 문서의 명령에도 그 값이 필요합니다. `.env` 를 수정하면 다시 하세요.
@@ -109,16 +109,16 @@ docker compose up -d --build --wait
 
 `.env` 를 바꾼 뒤에도 마지막 명령을 실행하세요. 실행 중인 컨테이너는 이전 값을 씁니다.
 
-서버는 새 버전 때문에 달라지는 산출물만 다시 만듭니다. 재시작으로 끊긴 생성은 스스로 다시 시작합니다. 관리 토큰을 바꾸면 모두 웹 관리 화면에 다시 로그인해야 합니다.
+서버는 새 버전 때문에 달라지는 산출물만 다시 만듭니다. 재시작으로 끊긴 생성은 스스로 다시 시작합니다. 관리 토큰을 변경하면 모두 웹 관리 화면에 다시 로그인해야 합니다.
 
-데이터베이스 비밀번호는 데이터베이스 볼륨을 만들 때 정해집니다. 나중에 바꾸려면 [문제 해결](../troubleshooting.md#password-authentication-failed)을 보세요.
+데이터베이스 비밀번호는 데이터베이스 볼륨을 만들 때 정해집니다. 나중에 변경하려면 [문제 해결](../troubleshooting.md#password-authentication-failed)을 보세요.
 
-## 0.1.0 에서 올리기
+## 0.1.0 에서 업데이트
 
-0.1.0 은 모든 것을 SQLite 파일에 두었습니다. 0.2.0 은 PostgreSQL 을 쓰고, 처음 뜰 때 데이터를 옮깁니다. 토큰, 로그인, 주소는 그대로 쓸 수 있고 CLI 0.1.0 도 새 서버에서 됩니다.
+0.1.0 은 모든 것을 SQLite 파일에 두었습니다. 0.2.0 은 PostgreSQL 을 쓰고, 처음 뜰 때 데이터를 가져옵니다. 토큰, 로그인, 주소는 그대로 쓸 수 있고 CLI 0.1.0 도 새 서버에서 됩니다.
 
 > [!WARNING]
-> 0.1.0 으로 되돌릴 수 있지만, 올린 뒤에 변경한 것은 이전 데이터에 없습니다. 올린 날에 서버를 확인하세요.
+> 0.1.0 으로 되돌릴 수 있지만, 업데이트한 뒤에 변경한 것은 이전 데이터에 없습니다. 업데이트한 날에 서버를 확인하세요.
 
 1. 서버를 중지하고 데이터 디렉터리를 다른 디스크에 복사하세요.
 
@@ -135,27 +135,27 @@ docker compose up -d --build --wait
    docker compose run --rm --no-deps --build migrate sqlite check
    ```
 
-4. 띄운 뒤 옮긴 결과를 보세요. 테이블 12개가 모두 `일치` 로 끝나야 합니다.
+4. 시작한 뒤 가져온 결과를 보세요. 테이블 12개가 모두 `일치` 로 끝나야 합니다.
 
    ```bash
    docker compose up -d --build --wait
    docker compose logs migrate
    ```
 
-하나라도 다르면 옮긴 것을 되돌리고 서버는 시작하지 않습니다. 이전 파일은 변경하지 않습니다. 리버스 프록시와 override 파일은 바꾸지 않아도 됩니다. `networks: !override` 를 쓴 파일만 그 목록에 `default` 를 추가하세요.
+하나라도 다르면 가져온 것을 되돌리고 서버는 시작하지 않습니다. 이전 파일은 변경하지 않습니다. 리버스 프록시와 override 파일은 바꾸지 않아도 됩니다. `networks: !override` 를 쓴 파일만 그 목록에 `default` 를 추가하세요.
 
 되돌리려면 서버를 중지하고, `v0.1.0` 을 체크아웃하고, `MINTAGE_PUBLIC_URL` 을 다시 적고 `docker compose up -d --build` 를 실행하세요.
 
 ## 백업하기
 
-데이터베이스를 먼저, 그림 파일을 나중에 백업하세요. 이 순서면 데이터베이스가 가리키는 파일이 모두 사본에 있고, 서버를 중지하지 않아도 됩니다.
+데이터베이스를 먼저, 이미지 파일을 나중에 백업하세요. 이 순서면 데이터베이스가 가리키는 파일이 모두 사본에 있고, 서버를 중지하지 않아도 됩니다.
 
 ```bash
 docker compose exec -T postgres pg_dump -U postgres -Fc mintage > mintage.dump
 sudo cp -a "$DATA_HOST_DIR" "<BACKUP_DIR>"
 ```
 
-새 서버에 복원하려면 그림 파일을 `DATA_HOST_DIR` 에 되돌려 놓으세요. 소유자는 사용자 1000 이어야 합니다. 덤프에는 데이터베이스 역할이 없으니, 불러오기 전에 만드세요.
+새 서버에 복원하려면 이미지 파일을 `DATA_HOST_DIR` 에 되돌려 놓으세요. 소유자는 사용자 1000 이어야 합니다. 덤프에는 데이터베이스 역할이 없으니, 불러오기 전에 만드세요.
 
 ```bash
 docker compose up -d --wait postgres

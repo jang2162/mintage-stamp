@@ -48,7 +48,7 @@ describe('llms.txt', () => {
         expect(body.split('\n')[0]).toBe('# mintage-stamp')
       } else {
         expect(res.headers.get('content-type')).toMatch(/^text\/html/)
-        expect(body).toContain('에이전트는 이 서비스의 사용법을 <a href="/llms.txt">/llms.txt</a> 에서 읽는다')
+        expect(body).toContain('에이전트는 이 서비스의 사용법을 <a href="/llms.txt">/llms.txt</a> 에서 읽을 수 있습니다')
         expect(body).toContain('<link rel="alternate" type="text/markdown" href="/llms.txt">')
       }
     }

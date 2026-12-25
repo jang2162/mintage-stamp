@@ -45,7 +45,7 @@
 
 | 명령 | 하는 일 |
 | --- | --- |
-| `mintage presets` | 쓸 수 있는 프리셋을 보여 줍니다. `--target <target>` 은 한 묶음만 보여 줍니다. 서버가 없으면 내장 프리셋만 나옵니다 |
+| `mintage presets` | 사용할 수 있는 프리셋을 보여 줍니다. `--target <target>` 은 한 묶음만 보여 줍니다. 서버가 없으면 내장 프리셋만 나옵니다 |
 | `mintage preset get <id>` | 프리셋 하나를 보여 줍니다. `--out <file>` 은 파일로 저장합니다 |
 | `mintage preset put <name> <file>` | `custom/<name>` 을 만들거나 수정합니다. 관리 토큰이 필요합니다 |
 | `mintage preset rm <name>` | `custom/<name>` 을 삭제합니다. 관리 토큰이 필요하고, 쓰는 프로젝트가 있으면 거부합니다 |
