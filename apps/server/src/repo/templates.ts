@@ -1,4 +1,5 @@
 import type { TemplateVersionInfo } from '@mintage/core'
+import type { Page } from '../http/shape.ts'
 import type { OrgTx } from '../tenant.ts'
 
 /** 템플릿의 한 판. updatedAt 은 그 판을 만든 시각이다. */
@@ -51,7 +52,7 @@ export async function list({ trx }: OrgTx, project: string): Promise<TemplateRow
 }
 
 /** 최신 판 먼저. 폐기된 토큰도 이름은 남는다. */
-export async function versions({ trx }: OrgTx, project: string, name: string): Promise<TemplateVersionInfo[]> {
+export async function versions({ trx }: OrgTx, project: string, name: string, page?: Page): Promise<TemplateVersionInfo[]> {
   const rows = await trx
     .selectFrom('template_versions as v')
     .leftJoin('tokens as t', 't.id', 'v.token_id')
@@ -59,6 +60,8 @@ export async function versions({ trx }: OrgTx, project: string, name: string): P
     .where('v.project', '=', project)
     .where('v.name', '=', name)
     .orderBy('v.version', 'desc')
+    .$if(page?.cursor !== undefined, (q) => q.where('v.version', '<', Number(page!.cursor)))
+    .$if(page !== undefined, (q) => q.limit(page!.limit + 1))
     .execute()
   return rows.map((r) => ({ version: r.version, createdAt: r.created_at.toISOString(), tokenName: r.token_name }))
 }

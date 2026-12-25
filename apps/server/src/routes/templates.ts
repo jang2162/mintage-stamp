@@ -11,14 +11,15 @@ import type { ConfigIssue, ProjectConfig, TemplateDoc, TemplateInfo, TemplateSav
 import type { Context } from 'hono'
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { apiError, requireScope, type AppEnv } from '../auth.ts'
+import { requireScope, type AppEnv } from '../auth.ts'
+import { apiError, listJson, pagedJson } from '../http/shape.ts'
 import { loadProjectTemplates, writeProject } from '../reconcile.ts'
 import * as assets from '../repo/assets.ts'
 import * as configs from '../repo/configs.ts'
 import { presetRegistry } from '../repo/presets.ts'
 import * as templates from '../repo/templates.ts'
 import type { OrgTx } from '../tenant.ts'
-import { bodyJson, etag, existingProject, projectNotFound, reconcileNow, uploadLimit, versionConflict } from './common.ts'
+import { bodyJson, etag, existingProject, projectNotFound, reconcileNow, uploadLimit, VERSION_CURSOR, versionConflict } from './common.ts'
 
 const BUILTIN = 'builtin/'
 const PROJECT = 'project/'
@@ -124,7 +125,7 @@ export function templateRoutes(): Hono<AppEnv> {
   const app = new Hono<AppEnv>()
 
   // 내장(이름순) 다음 프로젝트 템플릿(이름순).
-  app.get('/api/v1/projects/:p/templates', requireScope('read', 'project'), existingProject, async (c) => {
+  app.get('/:p/templates', requireScope('read', 'project'), existingProject, async (c) => {
     const project = c.req.param('p')
     const { run, blobs } = c.get('org')
     const { users, loaded, rows } = await run(async (t) => ({
@@ -151,11 +152,11 @@ export function templateRoutes(): Hono<AppEnv> {
       version: t.version,
       usedBy: users(`${PROJECT}${t.name}`),
     }))
-    return c.json([...builtin, ...own])
+    return listJson(c, [...builtin, ...own])
   })
 
   // 현재 판의 올린 그대로(정규화한 JSON) 바이트와 ETag.
-  app.get('/api/v1/projects/:p/templates/:name', requireScope('read', 'project'), existingProject, async (c) => {
+  app.get('/:p/templates/:name', requireScope('read', 'project'), existingProject, async (c) => {
     const name = c.req.param('name')
     const row = SLOT_PATTERN.test(name) ? await c.get('org').run((t) => templates.get(t, c.req.param('p'), name)) : undefined
     const bytes = row && templateBytes(c, row.hash)
@@ -163,14 +164,8 @@ export function templateRoutes(): Hono<AppEnv> {
     return c.body(bytes, 200, { ...JSON_TYPE, ETag: etag(row.version) })
   })
 
-  app.get('/api/v1/templates/builtin/:name', requireScope('read', 'global-read'), (c) => {
-    const id = `${BUILTIN}${c.req.param('name')}`
-    if (!Object.hasOwn(builtinTemplates, id)) return apiError(c, 404, 'not_found', `내장 템플릿이 없다: ${id}`)
-    return c.json(builtinTemplates[id])
-  })
-
   // 프로젝트 설정은 이 템플릿을 project/<name> 으로 가리킨다. 만들기는 If-None-Match: *, 고치기는 If-Match.
-  app.put('/api/v1/projects/:p/templates/:name', requireScope('push', 'project'), existingProject, uploadLimit, async (c) => {
+  app.put('/:p/templates/:name', requireScope('push', 'project'), existingProject, uploadLimit, async (c) => {
     const name = c.req.param('name')
     if (!SLOT_PATTERN.test(name)) return badName(c, name)
     const ifMatch = c.req.header('If-Match')
@@ -188,13 +183,18 @@ export function templateRoutes(): Hono<AppEnv> {
   })
 
   // 없는 템플릿(지운 것 포함)은 빈 목록이다.
-  app.get('/api/v1/projects/:p/templates/:name/versions', requireScope('read', 'project'), existingProject, async (c) => {
+  app.get('/:p/templates/:name/versions', requireScope('read', 'project'), existingProject, async (c) => {
     const name = c.req.param('name')
     if (!SLOT_PATTERN.test(name)) return badName(c, name)
-    return c.json(await c.get('org').run((t) => templates.versions(t, c.req.param('p'), name)))
+    return pagedJson(c, {
+      cursor: VERSION_CURSOR,
+      read: (page) => c.get('org').run((t) => templates.versions(t, c.req.param('p'), name, page)),
+      cursorOf: (v) => String(v.version),
+      item: (v) => v,
+    })
   })
 
-  app.get('/api/v1/projects/:p/templates/:name/versions/:v', requireScope('read', 'project'), existingProject, async (c) => {
+  app.get('/:p/templates/:name/versions/:v', requireScope('read', 'project'), existingProject, async (c) => {
     const name = c.req.param('name')
     const v = c.req.param('v')
     if (!SLOT_PATTERN.test(name)) return badName(c, name)
@@ -206,7 +206,7 @@ export function templateRoutes(): Hono<AppEnv> {
   })
 
   // 옛 판의 내용으로 새 판을 만든다. 판 확인·검증·재조정은 PUT 과 같다.
-  app.post('/api/v1/projects/:p/templates/:name/revert', requireScope('push', 'project'), existingProject, async (c) => {
+  app.post('/:p/templates/:name/revert', requireScope('push', 'project'), existingProject, async (c) => {
     const project = c.req.param('p')
     const name = c.req.param('name')
     if (!SLOT_PATTERN.test(name)) return badName(c, name)
@@ -221,7 +221,7 @@ export function templateRoutes(): Hono<AppEnv> {
   })
 
   // 쓰는 프로필·장이 있으면 409 이고 아무것도 지우지 않는다. 지우면 판 이력도 함께 지운다.
-  app.delete('/api/v1/projects/:p/templates/:name', requireScope('push', 'project'), existingProject, async (c) => {
+  app.delete('/:p/templates/:name', requireScope('push', 'project'), existingProject, async (c) => {
     const project = c.req.param('p')
     const name = c.req.param('name')
     if (!SLOT_PATTERN.test(name)) return badName(c, name)
@@ -238,7 +238,7 @@ export function templateRoutes(): Hono<AppEnv> {
       const usedBy = stored ? templateReferences(JSON.parse(stored.json) as ProjectConfig, `${PROJECT}${name}`) : []
       if (usedBy.length > 0) {
         const where = usedBy.map((u) => (u.shots ? `${u.profile}(${u.shots.join(', ')})` : u.profile)).join(', ')
-        return c.json({ error: { code: 'template_in_use', message: `이 템플릿을 쓰는 프로필이 있다: ${where}` }, usedBy }, 409)
+        return apiError(c, 409, 'template_in_use', `이 템플릿을 쓰는 프로필이 있다: ${where}`, undefined, { extra: { usedBy } })
       }
       // 쓰는 곳이 없으니 산출물의 지문은 그대로다 — 재조정하지 않는다.
       await templates.remove(t, project, name)
@@ -247,5 +247,15 @@ export function templateRoutes(): Hono<AppEnv> {
     return res ?? projectNotFound(c, project)
   })
 
+  return app
+}
+
+export function builtinTemplateRoutes(): Hono<AppEnv> {
+  const app = new Hono<AppEnv>()
+  app.get('/builtin/:name', requireScope('read', 'global-read'), (c) => {
+    const id = `${BUILTIN}${c.req.param('name')}`
+    if (!Object.hasOwn(builtinTemplates, id)) return apiError(c, 404, 'not_found', `내장 템플릿이 없다: ${id}`)
+    return c.json(builtinTemplates[id])
+  })
   return app
 }

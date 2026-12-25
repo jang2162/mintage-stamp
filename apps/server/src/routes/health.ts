@@ -12,6 +12,7 @@ export function healthRoutes(): Hono {
       api: API_LEVEL,
       core: CORE_VERSION,
       renderer: RENDERER_VERSION,
+      orgPaths: true,
     } satisfies HealthResponse),
   )
   return app

@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.ts'
 import { bareApp } from './bare-app.ts'
 import { scopeAllows, requireScope } from '../src/auth.ts'
+import { BlobStorage } from '../src/blobs.ts'
 import { loadConfig } from '../src/config.ts'
+import { inDefaultOrg } from '../src/http/org.ts'
 import { rows as sqlRows, serverDb } from './pg.ts'
 
 const ADMIN = 'a'.repeat(32)
@@ -11,7 +13,11 @@ async function setup() {
   const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: 'https://stamp.example.com' })
   const db = await serverDb()
   const app = bareApp(config, db)
-  // 보호 경로는 이후 태스크에서 붙는다. 지금은 테스트 전용 라우트를 쓴다.
+  // 시험 전용 라우트. 조직 확인을 거친 라우트처럼 기본 조직을 넣는다.
+  app.use(
+    '/t/*',
+    inDefaultOrg((id) => ({ ...db.tenant(id), blobs: new BlobStorage('/nonexistent').forOrg(id) })),
+  )
   app.get('/t/read', requireScope('read', 'global-read'), (c) => c.json({ ok: true }))
   app.put('/t/source', requireScope('push', 'global-read'), (c) => c.json({ ok: true }))
   app.put('/t/font', requireScope('admin', 'global-write'), (c) => c.json({ ok: true }))

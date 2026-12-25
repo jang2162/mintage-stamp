@@ -1,6 +1,7 @@
 import type { JobsResponse } from '@mintage/core'
 import { Hono } from 'hono'
-import { apiError, requireScope, type AppEnv } from '../auth.ts'
+import { requireScope, type AppEnv } from '../auth.ts'
+import { apiError } from '../http/shape.ts'
 import * as outputs from '../repo/outputs.ts'
 import type { JobQueue } from '../worker.ts'
 import { existingProject } from './common.ts'
@@ -24,7 +25,7 @@ function nextChange(queue: JobQueue, signal: AbortSignal, deadline: number): { p
 
 export function jobRoutes(): Hono<AppEnv> {
   const app = new Hono<AppEnv>()
-  app.get('/api/v1/projects/:p/jobs', requireScope('read', 'project'), existingProject, async (c) => {
+  app.get('/:p/jobs', requireScope('read', 'project'), existingProject, async (c) => {
     const { queue } = c.get('deps')
     const org = c.get('org')
     const project = c.req.param('p')

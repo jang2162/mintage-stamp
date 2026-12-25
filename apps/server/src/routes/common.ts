@@ -2,7 +2,8 @@ import { PROJECT_PATTERN } from '@mintage/core'
 import type { ManifestPushResponse } from '@mintage/core'
 import type { Context, MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
-import { apiError, type AppEnv } from '../auth.ts'
+import { type AppEnv } from '../auth.ts'
+import { apiError } from '../http/shape.ts'
 import { loadShared, reconcile, writeProject } from '../reconcile.ts'
 import * as projects from '../repo/projects.ts'
 import type { OrgTx } from '../tenant.ts'
@@ -31,7 +32,10 @@ export const etag = (version: number): string => `"v${version}"`
 
 /** 412 version_conflict. 본문 version 은 현재 판이고, 판이 있으면(1 이상) ETag 에도 싣는다. */
 export const versionConflict = (c: Context<AppEnv>, version: number, message: string) =>
-  c.json({ error: { code: 'version_conflict', message }, version }, 412, version > 0 ? { ETag: etag(version) } : {})
+  apiError(c, 412, 'version_conflict', message, undefined, { extra: { version }, headers: version > 0 ? { ETag: etag(version) } : {} })
+
+/** 판의 목록을 나눠 줄 때의 cursor. 앞 쪽의 마지막 판 번호다. */
+export const VERSION_CURSOR = /^[1-9]\d{0,8}$/
 
 export const bodyBytes = async (c: Context): Promise<Uint8Array> => new Uint8Array(await c.req.arrayBuffer())
 

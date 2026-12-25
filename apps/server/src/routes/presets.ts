@@ -2,7 +2,8 @@ import { ConfigError, CUSTOM_PRESET_PREFIX, formatPresetTable, parsePresetDef, p
 import type { ConfigIssue, CustomPresetResponse, Preset, PresetInfo, PresetSaveResponse, PresetUser } from '@mintage/core'
 import type { Context } from 'hono'
 import { Hono } from 'hono'
-import { apiError, requireScope, type AppEnv } from '../auth.ts'
+import { requireScope, type AppEnv } from '../auth.ts'
+import { apiError, listJson } from '../http/shape.ts'
 import { templateNames } from '../reconcile.ts'
 import * as configs from '../repo/configs.ts'
 import { lockOrg, lockProject } from '../repo/locks.ts'
@@ -42,17 +43,20 @@ type SaveResult =
 export function presetRoutes(): Hono<AppEnv> {
   const app = new Hono<AppEnv>()
 
-  app.get('/api/v1/presets', requireScope('read', 'global-read'), async (c) => {
+  app.get('/', requireScope('read', 'global-read'), async (c) => {
     const list = (await c.get('org').run(presets.presetRegistry)).list()
     if (c.req.query('format') === 'table' || prefersText(c.req.header('accept'))) {
       return c.body(formatPresetTable(list), 200, { 'content-type': 'text/plain; charset=utf-8' })
     }
     const users = await visibleUsers(c)
-    return c.json(list.map((p) => info(p, users)))
+    return listJson(
+      c,
+      list.map((p) => info(p, users)),
+    )
   })
 
   // 내장 id 에는 / 가 들어 있을 수 있어(github/social-preview) 인코딩해 보낸다. custom/<name> 도 이 길로 읽힌다.
-  app.get('/api/v1/presets/:id', requireScope('read', 'global-read'), async (c) => {
+  app.get('/:id', requireScope('read', 'global-read'), async (c) => {
     const id = c.req.param('id')
     const p = (await c.get('org').run(presets.presetRegistry)).get(id)
     if (!p) return apiError(c, 404, 'not_found', `프리셋이 없다: ${id}`)
@@ -60,12 +64,12 @@ export function presetRoutes(): Hono<AppEnv> {
   })
 
   // 쓰기는 custom/<name> 으로만 한다. 내장 프리셋은 읽기 전용이다.
-  app.on(['PUT', 'DELETE'], '/api/v1/presets/:id', requireScope('admin', 'global-write'), (c) => {
+  app.on(['PUT', 'DELETE'], '/:id', requireScope('admin', 'global-write'), (c) => {
     c.header('Allow', 'GET')
     return apiError(c, 405, 'method_not_allowed', `내장 프리셋은 고칠 수 없다. 복제해 ${CUSTOM_PRESET_PREFIX}<name> 으로 만든다`)
   })
 
-  app.get('/api/v1/presets/custom/:name', requireScope('read', 'global-read'), async (c) => {
+  app.get('/custom/:name', requireScope('read', 'global-read'), async (c) => {
     const name = c.req.param('name')
     if (!SLOT_PATTERN.test(name)) return badName(c, name)
     const stored = await c.get('org').run((t) => presets.get(t, name))
@@ -78,7 +82,7 @@ export function presetRoutes(): Hono<AppEnv> {
    * 판 확인 → 검증 → (쓰는 프로젝트의 현재 설정을 새 레지스트리로 다시 검증) → 저장 → 쓰는 프로젝트만 재조정을 한 트랜잭션으로 한다.
    * 어느 단계든 실패하면 아무것도 바뀌지 않는다.
    */
-  app.put('/api/v1/presets/custom/:name', requireScope('admin', 'global-write'), uploadLimit, async (c) => {
+  app.put('/custom/:name', requireScope('admin', 'global-write'), uploadLimit, async (c) => {
     const name = c.req.param('name')
     if (!SLOT_PATTERN.test(name)) return badName(c, name)
     const ifMatch = c.req.header('If-Match')
@@ -139,16 +143,11 @@ export function presetRoutes(): Hono<AppEnv> {
     if ('conflict' in result) return conflict(c, result.conflict)
     if ('issues' in result) return apiError(c, 422, 'invalid_preset', '프리셋이 올바르지 않다', result.issues)
     const projects = result.broken.map((b) => b.project).join(', ')
-    return c.json(
-      {
-        error: { code: 'preset_breaks_config', message: `이 프리셋을 쓰는 프로젝트 설정이 검증에 실패한다: ${projects}` },
-        projects: result.broken,
-      },
-      422,
-    )
+    const message = `이 프리셋을 쓰는 프로젝트 설정이 검증에 실패한다: ${projects}`
+    return apiError(c, 422, 'preset_breaks_config', message, undefined, { extra: { projects: result.broken } })
   })
 
-  app.delete('/api/v1/presets/custom/:name', requireScope('admin', 'global-write'), async (c) => {
+  app.delete('/custom/:name', requireScope('admin', 'global-write'), async (c) => {
     const name = c.req.param('name')
     if (!SLOT_PATTERN.test(name)) return badName(c, name)
     const ifMatch = c.req.header('If-Match')
@@ -162,7 +161,7 @@ export function presetRoutes(): Hono<AppEnv> {
       const usedBy = await presets.usedBy(t, id)
       if (usedBy.length > 0) {
         const where = usedBy.map((u) => `${u.project}/${u.profile}`).join(', ')
-        return c.json({ error: { code: 'preset_in_use', message: `이 프리셋을 쓰는 설정이 있다: ${where}` }, usedBy }, 409)
+        return apiError(c, 409, 'preset_in_use', `이 프리셋을 쓰는 설정이 있다: ${where}`, undefined, { extra: { usedBy } })
       }
       await presets.remove(t, name, now.version)
       return c.body(null, 204)

@@ -1,4 +1,6 @@
 import type { Selectable } from 'kysely'
+import { sql } from 'kysely'
+import type { Page } from '../http/shape.ts'
 import type { OrgTx } from '../tenant.ts'
 import type { OrgDatabase } from '../pg/types.ts'
 
@@ -69,8 +71,12 @@ export async function latest({ trx }: OrgTx, project: string): Promise<SourceRow
   return rows.map(map)
 }
 
+/** `<올린 시각의 밀리초>-<넣은 순번>` */
+export const CURSOR = /^\d{1,15}-\d{1,15}$/
+
 /** 그 자리의 모든 언어·판. 최신 먼저(같은 시각이면 나중에 넣은 것 먼저). */
-export async function versions({ trx }: OrgTx, project: string, slot: string): Promise<SourceRow[]> {
+export async function versions({ trx }: OrgTx, project: string, slot: string, page?: Page): Promise<(SourceRow & { cursor: string })[]> {
+  const [ms, seq] = page?.cursor?.split('-') ?? []
   const rows = await trx
     .selectFrom('sources')
     .selectAll()
@@ -78,8 +84,10 @@ export async function versions({ trx }: OrgTx, project: string, slot: string): P
     .where('slot', '=', slot)
     .orderBy('created_at', 'desc')
     .orderBy('seq', 'desc')
+    .$if(ms !== undefined, (q) => q.where(sql<boolean>`(created_at, seq) < (${new Date(Number(ms))}, ${seq})`))
+    .$if(page !== undefined, (q) => q.limit(page!.limit + 1))
     .execute()
-  return rows.map(map)
+  return rows.map((r) => ({ ...map(r), cursor: `${r.created_at.getTime()}-${r.seq}` }))
 }
 
 /** 그 자리의 모든 언어·판을 지우고 지운 행 수를 돌려준다. */

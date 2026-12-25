@@ -1,6 +1,7 @@
 import { PROJECT_PATTERN, SLOT_PATTERN } from '@mintage/core'
 import { describe, expect, it } from 'vitest'
 import { bareApp } from './bare-app.ts'
+import { oldRoutes } from './seeded.ts'
 import { loadConfig } from '../src/config.ts'
 import { llmsText } from '../src/llms.ts'
 
@@ -108,12 +109,14 @@ describe('llms.txt', () => {
   it('llms lists exactly the registered api routes', async () => {
     const app = appFor(URL_A)
     const registered = new Set(
-      app.routes.filter((r) => r.method !== 'ALL' && r.path.startsWith('/api/v1')).map((r) => `${r.method} ${r.path}`),
+      app.routes.filter((r) => r.method !== 'ALL' && r.path.startsWith('/api/')).map((r) => `${r.method} ${r.path}`),
     )
+    // 옛 주소는 한 문단으로만 알린다. 새 주소와 짝이 맞는지는 orgs.test.ts 가 본다.
+    for (const route of oldRoutes(app)) registered.delete(route)
     const documented = new Set(
-      [...llmsText(URL_A).matchAll(/^- `(GET|PUT|POST|DELETE|PATCH) (\/api\/v1\S*?)`/gm)].map((m) => `${m[1]} ${m[2]}`),
+      [...llmsText(URL_A).matchAll(/^- `(GET|PUT|POST|DELETE|PATCH) (\/api\/\S*?)`/gm)].map((m) => `${m[1]} ${m[2]}`),
     )
-    expect(registered.size).toBeGreaterThan(10)
+    expect(registered.size).toBeGreaterThan(40)
     expect(documented).toEqual(registered)
   })
 })

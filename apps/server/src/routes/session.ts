@@ -2,7 +2,8 @@ import { randomBytes } from 'node:crypto'
 import { Hono, type Context } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
-import { apiError, hasValidSession, safeEqual, SESSION_COOKIE, type AppEnv } from '../auth.ts'
+import { hasValidSession, safeEqual, SESSION_COOKIE, type AppEnv } from '../auth.ts'
+import { apiError } from '../http/shape.ts'
 import { LoginLimiter } from '../login-limit.ts'
 import { create, remove, removeExpired, sha256Session } from '../repo/sessions.ts'
 
@@ -43,7 +44,7 @@ export function sessionRoutes(): Hono<AppEnv> {
     if (limiter.blocked(ip)) return apiError(c, 429, 'too_many_attempts', '로그인 실패가 너무 많다. 1분 뒤 다시 시도한다')
     const parsed = Body.safeParse(await c.req.json().catch(() => undefined))
     if (!parsed.success) return apiError(c, 400, 'invalid_request', 'token(문자열)과 remember(불리언)이 필요하다')
-    const { config, db } = c.get('deps')
+    const { config, server } = c.get('deps')
     // 웹은 관리 화면이라 관리 토큰으로만 들어온다. 일반 토큰이 유효해도 401 이다.
     if (!safeEqual(parsed.data.token, config.adminToken)) {
       limiter.fail(ip)
@@ -52,8 +53,8 @@ export function sessionRoutes(): Hono<AppEnv> {
     const id = randomBytes(32).toString('base64url')
     const now = new Date()
     const seconds = parsed.data.remember ? REMEMBER_SECONDS : SESSION_SECONDS
-    await removeExpired(db.server, now)
-    await create(db.server, sha256Session(id), now, new Date(now.getTime() + seconds * 1000))
+    await removeExpired(server, now)
+    await create(server, sha256Session(id), now, new Date(now.getTime() + seconds * 1000))
     // 유지하지 않으면 Max-Age 없는 브라우저 세션 쿠키로 두고, 서버 쪽 만료(12시간)가 따로 끊는다.
     setCookie(c, SESSION_COOKIE, id, parsed.data.remember ? { ...cookieOptions(c), maxAge: REMEMBER_SECONDS } : cookieOptions(c))
     return c.body(null, 204)
@@ -61,7 +62,7 @@ export function sessionRoutes(): Hono<AppEnv> {
 
   app.delete('/api/v1/session', async (c) => {
     const id = getCookie(c, SESSION_COOKIE)
-    if (id) await remove(c.get('deps').db.server, sha256Session(id))
+    if (id) await remove(c.get('deps').server, sha256Session(id))
     deleteCookie(c, SESSION_COOKIE, cookieOptions(c))
     return c.body(null, 204)
   })

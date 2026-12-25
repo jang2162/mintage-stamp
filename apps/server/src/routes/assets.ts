@@ -1,7 +1,8 @@
 import { templateAssets } from '@mintage/core'
 import type { AssetInfo } from '@mintage/core'
 import { Hono } from 'hono'
-import { apiError, requireScope, type AppEnv } from '../auth.ts'
+import { requireScope, type AppEnv } from '../auth.ts'
+import { apiError, pagedJson } from '../http/shape.ts'
 import type { BlobStore } from '../blobs.ts'
 import { loadProjectTemplates, writeProject } from '../reconcile.ts'
 import * as assets from '../repo/assets.ts'
@@ -29,19 +30,24 @@ export function assetRoutes(): Hono<AppEnv> {
   const app = new Hono<AppEnv>()
 
   // 올린 순서.
-  app.get('/api/v1/projects/:p/assets', requireScope('read', 'project'), existingProject, async (c) => {
+  app.get('/:p/assets', requireScope('read', 'project'), existingProject, async (c) => {
     const project = c.req.param('p')
     const { run, blobs } = c.get('org')
-    const list = await run(async (t) => {
-      const users = await usersByAsset(t, blobs, project)
-      return (await assets.list(t, project)).map((r) => info(r, users))
+    return pagedJson(c, {
+      cursor: assets.CURSOR,
+      read: (page) =>
+        run(async (t) => {
+          const users = await usersByAsset(t, blobs, project)
+          return (await assets.list(t, project, page)).map((r) => info(r, users))
+        }),
+      cursorOf: assets.cursorOf,
+      item: (a) => a,
     })
-    return c.json(list)
   })
 
   // 원본과 같은 형식 판정(요청의 Content-Type 은 보지 않는다). 같은 바이트는 같은 해시라 다시 올리면 200 으로 그대로 돌려준다.
   // 자산은 템플릿이 쓰기 전까지 산출물에 들지 않으므로 재조정하지 않는다.
-  app.put('/api/v1/projects/:p/assets', requireScope('push', 'project'), existingProject, uploadLimit, async (c) => {
+  app.put('/:p/assets', requireScope('push', 'project'), existingProject, uploadLimit, async (c) => {
     const project = c.req.param('p')
     const bytes = await bodyBytes(c)
     const contentType = sniffImage(bytes)

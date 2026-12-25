@@ -2,7 +2,8 @@ import { isLocaleCode, SLOT_PATTERN } from '@mintage/core'
 import type { ManifestPushResponse, SourceInfo, SourceVersionInfo } from '@mintage/core'
 import type { Context } from 'hono'
 import { Hono } from 'hono'
-import { apiError, requireScope, type AppEnv } from '../auth.ts'
+import { requireScope, type AppEnv } from '../auth.ts'
+import { apiError, listJson, pagedJson } from '../http/shape.ts'
 import { writeProject } from '../reconcile.ts'
 import * as sources from '../repo/sources.ts'
 import type { SourceRow } from '../repo/sources.ts'
@@ -35,11 +36,11 @@ const badSlot = (c: Context<AppEnv>, slot: string) => apiError(c, 400, 'invalid_
 export function sourceRoutes(): Hono<AppEnv> {
   const app = new Hono<AppEnv>()
 
-  app.get('/api/v1/projects/:p/sources', requireScope('read', 'project'), existingProject, async (c) =>
-    c.json((await c.get('org').run((t) => sources.latest(t, c.req.param('p')))).map(info)),
+  app.get('/:p/sources', requireScope('read', 'project'), existingProject, async (c) =>
+    listJson(c, (await c.get('org').run((t) => sources.latest(t, c.req.param('p')))).map(info)),
   )
 
-  app.put('/api/v1/projects/:p/sources/:slot', requireScope('push', 'project'), existingProject, uploadLimit, async (c) => {
+  app.put('/:p/sources/:slot', requireScope('push', 'project'), existingProject, uploadLimit, async (c) => {
     const project = c.req.param('p')
     const slot = c.req.param('slot')
     if (!SLOT_PATTERN.test(slot)) return badSlot(c, slot)
@@ -65,17 +66,22 @@ export function sourceRoutes(): Hono<AppEnv> {
   })
 
   // 올린 적 없는 자리는 빈 목록이다(설정이 가리키지만 아직 원본이 없는 자리).
-  app.get('/api/v1/projects/:p/sources/:slot/versions', requireScope('read', 'project'), existingProject, async (c) => {
+  app.get('/:p/sources/:slot/versions', requireScope('read', 'project'), existingProject, async (c) => {
     const slot = c.req.param('slot')
     if (!SLOT_PATTERN.test(slot)) return badSlot(c, slot)
-    return c.json((await c.get('org').run((t) => sources.versions(t, c.req.param('p'), slot))).map(versionInfo))
+    return pagedJson(c, {
+      cursor: sources.CURSOR,
+      read: (page) => c.get('org').run((t) => sources.versions(t, c.req.param('p'), slot, page)),
+      cursorOf: (r) => r.cursor,
+      item: versionInfo,
+    })
   })
 
   /**
    * 자리의 모든 언어·판을 지우고 재조정한다 — 그 원본을 쓰던 산출물은 「원본 없음」으로 실패한다. blob 은 남긴다.
    * 응답이 재조정 결과이므로 설정 저장처럼 삭제와 재조정을 한 트랜잭션에 둔다(재조정이 던지면 지우지 않는다).
    */
-  app.delete('/api/v1/projects/:p/sources/:slot', requireScope('push', 'project'), existingProject, async (c) => {
+  app.delete('/:p/sources/:slot', requireScope('push', 'project'), existingProject, async (c) => {
     const project = c.req.param('p')
     const slot = c.req.param('slot')
     if (!SLOT_PATTERN.test(slot)) return badSlot(c, slot)

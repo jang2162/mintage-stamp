@@ -1,6 +1,7 @@
 import type { ExpandedOutput, OutputFile, OutputInfo } from '@mintage/core'
 import { Hono } from 'hono'
-import { apiError, requireScope, type AppEnv } from '../auth.ts'
+import { requireScope, type AppEnv } from '../auth.ts'
+import { apiError, listJson } from '../http/shape.ts'
 import type { BlobStore } from '../blobs.ts'
 import * as outputs from '../repo/outputs.ts'
 import * as projects from '../repo/projects.ts'
@@ -63,11 +64,11 @@ function immutableBlob(blobs: BlobStore, hash: string, contentType: string): Res
 
 export function outputRoutes(): Hono<AppEnv> {
   const app = new Hono<AppEnv>()
-  app.get('/api/v1/projects/:p/outputs', requireScope('read', 'project'), existingProject, async (c) =>
-    c.json((await c.get('org').run((t) => outputs.list(t, c.req.param('p')))).map(toInfo)),
+  app.get('/:p/outputs', requireScope('read', 'project'), existingProject, async (c) =>
+    listJson(c, (await c.get('org').run((t) => outputs.list(t, c.req.param('p')))).map(toInfo)),
   )
 
-  app.get('/api/v1/projects/:p/outputs/:id/files', requireScope('read', 'project'), existingProject, async (c) => {
+  app.get('/:p/outputs/:id/files', requireScope('read', 'project'), existingProject, async (c) => {
     const { run, blobs } = c.get('org')
     const id = c.req.param('id')
     const name = c.req.query('name')
@@ -78,21 +79,25 @@ export function outputRoutes(): Hono<AppEnv> {
     return res ?? apiError(c, 404, 'not_found', `산출물 파일이 없다: ${id} ${name}`)
   })
 
-  // 해시로 바이트를 바로 받는다. 해시만 알면 남의 프로젝트 것도 읽히므로 모든 프로젝트 토큰만 쓴다.
-  app.get('/api/v1/blobs/:hash', requireScope('read', 'global-write'), (c) => {
-    const { blobs } = c.get('org')
-    const hash = c.req.param('hash')
-    if (!blobs.has(hash)) return apiError(c, 404, 'not_found', `blob 이 없다: ${hash}`)
-    return immutableBlob(blobs, hash, 'application/octet-stream')
-  })
-
   // CLI pull 과 화면 미리보기가 쓴다. 그 프로젝트가 쓰는 해시가 아니면 blob 이 있어도 404 다(있다는 사실도 알리지 않는다).
-  app.get('/api/v1/projects/:p/blobs/:hash', requireScope('read', 'project'), existingProject, async (c) => {
+  app.get('/:p/blobs/:hash', requireScope('read', 'project'), existingProject, async (c) => {
     const { run, blobs } = c.get('org')
     const hash = c.req.param('hash')
     const contentType = await run((t) => projects.blobContentType(t, c.req.param('p'), hash))
     if (contentType === undefined || !blobs.has(hash)) return apiError(c, 404, 'not_found', `blob 이 없다: ${hash}`)
     return immutableBlob(blobs, hash, contentType)
+  })
+  return app
+}
+
+export function blobRoutes(): Hono<AppEnv> {
+  const app = new Hono<AppEnv>()
+  // 해시로 바이트를 바로 받는다. 해시만 알면 남의 프로젝트 것도 읽히므로 모든 프로젝트 토큰만 쓴다.
+  app.get('/:hash', requireScope('read', 'global-write'), (c) => {
+    const { blobs } = c.get('org')
+    const hash = c.req.param('hash')
+    if (!blobs.has(hash)) return apiError(c, 404, 'not_found', `blob 이 없다: ${hash}`)
+    return immutableBlob(blobs, hash, 'application/octet-stream')
   })
   return app
 }

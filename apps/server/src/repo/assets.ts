@@ -1,4 +1,6 @@
 import type { Selectable } from 'kysely'
+import { sql } from 'kysely'
+import type { Page } from '../http/shape.ts'
 import type { OrgTx } from '../tenant.ts'
 import type { OrgDatabase } from '../pg/types.ts'
 
@@ -27,9 +29,22 @@ export async function get({ trx }: OrgTx, project: string, hash: string): Promis
   return r && map(r)
 }
 
+/** `<올린 시각의 밀리초>-<해시>` */
+export const CURSOR = /^\d{1,15}-[0-9a-f]{64}$/
+export const cursorOf = (a: Pick<AssetRow, 'createdAt' | 'hash'>): string => `${Date.parse(a.createdAt)}-${a.hash}`
+
 /** 올린 순서. */
-export async function list({ trx }: OrgTx, project: string): Promise<AssetRow[]> {
-  const rows = await trx.selectFrom('assets').selectAll().where('project', '=', project).orderBy('created_at').orderBy('hash').execute()
+export async function list({ trx }: OrgTx, project: string, page?: Page): Promise<AssetRow[]> {
+  const [ms, hash] = page?.cursor?.split('-') ?? []
+  const rows = await trx
+    .selectFrom('assets')
+    .selectAll()
+    .where('project', '=', project)
+    .orderBy('created_at')
+    .orderBy('hash')
+    .$if(ms !== undefined, (q) => q.where(sql<boolean>`(created_at, hash) > (${new Date(Number(ms))}, ${hash})`))
+    .$if(page !== undefined, (q) => q.limit(page!.limit + 1))
+    .execute()
   return rows.map(map)
 }
 

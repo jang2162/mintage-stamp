@@ -1,4 +1,5 @@
 import type { ConfigVersionInfo } from '@mintage/core'
+import type { Page } from '../http/shape.ts'
 import type { OrgTx } from '../tenant.ts'
 
 export type StoredConfig = { version: number; json: string }
@@ -36,13 +37,15 @@ export async function insert(t: OrgTx, project: string, json: string, tokenId: s
 }
 
 /** 최신 판 먼저. 폐기된 토큰도 이름은 남는다. */
-export async function list({ trx }: OrgTx, project: string): Promise<ConfigVersionInfo[]> {
+export async function list({ trx }: OrgTx, project: string, page?: Page): Promise<ConfigVersionInfo[]> {
   const rows = await trx
     .selectFrom('project_configs as c')
     .leftJoin('tokens as t', 't.id', 'c.token_id')
     .select(['c.version', 'c.created_at', 't.name as token_name'])
     .where('c.project', '=', project)
     .orderBy('c.version', 'desc')
+    .$if(page?.cursor !== undefined, (q) => q.where('c.version', '<', Number(page!.cursor)))
+    .$if(page !== undefined, (q) => q.limit(page!.limit + 1))
     .execute()
   return rows.map((r) => ({ version: r.version, createdAt: r.created_at.toISOString(), tokenName: r.token_name }))
 }

@@ -6,7 +6,11 @@ import type { Preset } from './presets/types.ts'
 /** 서버 HTTP API 의 수준. 호환되지 않게 바뀔 때만 올린다. */
 export const API_LEVEL = 1
 
-export type HealthResponse = { ok: true; version: string; api: number; core: string; renderer: string }
+/** orgPaths 는 `/api/v1/orgs/{orgSlug}/…` 를 받는 서버(0.2.0부터)에만 있다. api 를 올리면 옛 CLI 가 모든 명령에서 멈추므로 따로 둔다. */
+export type HealthResponse = { ok: true; version: string; api: number; core: string; renderer: string; orgPaths?: true }
+
+/** 새 주소의 목록. nextCursor 가 있으면 `cursor` 로 되보내 다음 쪽을 받는다. */
+export type ListResponse<T> = { data: T[]; nextCursor: string | null }
 
 /** locale 은 공통 판이면 '*' */
 export type SourceInfo = { slot: string; locale: string; hash: string; version: number; contentType: string; updatedAt: string }

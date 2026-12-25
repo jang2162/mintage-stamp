@@ -1,7 +1,8 @@
 import { loadBundledFonts, parseFontFile } from '@mintage/core'
 import type { FontInfo } from '@mintage/core'
 import { Hono } from 'hono'
-import { apiError, requireScope, type AppEnv } from '../auth.ts'
+import { requireScope, type AppEnv } from '../auth.ts'
+import { apiError, listJson } from '../http/shape.ts'
 import { bundledFonts, reconcileOrg } from '../reconcile.ts'
 import * as fontsRepo from '../repo/fonts.ts'
 import { lockOrg } from '../repo/locks.ts'
@@ -42,7 +43,7 @@ export function fontRoutes(): Hono<AppEnv> {
   const app = new Hono<AppEnv>()
 
   // 번들 글꼴 다음 올린 글꼴.
-  app.get('/api/v1/fonts', requireScope('read', 'global-read'), async (c) => {
+  app.get('/', requireScope('read', 'global-read'), async (c) => {
     const info = (f: { name: string; weight: number; style: string; hash: string }, builtin: boolean): FontInfo => ({
       name: f.name,
       weight: f.weight,
@@ -51,11 +52,11 @@ export function fontRoutes(): Hono<AppEnv> {
       builtin,
     })
     const uploaded = await c.get('org').run(fontsRepo.list)
-    return c.json([...(await bundledFonts()).map((f) => info(f, true)), ...uploaded.map((f) => info(f, false))])
+    return listJson(c, [...(await bundledFonts()).map((f) => info(f, true)), ...uploaded.map((f) => info(f, false))])
   })
 
   // 편집기가 화면에서 같은 글꼴로 그리려고 받는다. 해시 주소라 바뀌지 않는다. 인증이 필요한 응답이라 공용 캐시에는 남기지 않는다(private).
-  app.get('/api/v1/fonts/:hash/file', requireScope('read', 'global-read'), async (c) => {
+  app.get('/:hash/file', requireScope('read', 'global-read'), async (c) => {
     const hash = c.req.param('hash')
     if (!SHA256.test(hash)) return apiError(c, 400, 'invalid_request', `글꼴 해시가 올바르지 않다: ${hash}`)
     let bytes = (await bundledFontData()).get(hash)
@@ -72,7 +73,7 @@ export function fontRoutes(): Hono<AppEnv> {
   })
 
   // weight·style 을 생략하면 폰트 파일(OS/2)의 값을 쓴다.
-  app.put('/api/v1/fonts/:name', requireScope('admin', 'global-write'), uploadLimit, async (c) => {
+  app.put('/:name', requireScope('admin', 'global-write'), uploadLimit, async (c) => {
     const name = c.req.param('name')
     if (!FONT_NAME.test(name)) return apiError(c, 400, 'invalid_request', `글꼴 이름이 올바르지 않다: ${name}`)
     const rawWeight = c.req.query('weight')

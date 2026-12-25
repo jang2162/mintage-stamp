@@ -3,7 +3,8 @@ import type { MissingInputs, TemplateDoc } from '@mintage/core'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
-import { apiError, requireScope, type AppEnv } from '../auth.ts'
+import { requireScope, type AppEnv } from '../auth.ts'
+import { apiError } from '../http/shape.ts'
 import { buildRenderInput, ComboError } from '../render-input.ts'
 import { RenderBusyError, RenderTimeoutError } from '../render-limit.ts'
 import { bodyJson, existingProject } from './common.ts'
@@ -38,7 +39,7 @@ export function renderRoutes(): Hono<AppEnv> {
   // 저장되지 않은 초안을 고른 조합의 실제 원본·문구로 그린다. 작업 큐와 같은 입력 조립·렌더·마무리이고 미리보기만 { preview: true }.
   // 결과는 캐시하지 않는다.
   app.post(
-    '/api/v1/projects/:p/render',
+    '/:p/render',
     requireScope('push', 'project'),
     existingProject,
     bodyLimit({
