@@ -4,7 +4,7 @@ import { sql } from 'kysely'
 import { describe, expect, it } from 'vitest'
 import { assertMigrated, migrate } from '../src/pg/migrate.ts'
 import { importSqlite } from '../src/sqlite-import/import.ts'
-import { editSqlite, snapshot } from './fixture-data.ts'
+import { editSqlite, snapshot, withoutOrgs } from './fixture-data.ts'
 import { expectEmpty, MARKER, ORDER, setup } from './sqlite-rows.ts'
 
 describe('a broken source is refused before anything is written', () => {
@@ -95,7 +95,7 @@ describe('a difference after writing rolls everything back', () => {
     expect(touched).toBeGreaterThan(0n)
     expect(lines.filter((l) => l.includes('다름'))).toHaveLength(1)
     await expectEmpty(pool)
-    expect(snapshot(dir)).toEqual(before)
+    expect(withoutOrgs(snapshot(dir))).toEqual(before)
   })
 })
 

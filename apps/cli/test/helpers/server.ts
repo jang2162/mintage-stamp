@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createTestDb } from '../../../server/test/pg.ts'
-import { BlobStore, createApp, JobQueue, loadConfig, openDb, serve } from '@mintage/server/testing'
+import { BlobStorage, createApp, JobQueue, loadConfig, openDb, serve } from '@mintage/server/testing'
 
 export type TestServer = { url: string; adminToken: string; pushToken: string; dataDir: string; stop(): Promise<void> }
 
@@ -16,7 +16,7 @@ export async function startTestServer(opts: { worker?: boolean } = {}): Promise<
   const config = loadConfig({ MINTAGE_ADMIN_TOKEN: adminToken, MINTAGE_PUBLIC_URL: 'http://localhost', MINTAGE_DATA_DIR: dataDir })
   const database = await createTestDb()
   const db = await openDb({ DATABASE_URL: database.appUrl, DATABASE_POOL_MAX: 5, MIGRATE_ON_START: false, dataDir })
-  const blobs = new BlobStore(join(dataDir, 'blobs'))
+  const blobs = new BlobStorage(dataDir)
   const queue = new JobQueue({ db, blobs, concurrency: 1 })
   if (opts.worker !== false) await queue.start()
   const app = createApp({ config, db, blobs, queue })

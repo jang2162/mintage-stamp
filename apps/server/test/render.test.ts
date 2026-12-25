@@ -5,7 +5,7 @@ import type { ApiError, AssetInfo } from '@mintage/core'
 import sharp from 'sharp'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app.ts'
-import { BlobStore } from '../src/blobs.ts'
+import { BlobStorage } from '../src/blobs.ts'
 import { loadConfig } from '../src/config.ts'
 import { RenderBusyError, RenderLimiter, RenderTimeoutError } from '../src/render-limit.ts'
 import { JobQueue } from '../src/worker.ts'
@@ -67,7 +67,7 @@ afterEach(async () => {
 async function setup(renderLimiter?: RenderLimiter) {
   const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: 'https://stamp.example.com' })
   const db = await serverDb()
-  const blobs = new BlobStore(mkdtempSync(join(tmpdir(), 'mintage-render-')))
+  const blobs = new BlobStorage(mkdtempSync(join(tmpdir(), 'mintage-render-')))
   const queue = new JobQueue({ db, blobs, concurrency: 1 })
   queues.push(queue)
   const app = createApp({ config, db, blobs, queue, ...(renderLimiter ? { renderLimiter } : {}) })

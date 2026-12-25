@@ -5,6 +5,9 @@ import { getDbMode, withSystem } from '@sillplate/db'
 import { sql } from 'kysely'
 import type { Transaction } from 'kysely'
 import type { Pg } from '../pg/client.ts'
+import { SqliteImportError } from './error.ts'
+import { missingIn, relocateBlobs } from './relocate-blobs.ts'
+import type { RelocateIo } from './relocate-blobs.ts'
 import { hashSourceFiles, hasSource, sourcePath, SqliteSource } from './source.ts'
 import { Digester, overallDigest, TABLES } from './tables.ts'
 import type { Row, TableDigest, TableSpec } from './tables.ts'
@@ -13,14 +16,6 @@ import type { Row, TableDigest, TableSpec } from './tables.ts'
 
 const MARKER = 'sqlite-import.json'
 const BATCH = 500
-
-/** 사람이 고칠 수 있는 오류. 무엇이 안 됐고 무엇을 할지 담는다. */
-export class SqliteImportError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = 'SqliteImportError'
-  }
-}
 
 /**
  * - `none`: 옮길 SQLite 가 없다
@@ -145,6 +140,8 @@ export async function compareWithSource(pg: Pg, dataDir: string): Promise<Compar
 }
 
 export type ImportHooks = {
+  /** 시험용. 하드 링크가 안 되는 디스크를 흉내 낸다. */
+  relocate?: RelocateIo
   /** 시험용. 넣은 뒤 비교하기 전에 부른다. */
   beforeCompare?: (trx: Transaction<any>) => Promise<void>
 }
@@ -160,7 +157,7 @@ export async function importSqlite(pg: Pg, dataDir: string, log: (line: string) 
   log(`SQLite 데이터를 가져옵니다: ${sourcePath(dataDir)}`)
   const source = await SqliteSource.open(dataDir)
   try {
-    const { problems, digests, missingBlobs } = source.check(dataDir)
+    const { problems, digests, blobs, missingBlobs } = source.check(dataDir)
     if (problems.length > 0) {
       throw new SqliteImportError(
         [
@@ -173,6 +170,15 @@ export async function importSqlite(pg: Pg, dataDir: string, log: (line: string) 
       log(`경고: SQLite가 가리키는 파일 ${missingBlobs.length}개가 blobs 폴더에 없습니다. 가져오기 전부터 없던 파일입니다.`)
       for (const hash of missingBlobs.slice(0, 10)) log(`  ${hash}`)
     }
+    // DB 보다 먼저 잇는다. 도중에 멈추면 남는 것은 새 폴더의 파일뿐이고, 다시 실행하면 이어서 한다.
+    const moved = relocateBlobs(dataDir, DEFAULT_ORG_ID, hooks.relocate)
+    const lost = missingIn(dataDir, DEFAULT_ORG_ID, blobs).filter((hash) => !missingBlobs.includes(hash))
+    if (lost.length > 0) {
+      throw new SqliteImportError(
+        `SQLite 데이터를 가져오지 않았습니다. 새 폴더에 없는 파일이 ${lost.length}개 있습니다: ${lost.slice(0, 10).join(', ')}. 다시 실행하세요. PostgreSQL에는 아무것도 저장하지 않았습니다.`,
+      )
+    }
+    log(`파일: 연결 ${moved.linked}개, 복사 ${moved.copied}개, 이미 있음 ${moved.existing}개`)
     await withSystem(
       pg.db,
       async (trx: Transaction<any>) => {

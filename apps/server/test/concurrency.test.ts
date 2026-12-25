@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createApp } from '../src/app.ts'
-import { BlobStore } from '../src/blobs.ts'
+import { BlobStorage } from '../src/blobs.ts'
 import { loadConfig } from '../src/config.ts'
 import { start } from '../src/main.ts'
 import { migrate } from '../src/pg/migrate.ts'
@@ -29,7 +29,7 @@ const FAVICON = { locales: ['en'], profiles: { f: { preset: 'favicon', sources: 
 async function setup(generate?: JobQueueDeps['generate']) {
   const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: 'https://stamp.example.com' })
   const db = await serverDb()
-  const blobs = new BlobStore(mkdtempSync(join(tmpdir(), 'mintage-concurrency-')))
+  const blobs = new BlobStorage(mkdtempSync(join(tmpdir(), 'mintage-concurrency-')))
   const queue = new JobQueue({ db, blobs, concurrency: 2, generate })
   onTestFinished(() => queue.stop())
   const app = createApp({ config, db, blobs, queue })

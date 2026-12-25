@@ -5,7 +5,7 @@ import { canonicalJson } from '@mintage/core'
 import type { ApiError, ConfigResponse, TemplateInfo } from '@mintage/core'
 import { describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.ts'
-import { BlobStore } from '../src/blobs.ts'
+import { BlobStorage } from '../src/blobs.ts'
 import { loadConfig } from '../src/config.ts'
 import { JobQueue } from '../src/worker.ts'
 import { rows, serverDb } from './pg.ts'
@@ -22,7 +22,7 @@ const HERO = `/api/v1/projects/${P}/templates/hero`
 async function setup() {
   const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: 'https://stamp.example.com' })
   const db = await serverDb()
-  const blobs = new BlobStore(mkdtempSync(join(tmpdir(), 'mintage-templates-')))
+  const blobs = new BlobStorage(mkdtempSync(join(tmpdir(), 'mintage-templates-')))
   // 시작하지 않은 큐: 작업이 돌지 않는다.
   const queue = new JobQueue({ db, blobs, concurrency: 1 })
   const app = createApp({ config, db, blobs, queue })

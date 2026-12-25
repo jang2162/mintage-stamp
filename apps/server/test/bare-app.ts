@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createApp } from '../src/app.ts'
-import { BlobStore } from '../src/blobs.ts'
+import { BlobStorage } from '../src/blobs.ts'
 import type { Config } from '../src/config.ts'
 import type { Db } from '../src/db.ts'
 import { JobQueue } from '../src/worker.ts'
@@ -16,6 +16,6 @@ const untouched = new Proxy({} as Db, {
 
 /** 작업을 돌리지 않는 앱. */
 export function bareApp(config: Config, db: Db = untouched): ReturnType<typeof createApp> {
-  const blobs = new BlobStore(mkdtempSync(join(tmpdir(), 'mintage-bare-')))
+  const blobs = new BlobStorage(mkdtempSync(join(tmpdir(), 'mintage-bare-')))
   return createApp({ config, db, blobs, queue: new JobQueue({ db, blobs, concurrency: 1 }) })
 }

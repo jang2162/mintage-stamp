@@ -1,6 +1,6 @@
 import { generateOutput } from '@mintage/core'
 import type { ExpandedOutput, GenerateContext, GeneratedFile, OutputFile } from '@mintage/core'
-import type { BlobStore } from './blobs.ts'
+import type { BlobStorage } from './blobs.ts'
 import type { Org } from './auth.ts'
 import type { Db } from './db.ts'
 import { loadProjectTemplates } from './reconcile.ts'
@@ -19,7 +19,7 @@ const ORPHAN_MS = 60_000
 
 export type JobQueueDeps = {
   db: Db
-  blobs: BlobStore
+  blobs: BlobStorage
   concurrency: number
   /** 거짓이면 새 작업을 꺼내지 않는다. 서버 잠금을 잃은 동안이 그렇다. */
   mayRun?: () => boolean
@@ -178,7 +178,7 @@ export class JobQueue {
    */
   async #run(job: ClaimedJob): Promise<void> {
     const { db, blobs } = this.#deps
-    const org: Org = { ...db.tenant(job.orgId), blobs }
+    const org: Org = { ...db.tenant(job.orgId), blobs: blobs.forOrg(job.orgId) }
     try {
       await this.#execute(org, job)
     } catch (e) {

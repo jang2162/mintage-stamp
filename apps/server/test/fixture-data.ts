@@ -30,6 +30,10 @@ export function snapshot(dir: string): Record<string, string> {
   )
 }
 
+/** 옮기기가 새로 만드는 `orgs/` 를 뺀 나머지. 원본은 하나도 달라지지 않아야 한다. */
+export const withoutOrgs = (files: Record<string, string>): Record<string, string> =>
+  Object.fromEntries(Object.entries(files).filter(([path]) => !path.startsWith('orgs/')))
+
 /** 데이터 폴더의 SQLite 를 고친다. 외래 키 검사를 꺼서 어긋난 자료도 만들 수 있다. */
 export function editSqlite(dir: string, ...statements: string[]): void {
   const db = new DatabaseSync(join(dir, 'mintage.sqlite'), { enableForeignKeyConstraints: false })

@@ -5,7 +5,7 @@ import { builtinTemplates } from '@mintage/core'
 import type { ApiError, ConfigResponse, ConfigSaveResponse, ConfigVersionInfo, OutputInfo } from '@mintage/core'
 import { describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app.ts'
-import { BlobStore } from '../src/blobs.ts'
+import { BlobStorage } from '../src/blobs.ts'
 import { loadConfig } from '../src/config.ts'
 import type { Db } from '../src/db.ts'
 import { JobQueue } from '../src/worker.ts'
@@ -25,7 +25,7 @@ type App = ReturnType<typeof createApp>
 async function setup() {
   const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: 'https://stamp.example.com' })
   const db = await serverDb()
-  const blobs = new BlobStore(mkdtempSync(join(tmpdir(), 'mintage-config-')))
+  const blobs = new BlobStorage(mkdtempSync(join(tmpdir(), 'mintage-config-')))
   // 시작하지 않은 큐: 작업 수를 그대로 셀 수 있다.
   const queue = new JobQueue({ db, blobs, concurrency: 1 })
   const kick = vi.spyOn(queue, 'kick')

@@ -1,13 +1,16 @@
-import { formatConfigCheck } from '@sillplate/config'
+import { DEFAULT_ORG_ID, formatConfigCheck } from '@sillplate/config'
 import { getDbMode, MigrationError, MigrationPendingError } from '@sillplate/db'
 import type { DbMode } from '@sillplate/db'
 import { check, ConfigError, loadConfig, loadDatabaseConfig, schema } from './config.ts'
 import type { DatabaseConfig } from './config.ts'
+import { prepareDataDir } from './data-dir.ts'
 import { serveUntilSignal } from './main.ts'
 import { openPg, openPgForMigration } from './pg/client.ts'
 import type { Pg } from './pg/client.ts'
 import { migrate, migrationStatus } from './pg/migrate.ts'
-import { compareWithSource, formatComparison, importState, SqliteImportError } from './sqlite-import/import.ts'
+import { compareWithSource, formatComparison, importState } from './sqlite-import/import.ts'
+import { SqliteImportError } from './sqlite-import/error.ts'
+import { corruptIn, missingIn } from './sqlite-import/relocate-blobs.ts'
 import type { ImportState } from './sqlite-import/import.ts'
 import { hasSource, sourcePath, SqliteSource } from './sqlite-import/source.ts'
 
@@ -20,7 +23,8 @@ const USAGE = `사용법: mintage-server [명령]
   migrate status  DB 모드와 남은 마이그레이션을 표시합니다
   config check    설정을 검사하고 최종 값을 표시합니다
   sqlite check    0.1.0의 SQLite 데이터를 가져올 수 있는지 검사합니다(저장하지 않음)
-  sqlite compare  SQLite와 PostgreSQL의 데이터를 비교합니다(가져온 직후에만 일치)`
+  sqlite compare  SQLite와 PostgreSQL의 데이터를 비교합니다(가져온 직후에만 일치)
+                  --blobs를 붙이면 파일의 내용까지 검사합니다`
 
 const IMPORT_STATE: Record<ImportState, string> = {
   none: '가져올 데이터 없음',
@@ -90,12 +94,30 @@ async function sqliteCheck(dataDir: string, io: CliIo): Promise<number> {
   }
 }
 
-async function sqliteCompare(config: DatabaseConfig, io: CliIo): Promise<number> {
+async function sqliteCompare(config: DatabaseConfig, io: CliIo, opts: { blobs: boolean }): Promise<number> {
   const rows = await withPg(openPg(config), (pg) => compareWithSource(pg, config.dataDir))
   for (const line of formatComparison(rows)) io.out(line)
   const different = rows.filter((r) => !r.same).length
   io.out(different === 0 ? '모두 일치합니다.' : `${different}개 테이블이 다릅니다. 서버를 시작한 뒤라면 정상입니다.`)
-  return different === 0 ? 0 : 1
+  return (opts.blobs ? await compareBlobs(config.dataDir, io) : true) && different === 0 ? 0 : 1
+}
+
+/** SQLite 가 가리키는 파일이 모두 새 폴더에 있고 내용이 이름과 같은지 본다. 옛 폴더에도 없던 것은 잃은 것이 아니다. */
+async function compareBlobs(dataDir: string, io: CliIo): Promise<boolean> {
+  const source = await SqliteSource.open(dataDir)
+  try {
+    const { blobs, missingBlobs } = source.check(dataDir)
+    const lost = missingIn(dataDir, DEFAULT_ORG_ID, blobs).filter((h) => !missingBlobs.includes(h))
+    const corrupt = corruptIn(dataDir, DEFAULT_ORG_ID, blobs)
+    for (const hash of lost) io.err(`- 없음: ${hash}`)
+    for (const hash of corrupt) io.err(`- 내용이 다름: ${hash}`)
+    if (missingBlobs.length > 0) io.out(`경고: 가져오기 전부터 없던 파일 ${missingBlobs.length}개`)
+    const bad = lost.length + corrupt.length
+    io.out(bad === 0 ? `파일 ${blobs.length - missingBlobs.length}개가 모두 일치합니다.` : `파일 ${bad}개에 문제가 있습니다.`)
+    return bad === 0
+  } finally {
+    source.close()
+  }
 }
 
 /** 종료 코드: 성공 0, 설정이나 DB 오류 1, 사용법 오류 2. */
@@ -109,13 +131,16 @@ export async function runCli(args: string[], env: Env, io: CliIo): Promise<numbe
         return 0
       case 'migrate': {
         const config = loadDatabaseConfig(env, warn)
+        prepareDataDir(config.dataDir)
         await withPg(openPgForMigration(config), (pg) => migrate(pg, config.dataDir, io.out))
         return 0
       }
       case 'sqlite check':
         return await sqliteCheck(loadConfig(env, warn).dataDir, io)
       case 'sqlite compare':
-        return await sqliteCompare(loadDatabaseConfig(env, warn), io)
+        return await sqliteCompare(loadDatabaseConfig(env, warn), io, { blobs: false })
+      case 'sqlite compare --blobs':
+        return await sqliteCompare(loadDatabaseConfig(env, warn), io, { blobs: true })
       case 'migrate status':
         return await status(loadDatabaseConfig(env, warn), io)
       case 'config check':

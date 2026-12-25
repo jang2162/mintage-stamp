@@ -96,7 +96,12 @@ function valueProblem(value: unknown, kind: Kind, bytes: number): string | null 
 const expression = (spec: TableSpec, column: string): string => spec.from?.[column] ?? quote(column)
 const orderBy = (spec: TableSpec): string => spec.order.map((c) => expression(spec, c)).join(', ')
 
-export type SourceCheck = { problems: string[]; digests: TableDigest[]; missingBlobs: string[] }
+export type SourceCheck = {
+  problems: string[]
+  digests: TableDigest[]
+  /** DB 가 가리키는 파일의 해시. */ blobs: string[]
+  /** 그 가운데 옛 `blobs/` 에 없는 것. 옮기기 전부터 없던 것이다. */ missingBlobs: string[]
+}
 
 /** 0.1.0 의 SQLite. 원본이 아니라 임시 폴더에 복사한 사본을 연다. */
 export class SqliteSource {
@@ -161,10 +166,12 @@ export class SqliteSource {
     const problems = this.#integrityProblems()
     if (problems.length === 0) problems.push(...schemaProblems(this.#db))
     // 스키마가 다르면 아래 질의가 틀린 오류를 낸다.
-    if (problems.length > 0) return { problems, digests: [], missingBlobs: [] }
+    if (problems.length > 0) return { problems, digests: [], blobs: [], missingBlobs: [] }
     problems.push(...this.#referenceProblems(), ...TABLES.flatMap((spec) => this.#valueProblems(spec)))
-    if (problems.length > 0) return { problems, digests: [], missingBlobs: [] }
-    return { problems, digests: this.digests(), missingBlobs: this.#missingBlobs(dataDir) }
+    if (problems.length > 0) return { problems, digests: [], blobs: [], missingBlobs: [] }
+    const blobs = this.#blobs()
+    const missingBlobs = blobs.filter((h) => !existsSync(join(dataDir, 'blobs/sha256', h.slice(0, 2), h.slice(2, 4), h)))
+    return { problems, digests: this.digests(), blobs, missingBlobs }
   }
 
   #integrityProblems(): string[] {
@@ -217,14 +224,14 @@ export class SqliteSource {
     return more > 0 ? [...problems.slice(0, MAX_SHOWN), `${spec.name}에 문제가 ${more}개 더 있습니다.`] : problems
   }
 
-  /** DB 가 가리키는데 `blobs/` 에 없는 파일의 해시. 옮기기 전부터 없던 것이다. */
-  #missingBlobs(dataDir: string): string[] {
+  /** DB 가 가리키는 파일의 해시. */
+  #blobs(): string[] {
     const hashes = this.#db
       .prepare(
         `SELECT hash FROM sources UNION SELECT hash FROM template_versions UNION SELECT hash FROM assets UNION SELECT hash FROM fonts
          UNION SELECT json_extract(f.value, '$.hash') FROM outputs o, json_each(o.files_json) f`,
       )
       .all() as { hash: string }[]
-    return hashes.map((r) => r.hash).filter((h) => !existsSync(join(dataDir, 'blobs/sha256', h.slice(0, 2), h.slice(2, 4), h)))
+    return hashes.map((r) => r.hash)
   }
 }

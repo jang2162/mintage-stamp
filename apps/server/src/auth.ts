@@ -92,7 +92,7 @@ export function requireScope(need: Scope, target: Target): MiddlewareHandler<App
   return async (c, next) => {
     const { config, db, blobs } = c.get('deps')
     const tenant = db.tenant(DEFAULT_ORG_ID)
-    c.set('org', { ...tenant, blobs })
+    c.set('org', { ...tenant, blobs: blobs.forOrg(tenant.orgId) })
     const auth = c.req.header('Authorization')
     if (auth === undefined) {
       if (!(await hasValidSession(c))) return apiError(c, 401, 'unauthorized', '인증이 필요하다')

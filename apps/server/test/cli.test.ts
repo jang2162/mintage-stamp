@@ -1,12 +1,15 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { runCli } from '../src/cli.ts'
 import { editSqlite, fixtureDir, snapshot } from './fixture-data.ts'
 import { testDb } from './pg.ts'
 
-const env = (url: string) => ({
+const env = (url: string, dataDir = '/nonexistent') => ({
   PUBLIC_URL: 'http://localhost',
   MINTAGE_ADMIN_TOKEN: 'a'.repeat(32),
-  MINTAGE_DATA_DIR: '/nonexistent',
+  MINTAGE_DATA_DIR: dataDir,
   DATABASE_URL: url,
 })
 
@@ -19,7 +22,7 @@ async function cli(args: string, vars: Record<string, string | undefined>) {
 
 describe('mintage-server', () => {
   it('migrate and migrate status', async () => {
-    const vars = env((await testDb('roles', { migrated: false })).ownerUrl)
+    const vars = env((await testDb('roles', { migrated: false })).ownerUrl, mkdtempSync(join(tmpdir(), 'mintage-cli-')))
     expect(await cli('migrate status', vars)).toMatchObject({
       code: 0,
       out: expect.stringMatching(/미정[\s\S]*남음: 2건[\s\S]*서비스 남음: 1건/),

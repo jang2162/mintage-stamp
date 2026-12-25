@@ -4,9 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { builtinPresets, expandProject, formatPresetTable, outputKeyId, parseProjectConfig } from '@mintage/core'
 import type { JobsResponse, OutputInfo, Preset } from '@mintage/core'
+import { DEFAULT_ORG_ID } from '@sillplate/config'
 import { describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.ts'
-import { BlobStore } from '../src/blobs.ts'
+import { BlobStorage } from '../src/blobs.ts'
 import { loadConfig } from '../src/config.ts'
 import * as reconcileModule from '../src/reconcile.ts'
 import * as outputsTx from '../src/repo/outputs.ts'
@@ -27,7 +28,7 @@ const GENERATED = new TextEncoder().encode('generated-bytes')
 async function setup() {
   const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: 'https://stamp.example.com' })
   const db = await serverDb()
-  const blobs = new BlobStore(mkdtempSync(join(tmpdir(), 'mintage-read-')))
+  const blobs = new BlobStorage(mkdtempSync(join(tmpdir(), 'mintage-read-')))
   const queue = new JobQueue({
     db,
     blobs,
@@ -123,7 +124,7 @@ describe('outputs', () => {
     const config = parseProjectConfig(exampleConfig(), builtinPresets, { templateNames: [] })
     const expanded = expandProject(config, await sourceIndex(env.db, P), {
       presets: builtinPresets,
-      templates: (await loadProjectTemplates(env.db, env.blobs, P)).templates,
+      templates: (await loadProjectTemplates(env.db, env.blobs.forOrg(DEFAULT_ORG_ID), P)).templates,
       fontHashes: [],
     })
     const list = (await (await env.get(`/api/v1/projects/${P}/outputs`)).json()) as OutputInfo[]

@@ -10,7 +10,7 @@ import {
   parseTemplate,
 } from '@mintage/core'
 import type { ManifestPushResponse, PresetRegistry, SourceIndex, TemplateDoc } from '@mintage/core'
-import type { BlobStore } from './blobs.ts'
+import type { BlobStorage, BlobStore } from './blobs.ts'
 import type { Db } from './db.ts'
 import * as configs from './repo/configs.ts'
 import * as fontsRepo from './repo/fonts.ts'
@@ -225,10 +225,10 @@ export async function reconcileOrg(tenant: Tenant, blobs: BlobStore): Promise<Pr
 }
 
 /** 모든 조직의 모든 프로젝트를 재조정한다(기동 시). 규칙은 `reconcileOrg` 와 같다. */
-export async function reconcileAll(db: Db, blobs: BlobStore): Promise<ProjectReconcileResult[]> {
+export async function reconcileAll(db: Db, blobs: BlobStorage): Promise<ProjectReconcileResult[]> {
   const results: ProjectReconcileResult[] = []
   for (const { orgId, project } of await allProjects(db.pg, db.mode)) {
-    const r = await reconcileOne(db.tenant(orgId), blobs, project)
+    const r = await reconcileOne(db.tenant(orgId), blobs.forOrg(orgId), project)
     if (r) results.push(r)
   }
   return results

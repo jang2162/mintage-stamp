@@ -1,9 +1,10 @@
-import { accessSync, constants, existsSync, mkdirSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { serve } from '@hono/node-server'
 import { createApp } from './app.ts'
-import { BlobStore } from './blobs.ts'
+import { BlobStorage } from './blobs.ts'
 import { ConfigError, loadConfig, loadDatabaseConfig } from './config.ts'
+import { prepareDataDir } from './data-dir.ts'
 import { openDb } from './db.ts'
 import { openPgForMigration } from './pg/client.ts'
 import { migrate } from './pg/migrate.ts'
@@ -30,23 +31,14 @@ export async function start(
       { key: 'MINTAGE_WEB_DIR', message: `${config.webDir} 에 index.html 이 없다(pnpm build:web 으로 빌드했는지 본다)` },
     ])
   }
-  mkdirSync(config.dataDir, { recursive: true })
-  // 바인드 마운트한 호스트 디렉터리를 컨테이너 사용자가 못 쓰면 첫 업로드에서야 드러난다.
-  try {
-    accessSync(config.dataDir, constants.W_OK)
-  } catch {
-    const uid = process.getuid?.() ?? '?'
-    throw new ConfigError([
-      { key: 'MINTAGE_DATA_DIR', message: `${config.dataDir} 에 쓸 수 없다(프로세스 uid ${uid} 에 쓰기 권한을 준다)` },
-    ])
-  }
+  prepareDataDir(config.dataDir)
   if (database.MIGRATE_ON_START) {
     const pg = openPgForMigration(database)
     await migrate(pg, config.dataDir, console.log).finally(() => pg.close())
   }
   const db = await openDb(database)
   const lock = new ServerLock(db.pg)
-  const blobs = new BlobStore(join(config.dataDir, 'blobs'))
+  const blobs = new BlobStorage(config.dataDir)
   const queue = new JobQueue({ db, blobs, concurrency: config.workers, generate: opts.generate, mayRun: () => lock.held })
   try {
     await lock.acquire()

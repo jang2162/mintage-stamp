@@ -5,7 +5,7 @@ import { builtinPresets, canonicalJson, sha256Hex } from '@mintage/core'
 import type { PresetRegistry } from '@mintage/core'
 import { DEFAULT_ORG_ID } from '@sillplate/config'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { BlobStore } from '../src/blobs.ts'
+import { BlobStorage, BlobStore } from '../src/blobs.ts'
 import type { Db } from '../src/db.ts'
 import * as reconcileModule from '../src/reconcile.ts'
 import { loadFontSet, reconcile as reconcileTx, reconcileAll, writeProject } from '../src/reconcile.ts'
@@ -44,11 +44,17 @@ const reconcile = async (deps: Env['deps'], project: string) => {
 
 let fontHashes: string[]
 
-type Env = { db: Db; blobs: BlobStore; deps: { db: Db; blobs: BlobStore; fontHashes: string[]; presets: PresetRegistry } }
+type Env = {
+  db: Db
+  files: BlobStorage
+  blobs: BlobStore
+  deps: { db: Db; blobs: BlobStore; fontHashes: string[]; presets: PresetRegistry }
+}
 
 async function setup(config: Record<string, any> = exampleConfig()): Promise<Env> {
   const db = await serverDb()
-  const blobs = new BlobStore(mkdtempSync(join(tmpdir(), 'mintage-reconcile-')))
+  const files = new BlobStorage(mkdtempSync(join(tmpdir(), 'mintage-reconcile-')))
+  const blobs = files.forOrg(DEFAULT_ORG_ID)
   await projects.ensure(db, P)
   const put = async (slot: string, locale: string, file: string, contentType = 'image/png'): Promise<void> => {
     await sources.put(db, { project: P, slot, locale, hash: blobs.put(image(file)), contentType, size: 0 })
@@ -59,7 +65,7 @@ async function setup(config: Record<string, any> = exampleConfig()): Promise<Env
     await put('screen-list', locale, 'screen-portrait.png')
   }
   await configs.insert(db, P, JSON.stringify(config), null)
-  return { db, blobs, deps: { db, blobs, fontHashes, presets: builtinPresets } }
+  return { db, files, blobs, deps: { db, blobs, fontHashes, presets: builtinPresets } }
 }
 
 async function jobsOf(db: Db): Promise<JobRow[]> {
@@ -288,9 +294,9 @@ describe('reconcile', () => {
   })
 
   it('reconcileAll covers every project', async () => {
-    const { db, blobs } = await setup()
+    const { db, files } = await setup()
     await projects.ensure(db, 'empty')
-    expect(await reconcileAll(db, blobs)).toEqual([
+    expect(await reconcileAll(db, files)).toEqual([
       { project: 'empty', result: { outputs: 0, queued: 0, unchanged: 0, failed: 0, removed: 0 } },
       { project: P, result: { outputs: TOTAL, queued: TOTAL, unchanged: 0, failed: 0, removed: 0 } },
     ])
@@ -299,11 +305,11 @@ describe('reconcile', () => {
   })
 
   it('reconcileAll isolates a project whose config no longer parses', async () => {
-    const { db, blobs } = await setup()
+    const { db, files } = await setup()
     // 'a-broken' 이 P 보다 먼저 돌아 실패 뒤에도 계속 가는지 본다.
     await projects.ensure(db, 'a-broken')
     await configs.insert(db, 'a-broken', JSON.stringify({ locales: ['en'], profiles: { x: { preset: 'nope' } } }), null)
-    const results = await reconcileAll(db, blobs)
+    const results = await reconcileAll(db, files)
     expect(results.map((r) => r.project)).toEqual(['a-broken', P])
     const broken = results[0]
     expect('error' in broken && broken.error).toBeInstanceOf(Error)

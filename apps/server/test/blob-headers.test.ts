@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import type { OutputInfo } from '@mintage/core'
 import { describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.ts'
-import { BlobStore } from '../src/blobs.ts'
+import { BlobStorage } from '../src/blobs.ts'
 import { loadConfig } from '../src/config.ts'
 import { JobQueue } from '../src/worker.ts'
 import { serverDb } from './pg.ts'
@@ -26,7 +26,7 @@ const EVIL_SVG = new TextEncoder().encode(
 async function setup() {
   const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: ORIGIN })
   const db = await serverDb()
-  const blobs = new BlobStore(mkdtempSync(join(tmpdir(), 'mintage-blobhdr-')))
+  const blobs = new BlobStorage(mkdtempSync(join(tmpdir(), 'mintage-blobhdr-')))
   const queue = new JobQueue({
     db,
     blobs,

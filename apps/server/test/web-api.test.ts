@@ -11,9 +11,10 @@ import type {
   SourceVersionInfo,
   TemplateInfo,
 } from '@mintage/core'
+import { DEFAULT_ORG_ID } from '@sillplate/config'
 import { describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.ts'
-import { BlobStore } from '../src/blobs.ts'
+import { BlobStorage } from '../src/blobs.ts'
 import { loadConfig } from '../src/config.ts'
 import * as fontsRepoTx from '../src/repo/fonts.ts'
 import * as outputsTx from '../src/repo/outputs.ts'
@@ -39,7 +40,7 @@ const TEMPLATE = JSON.parse(readFileSync(new URL('../../../packages/core/src/tem
 async function setup() {
   const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: 'https://stamp.example.com' })
   const db = await serverDb()
-  const blobs = new BlobStore(mkdtempSync(join(tmpdir(), 'mintage-web-api-')))
+  const blobs = new BlobStorage(mkdtempSync(join(tmpdir(), 'mintage-web-api-')))
   const queue = new JobQueue({
     db,
     blobs,
@@ -189,7 +190,7 @@ describe('projects', () => {
     for (const table of ['project_configs', 'sources', 'outputs', 'jobs', 'template_versions', 'assets', 'tokens'])
       expect(await count(env, table, P)).toBe(0)
     expect((await rows(env.db, 'SELECT 1 FROM projects WHERE slug = ?', [P]))[0]).toBeUndefined()
-    expect(env.blobs.has(logoHash)).toBe(true)
+    expect(env.blobs.forOrg(DEFAULT_ORG_ID).has(logoHash)).toBe(true)
 
     expect((await env.get(`/api/v1/projects/${P}/sources`, bound)).status).toBe(401)
     expect((await env.get(`/api/v1/projects/${OTHER}`, otherToken)).status).toBe(200)

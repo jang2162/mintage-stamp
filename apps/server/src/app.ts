@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { apiError, type AppEnv } from './auth.ts'
-import type { BlobStore } from './blobs.ts'
+import type { BlobStorage } from './blobs.ts'
 import type { Config } from './config.ts'
 import type { Db } from './db.ts'
 import { RenderLimiter } from './render-limit.ts'
@@ -25,7 +25,7 @@ import type { JobQueue } from './worker.ts'
 export type AppDeps = {
   config: Config
   db: Db
-  blobs: BlobStore
+  blobs: BlobStorage
   queue: JobQueue
   /** 미리보기 렌더의 동시성·대기·시간 제한. 없으면 기본값(동시 2, 대기 5초, 한 장 10초)으로 만든다. */
   renderLimiter?: RenderLimiter

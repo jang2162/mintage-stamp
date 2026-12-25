@@ -5,7 +5,7 @@ import { builtinPresets, generateOutput, sha256Hex } from '@mintage/core'
 import type { ExpandedOutput, GenerateContext, GeneratedFile, OutputFile, PresetRegistry } from '@mintage/core'
 import { DEFAULT_ORG_ID } from '@sillplate/config'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { BlobStore } from '../src/blobs.ts'
+import { BlobStorage, BlobStore } from '../src/blobs.ts'
 import type { Db } from '../src/db.ts'
 import { loadFontSet, reconcile as reconcileTx, writeProject } from '../src/reconcile.ts'
 import { claimNextJob } from '../src/system.ts'
@@ -44,12 +44,20 @@ const reconcile = async (deps: Env['deps'], project: string) => {
 
 let fontHashes: string[]
 
-type Env = { db: Db; blobs: BlobStore; blobDir: string; deps: { db: Db; blobs: BlobStore; fontHashes: string[]; presets: PresetRegistry } }
+type Env = {
+  db: Db
+  files: BlobStorage
+  blobs: BlobStore
+  blobDir: string
+  deps: { db: Db; blobs: BlobStore; fontHashes: string[]; presets: PresetRegistry }
+}
 
 async function setup(config: Record<string, any> = exampleConfig()): Promise<Env> {
   const db = await serverDb()
-  const blobDir = mkdtempSync(join(tmpdir(), 'mintage-worker-'))
-  const blobs = new BlobStore(blobDir)
+  const dataDir = mkdtempSync(join(tmpdir(), 'mintage-worker-'))
+  const files = new BlobStorage(dataDir)
+  const blobDir = join(dataDir, 'orgs', DEFAULT_ORG_ID, 'blobs')
+  const blobs = files.forOrg(DEFAULT_ORG_ID)
   await projects.ensure(db, P)
   const put = async (slot: string, locale: string, file: string, contentType = 'image/png'): Promise<void> => {
     await sources.put(db, { project: P, slot, locale, hash: blobs.put(image(file)), contentType, size: 0 })
@@ -60,7 +68,7 @@ async function setup(config: Record<string, any> = exampleConfig()): Promise<Env
     await put('screen-list', locale, 'screen-portrait.png')
   }
   await configs.insert(db, P, JSON.stringify(config), null)
-  return { db, blobs, blobDir, deps: { db, blobs, fontHashes, presets: builtinPresets } }
+  return { db, files, blobs, blobDir, deps: { db, blobs, fontHashes, presets: builtinPresets } }
 }
 
 async function jobsOf(db: Db): Promise<JobRow[]> {
@@ -74,7 +82,7 @@ type Generate = (out: ExpandedOutput, ctx: GenerateContext) => Promise<Generated
 
 const queues: JobQueue[] = []
 async function startQueue(env: Env, concurrency: number, generate?: Generate): Promise<JobQueue> {
-  const q = new JobQueue({ db: env.db, blobs: env.blobs, concurrency, ...(generate ? { generate } : {}) })
+  const q = new JobQueue({ db: env.db, blobs: env.files, concurrency, ...(generate ? { generate } : {}) })
   queues.push(q)
   await q.start()
   return q
@@ -373,7 +381,7 @@ describe('JobQueue', () => {
     process.on('unhandledRejection', unhandled)
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
-      const q = new JobQueue({ ...env.deps, concurrency: 1, generate })
+      const q = new JobQueue({ db: env.db, blobs: env.files, concurrency: 1, generate })
       q.onSettled(() => {
         throw new Error('listener boom')
       })

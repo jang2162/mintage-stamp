@@ -5,7 +5,7 @@ import { sql } from 'kysely'
 import { describe, expect, it } from 'vitest'
 import { assertMigrated, migrate } from '../src/pg/migrate.ts'
 import { compareWithSource, importSqlite, importState } from '../src/sqlite-import/import.ts'
-import { editSqlite, readSqlite, snapshot } from './fixture-data.ts'
+import { editSqlite, readSqlite, snapshot, withoutOrgs } from './fixture-data.ts'
 import { appPg, MODES, ownerPg, superPool, testDb } from './pg.ts'
 import { expectEmpty, MARKER, ORDER, pgRows, setup, sqliteRows } from './sqlite-rows.ts'
 
@@ -21,7 +21,7 @@ describe.each(MODES)('sqlite import (%s)', (mode) => {
     await assertMigrated(pg, dir)
 
     expect(await pgRows(pool)).toEqual(expected)
-    const { [MARKER]: marker, ...after } = snapshot(dir)
+    const { [MARKER]: marker, ...after } = withoutOrgs(snapshot(dir))
     expect(marker).toBeDefined()
     expect(after).toEqual(before)
     expect(lines.filter((l) => l.endsWith('일치'))).toHaveLength(12)

@@ -5,7 +5,7 @@ import { builtinTemplates } from '@mintage/core'
 import type { ApiError, ConfigSaveResponse, SourceInfo } from '@mintage/core'
 import { describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app.ts'
-import { BlobStore } from '../src/blobs.ts'
+import { BlobStorage } from '../src/blobs.ts'
 import { loadConfig } from '../src/config.ts'
 import type { Db } from '../src/db.ts'
 import * as fontsRepoTx from '../src/repo/fonts.ts'
@@ -31,7 +31,7 @@ type App = ReturnType<typeof createApp>
 async function setup() {
   const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, MINTAGE_PUBLIC_URL: 'https://stamp.example.com' })
   const db = await serverDb()
-  const blobs = new BlobStore(mkdtempSync(join(tmpdir(), 'mintage-write-')))
+  const blobs = new BlobStorage(mkdtempSync(join(tmpdir(), 'mintage-write-')))
   // 시작하지 않은 큐: kick 은 불리지만 작업을 꺼내지 않으므로 작업 수를 그대로 셀 수 있다.
   const queue = new JobQueue({ db, blobs, concurrency: 1 })
   const kick = vi.spyOn(queue, 'kick')
