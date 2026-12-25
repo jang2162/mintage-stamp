@@ -5,6 +5,22 @@ npm 에 **바로 공개하고**, GitHub Release 를 만든다. 중간에 사람�
 
 버전의 원천은 `apps/cli/package.json` 이다. 서버는 이 워크플로로 나가지 않고, 서버의 버전은 태그와 견주지 않는다.
 
+## 서버와 맞물리는 방식
+
+CLI 는 버전 번호를 서버와 견주지 않는다. 명령마다 서버의 `/api/v1/health` 에서 둘을 본다.
+
+| 보는 값 | 맞지 않으면 |
+| --- | --- |
+| `api` 가 CLI 의 `API_LEVEL`(`packages/core/src/api.ts`, 지금 1)과 같다 | 종료 코드 2. 어느 쪽을 올릴지 알린다 |
+| `orgPaths` 가 `true` 다. 서버 0.2.0 부터 있다 | 종료 코드 2. `server <버전> is too old for this CLI` |
+
+| CLI | 서버 0.1.0 | 서버 0.2.0 |
+| --- | --- | --- |
+| 0.1.0 | 된다 | 된다. 옛 주소는 1.0.0 까지 받는다 |
+| 0.2.0 | 멈춘다 | 된다 |
+
+**서버를 먼저 올리고 CLI 를 나중에 낸다.** CLI 가 새 서버에만 있는 것을 쓰면 `CHANGELOG.md` 에 필요한 서버의 버전을 적는다. `mintage.json` 과 `mintage-lock.json` 은 0.1.0 과 0.2.0 이 같은 모양으로 읽고 쓴다.
+
 ## 매번 하는 일
 
 1. `apps/cli/package.json` 의 `version` 을 올리고, `CHANGELOG.md` 맨 위에 `## <버전> - <YYYY-MM-DD>` 절을 쓴다. 이 절이 GitHub Release 의
@@ -21,6 +37,13 @@ npm 에 **바로 공개하고**, GitHub Release 를 만든다. 중간에 사람�
 
    ```bash
    npm view mintage-stamp@0.1.1 version dist.attestations
+   ```
+
+5. 이 저장소가 아이콘을 받을 때 쓰는 CLI 를 새 버전으로 올려 커밋한다. npm 에 있어야 설치되므로 공개한 뒤에만 할 수 있다.
+
+   ```bash
+   pnpm add -DwE mintage-stamp@0.1.1
+   pnpm exec mintage status   # 0 이어야 한다
    ```
 
 다음 가운데 하나라도 걸리면 공개하기 전에 멈춘다. 태그를 지우고, 고친 커밋을 `main` 에 넣은 뒤 태그를 다시 단다.
@@ -41,7 +64,8 @@ npm deprecate mintage-stamp@0.1.1 "<사유>. 0.1.2 를 쓴다"
 같은 길을 가되 npm 과 GitHub Release 에 아무것도 올리지 않는다. 배포 신원과 `npm` 환경도 받지 않는다.
 
 - 배포 워크플로, 배포 스크립트, `apps/cli/package.json` 을 바꾼 PR 에서 저절로 돈다.
-- 손으로 부르려면 `gh workflow run release.yml` 이다.
+- 손으로 부르려면 `gh workflow run release.yml` 이다. 버전이 이미 올라가 있어 `apps/cli/package.json` 을 바꾸지 않은 릴리스는 PR 에서 돌지 않으니 이것을 부른다.
+- 연습이 통과해도 npm 의 Trusted Publishing 등록이 맞는지, 태그가 맞는지는 모른다. 태그를 밀 때 처음 확인된다.
 
 ## 인증
 
