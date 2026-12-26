@@ -30,8 +30,8 @@ importers:
         specifier: 2.2.4
         version: 2.2.4
       mintage-stamp:
-        specifier: 0.2.0
-        version: 0.2.0
+        specifier: 0.2.1
+        version: 0.2.1
       oxfmt:
         specifier: 0.81.0
         version: 0.81.0
@@ -2828,8 +2828,8 @@ packages:
     resolution: {integrity: sha512-tEBHqDnIoM/1rXME1zgka9g6Q2lcoCkxHLuc7ODJ5BxbP5d4c2Z5cGgtXAku59200Cx7diuHTOYfSBD8n6mm8A==}
     engines: {node: '>=16 || 14 >=14.17'}
 
-  mintage-stamp@0.2.0:
-    resolution: {integrity: sha512-cVTfuETA2rZKxBVkn8UaR9RPjZ/z89neD5lhkQn2UthPO0tvN/5+HA5U6zTyR9SmwfwSl8ozsWT/smLk1NIlXg==}
+  mintage-stamp@0.2.1:
+    resolution: {integrity: sha512-6Kv3td0yRliCcOyOnCuLLDJHjbyfaxZYjiFKOFcqSxmuPzbLx2ZYIjn2y4rDgL7AOuAEfJWGHMHhu9VizrCZnQ==}
     engines: {node: '>=24'}
     hasBin: true
 
@@ -6201,7 +6201,7 @@ snapshots:
 
   minipass@7.1.3: {}
 
-  mintage-stamp@0.2.0: {}
+  mintage-stamp@0.2.1: {}
 
   mkdirp-classic@0.5.3: {}
 
