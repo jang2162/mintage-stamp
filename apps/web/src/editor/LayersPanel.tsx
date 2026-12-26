@@ -86,7 +86,7 @@ export function LayersPanel(props: {
   return (
     <section
       aria-label={t('editor.layers')}
-      className="flex min-w-0 flex-[1_1_220px] flex-col gap-1 bg-ui-sunken px-2.5 py-3.5 md:max-w-[260px] md:border-r md:border-ui-border"
+      className="flex min-w-0 flex-[1_1_220px] flex-col gap-1 bg-ui-sunken px-2.5 py-3.5 md:max-w-[260px] md:border-r md:border-ui-border editor-mid:col-start-1"
     >
       <div className="flex items-center justify-between px-1.5 pb-2">
         <Heading level={2} size="title">

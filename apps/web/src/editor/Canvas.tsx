@@ -456,7 +456,7 @@ export function Canvas(props: {
   return (
     <section
       aria-label={t('editor.canvas')}
-      className={`flex min-w-0 flex-[999_1_400px] flex-col bg-ui-bg bg-[radial-gradient(var(--ui-border)_1px,transparent_1px)] bg-size-[20px_20px] ${props.narrowHidden ? 'max-md:hidden' : ''}`}
+      className={`flex min-w-0 flex-[999_1_400px] flex-col bg-ui-bg bg-[radial-gradient(var(--ui-border)_1px,transparent_1px)] bg-size-[20px_20px] editor-mid:col-start-2 editor-mid:row-span-2 editor-mid:row-start-1 ${props.narrowHidden ? 'max-md:hidden' : ''}`}
       onDragOver={(e) => {
         if (!readOnly && onDropFile && e.dataTransfer.types.includes('Files')) e.preventDefault()
       }}
@@ -471,74 +471,78 @@ export function Canvas(props: {
         onDropFile(file, at)
       }}
     >
-      <div className="flex flex-wrap items-center gap-2 border-b border-ui-border bg-ui-bg px-3 py-2 text-sub">
-        <div role="group" aria-label={t('editor.zoom')} className="flex flex-wrap items-center gap-1.5">
-          <ToggleButton size="sm" isSelected={zoom === 'fit'} onChange={() => setZoom('fit')}>
-            {t('editor.zoomFit')}
-          </ToggleButton>
-          <Button size="sm" color="neutral" onClick={() => setZoom(1)}>
-            {t('editor.zoomActual')}
-          </Button>
-          <IconButton size="sm" label={t('editor.zoomOut')} icon={<SystemIcon name="minus" />} onClick={() => zoomBy(1 / ZOOM_STEP)} />
-          <span className="min-w-[48px] text-center font-mono text-ui-muted">{Math.round(zoomValue * 100)}%</span>
-          <IconButton size="sm" label={t('editor.zoomIn')} icon={<SystemIcon name="plus" />} onClick={() => zoomBy(ZOOM_STEP)} />
-        </div>
-        {mismatch && <span className="text-ui-warn-text">{t(device ? 'editor.aspectDevice' : 'editor.aspectOutput')}</span>}
-        {fontsFailed.length > 0 && <span className="text-ui-warn-text">{t('editor.fontsFailed', { fonts: fontsFailed.join(', ') })}</span>}
-      </div>
-      <div ref={scroller} className="relative h-[70vh] min-h-[480px] overflow-auto">
-        <div
-          className="flex min-h-full min-w-full items-center justify-center p-7"
-          style={{ width: 'max-content' }}
-          onPointerDown={(e) => {
-            if (e.button === 0 && !e.shiftKey && selection.length > 0) select([])
-          }}
-        >
-          {out && ctx ? (
-            <div
-              ref={frameRef}
-              data-frame
-              className="relative shrink-0 shadow-[0_0_0_1px_var(--ui-border)] select-none"
-              style={{ width: out.w * view, height: out.h * view }}
-            >
-              <div
-                className="absolute top-0 left-0 overflow-hidden"
-                style={{ width: out.w, height: out.h, transform: `scale(${view})`, transformOrigin: '0 0' }}
-              >
-                {layers.map((layer, i) => (
-                  <LayerView
-                    key={i}
-                    index={i}
-                    layer={layer}
-                    ctx={ctx}
-                    text={layer.type === 'text' ? (vars[layer.var] ?? '') : ''}
-                    src={imageUrl(layer)}
-                    elementRef={(el) => {
-                      if (el) elements.current.set(i, el)
-                      else elements.current.delete(i)
-                    }}
-                    onPointerDown={(e) => onLayerDown(i, e)}
-                  />
-                ))}
-              </div>
-              <Handles
-                selected={selected}
-                px={px}
-                editable={!readOnly && single !== null && !single.locked}
-                handleSet={single ? handleSetOf(single) : 'all'}
-                guides={guides}
-                frame={{ w: out.w * view, h: out.h * view }}
-                onStart={(kind, e) => {
-                  const index = picked[0]!
-                  const box = boxOf(template.layers[index]!, index)
-                  if (kind.type === 'resize') begin({ type: 'resize', index, dir: kind.dir, box }, e)
-                  else begin({ type: 'rotate', index, center: { x: (box.x + box.w / 2) * px.x, y: (box.y + box.h / 2) * px.y } }, e)
-                }}
-              />
-            </div>
-          ) : (
-            <p className="m-0 text-sub text-ui-muted">{t('templates.sizeUnknown')}</p>
+      <div className="editor-mid:sticky editor-mid:top-0">
+        <div className="flex flex-wrap items-center gap-2 border-b border-ui-border bg-ui-bg px-3 py-2 text-sub">
+          <div role="group" aria-label={t('editor.zoom')} className="flex flex-wrap items-center gap-1.5">
+            <ToggleButton size="sm" isSelected={zoom === 'fit'} onChange={() => setZoom('fit')}>
+              {t('editor.zoomFit')}
+            </ToggleButton>
+            <Button size="sm" color="neutral" onClick={() => setZoom(1)}>
+              {t('editor.zoomActual')}
+            </Button>
+            <IconButton size="sm" label={t('editor.zoomOut')} icon={<SystemIcon name="minus" />} onClick={() => zoomBy(1 / ZOOM_STEP)} />
+            <span className="min-w-[48px] text-center font-mono text-ui-muted">{Math.round(zoomValue * 100)}%</span>
+            <IconButton size="sm" label={t('editor.zoomIn')} icon={<SystemIcon name="plus" />} onClick={() => zoomBy(ZOOM_STEP)} />
+          </div>
+          {mismatch && <span className="text-ui-warn-text">{t(device ? 'editor.aspectDevice' : 'editor.aspectOutput')}</span>}
+          {fontsFailed.length > 0 && (
+            <span className="text-ui-warn-text">{t('editor.fontsFailed', { fonts: fontsFailed.join(', ') })}</span>
           )}
+        </div>
+        <div ref={scroller} className="relative h-[70vh] min-h-[480px] overflow-auto">
+          <div
+            className="flex min-h-full min-w-full items-center justify-center p-7"
+            style={{ width: 'max-content' }}
+            onPointerDown={(e) => {
+              if (e.button === 0 && !e.shiftKey && selection.length > 0) select([])
+            }}
+          >
+            {out && ctx ? (
+              <div
+                ref={frameRef}
+                data-frame
+                className="relative shrink-0 shadow-[0_0_0_1px_var(--ui-border)] select-none"
+                style={{ width: out.w * view, height: out.h * view }}
+              >
+                <div
+                  className="absolute top-0 left-0 overflow-hidden"
+                  style={{ width: out.w, height: out.h, transform: `scale(${view})`, transformOrigin: '0 0' }}
+                >
+                  {layers.map((layer, i) => (
+                    <LayerView
+                      key={i}
+                      index={i}
+                      layer={layer}
+                      ctx={ctx}
+                      text={layer.type === 'text' ? (vars[layer.var] ?? '') : ''}
+                      src={imageUrl(layer)}
+                      elementRef={(el) => {
+                        if (el) elements.current.set(i, el)
+                        else elements.current.delete(i)
+                      }}
+                      onPointerDown={(e) => onLayerDown(i, e)}
+                    />
+                  ))}
+                </div>
+                <Handles
+                  selected={selected}
+                  px={px}
+                  editable={!readOnly && single !== null && !single.locked}
+                  handleSet={single ? handleSetOf(single) : 'all'}
+                  guides={guides}
+                  frame={{ w: out.w * view, h: out.h * view }}
+                  onStart={(kind, e) => {
+                    const index = picked[0]!
+                    const box = boxOf(template.layers[index]!, index)
+                    if (kind.type === 'resize') begin({ type: 'resize', index, dir: kind.dir, box }, e)
+                    else begin({ type: 'rotate', index, center: { x: (box.x + box.w / 2) * px.x, y: (box.y + box.h / 2) * px.y } }, e)
+                  }}
+                />
+              </div>
+            ) : (
+              <p className="m-0 text-sub text-ui-muted">{t('templates.sizeUnknown')}</p>
+            )}
+          </div>
         </div>
       </div>
     </section>

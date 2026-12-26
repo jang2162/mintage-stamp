@@ -431,39 +431,42 @@ function Editor(props: {
           <Segment value="preview">{t('editor.tabPreview')}</Segment>
         </SegmentedControl>
 
-        <div className="flex min-h-[560px] flex-wrap overflow-hidden rounded-ui-lg border border-ui-border">
-          <LayersPanel
-            editor={editor}
-            readOnly={readOnly}
-            doc={doc}
-            font={fonts.data?.[0]?.name ?? 'Pretendard'}
-            onAssetFile={(file) => void addAsset(file)}
-          />
-          <Canvas
-            project={project}
-            editor={editor}
-            registry={registry}
-            readOnly={readOnly}
-            narrowHidden={tab !== 'canvas'}
-            onDropFile={(file, at) => void addAsset(file, at)}
-          />
-          <div className="flex min-w-0 flex-[1_1_280px] flex-col gap-4 bg-ui-sunken p-4 md:max-w-[340px] md:border-l md:border-ui-border">
-            <PropsPanel
-              project={project}
+        {/* 세 칸이 나란히 못 서는 폭(theme.css 의 editor-mid)에서는 속성을 레이어 아래에 두고, 캔버스는 스크롤해도 옆에 남긴다. */}
+        <div className="@container/editor">
+          <div className="flex min-h-[560px] flex-wrap overflow-clip rounded-ui-lg border border-ui-border editor-mid:grid editor-mid:grid-cols-[260px_minmax(0,1fr)] editor-mid:grid-rows-[auto_1fr]">
+            <LayersPanel
               editor={editor}
               readOnly={readOnly}
-              focus={focus}
-              onFocused={clearFocus}
-              uploadAsset={uploadAsset}
+              doc={doc}
+              font={fonts.data?.[0]?.name ?? 'Pretendard'}
+              onAssetFile={(file) => void addAsset(file)}
             />
-            <PreviewPane
+            <Canvas
               project={project}
-              template={state.template}
-              combo={combo}
-              vars={vars}
-              sources={mapping}
-              narrowHidden={tab !== 'preview'}
+              editor={editor}
+              registry={registry}
+              readOnly={readOnly}
+              narrowHidden={tab !== 'canvas'}
+              onDropFile={(file, at) => void addAsset(file, at)}
             />
+            <div className="flex min-w-0 flex-[1_1_280px] flex-col gap-4 bg-ui-sunken p-4 md:max-w-[340px] md:border-l md:border-ui-border editor-mid:col-start-1 editor-mid:border-t editor-mid:border-r editor-mid:border-l-0">
+              <PropsPanel
+                project={project}
+                editor={editor}
+                readOnly={readOnly}
+                focus={focus}
+                onFocused={clearFocus}
+                uploadAsset={uploadAsset}
+              />
+              <PreviewPane
+                project={project}
+                template={state.template}
+                combo={combo}
+                vars={vars}
+                sources={mapping}
+                narrowHidden={tab !== 'preview'}
+              />
+            </div>
           </div>
         </div>
 

@@ -26,6 +26,15 @@
   --color-guide: #f472b6;
 }
 
+/* 템플릿 편집기에서 레이어와 캔버스는 나란히 서지만 속성까지는 못 서는 폭. 칸의 최소 폭(220 + 400 + 280)과 테두리 2px 에서 나온다. */
+@custom-variant editor-mid {
+  @media (width >= 48rem) {
+    @container editor (622px <= width < 902px) {
+      @slot;
+    }
+  }
+}
+
 @layer base {
   /* 앱이 직접 그린 조작 요소(원본 칸, 레이어 줄)의 초점. ui 의 부품은 자기 링을 그린다. */
   :focus-visible {
