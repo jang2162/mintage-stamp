@@ -1,4 +1,4 @@
-<!-- source: README.md @ v0.2.0 -->
+<!-- source: README.md @ v0.2.1 -->
 <p align="center"><a href="README.md">English</a> | <b>한국어</b></p>
 
 <p align="center"><img src="docs/manual/images/logo.svg" width="96" alt="Mintage 로고"></p>
@@ -40,7 +40,7 @@ pnpm exec mintage --version
 ```
 
 ```text
-0.2.0
+0.2.1
 ```
 
 ## 빠른 시작

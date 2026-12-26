@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.1 - 2026-12-26
+
+The CLI is the same as 0.2.0. No settings or database changes on the server.
+
+### Fixed
+
+- The template editor keeps the canvas next to the properties in windows about 960 to 1240 px wide.
+- Renaming a layer with Enter or Esc returns focus to that layer.
+
 ## 0.2.0 - 2026-12-26
 
 The server now uses PostgreSQL. Upgrade the server before the CLI: CLI 0.1.0 works with the new server, but the new CLI refuses a 0.1.0 server. `mintage.json` and `mintage-lock.json` need no change.
