@@ -457,6 +457,33 @@ test('opening the rename field alone is not an unsaved change', async () => {
   expect(isOff(save)).toBe(true)
 })
 
+test.each(['{Enter}', '{Escape}'])('%s in the rename field returns focus to the layer row', async (key) => {
+  api()
+  const user = userEvent.setup()
+  renderEditor('/p/demo/templates/frame/edit?profile=appstore&shot=home')
+  await pickLayer(user, /title/)
+  const layers = screen.getByRole('region', { name: '레이어' })
+  await user.click(within(layers).getByRole('button', { name: '이름 바꾸기' }))
+  await user.type(within(layers).getByLabelText('레이어 이름'), `제목${key}`)
+  const row = within(layers).getByRole('button', { name: key === '{Enter}' ? /제목/ : /title/ })
+  expect(document.activeElement).toBe(row)
+  expect(row.getAttribute('aria-pressed')).toBe('true')
+})
+
+test('leaving the rename field by a click keeps focus where the click went', async () => {
+  api()
+  const user = userEvent.setup()
+  renderEditor('/p/demo/templates/frame/edit?profile=appstore&shot=home')
+  await pickLayer(user, /title/)
+  const layers = screen.getByRole('region', { name: '레이어' })
+  await user.click(within(layers).getByRole('button', { name: '이름 바꾸기' }))
+  await user.type(within(layers).getByLabelText('레이어 이름'), '제목')
+  const x = screen.getByLabelText('X')
+  await user.click(x)
+  expect(within(layers).getByRole('button', { name: /제목/ })).toBeTruthy()
+  expect(document.activeElement).toBe(x)
+})
+
 test('layer list renames, locks, duplicates and adds layers', async () => {
   const a = api()
   const user = userEvent.setup()

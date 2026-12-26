@@ -1,6 +1,6 @@
 import { Button, Heading, Icon, SystemIcon, TextInput, ToggleButton } from '@develma/ui'
 import type { Layer } from '@mintage/core/light'
-import { useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import { FileButton, IMAGE_TYPES } from '../components/FileButton.tsx'
 import { t } from '../strings.ts'
@@ -64,6 +64,14 @@ export function LayersPanel(props: {
   const order = layers.map((layer, i) => ({ layer, i })).reverse()
   const single = selection.length === 1 && layers[selection[0]!] ? selection[0]! : null
   const [renaming, setRenaming] = useState<number | null>(null)
+  // 키보드로 이름 칸을 닫으면 칸이 사라져 초점이 문서로 떨어진다. 이 줄로 돌려준다.
+  const rows = useRef(new Map<number, HTMLButtonElement>())
+  const returnTo = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    if (renaming !== null || returnTo.current === null) return
+    rows.current.get(returnTo.current)?.focus()
+    returnTo.current = null
+  }, [renaming])
   const [imageMenu, setImageMenu] = useState(false)
   const dragging = useRef<number | null>(null)
   const [dropAt, setDropAt] = useState<number | null>(null)
@@ -118,7 +126,8 @@ export function LayersPanel(props: {
             {renaming === i ? (
               <RenameField
                 initial={layer.name ?? ''}
-                onDone={(name) => {
+                onDone={(name, byKey) => {
+                  if (byKey) returnTo.current = i
                   setRenaming(null)
                   if (name !== null) {
                     editor.apply((s) => updateLayer(s, i, (l) => withField(l, 'name', name || undefined)), t('editor.renameLabel'))
@@ -127,6 +136,10 @@ export function LayersPanel(props: {
               />
             ) : (
               <button
+                ref={(el) => {
+                  if (el) rows.current.set(i, el)
+                  else rows.current.delete(i)
+                }}
                 type="button"
                 aria-pressed={selection.includes(i)}
                 onClick={(e) => select(e.shiftKey ? toggle(selection, i) : [i])}
@@ -223,14 +236,14 @@ export function LayersPanel(props: {
   )
 }
 
-/** 레이어 이름 입력. Enter·포커스를 떠나면 확정, Escape 는 취소(null). */
-function RenameField({ initial, onDone }: { initial: string; onDone: (name: string | null) => void }) {
+/** 레이어 이름 입력. Enter·포커스를 떠나면 확정, Escape 는 취소(null). 키로 끝냈으면 byKey 다. */
+function RenameField({ initial, onDone }: { initial: string; onDone: (name: string | null, byKey: boolean) => void }) {
   const [value, setValue] = useState(initial)
   const done = useRef(false)
-  const finish = (name: string | null) => {
+  const finish = (name: string | null, byKey = false) => {
     if (done.current) return
     done.current = true
-    onDone(name)
+    onDone(name, byKey)
   }
   usePendingEdit(value.trim() !== initial.trim(), () => finish(value.trim()))
   return (
@@ -245,8 +258,11 @@ function RenameField({ initial, onDone }: { initial: string; onDone: (name: stri
       onChange={(e) => setValue(e.target.value)}
       onBlur={() => finish(value.trim())}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') finish(value.trim())
-        else if (e.key === 'Escape') finish(null)
+        if (e.key === 'Enter') {
+          // 막지 않으면 초점이 옮겨 간 줄을 이 Enter 가 누른다.
+          e.preventDefault()
+          finish(value.trim(), true)
+        } else if (e.key === 'Escape') finish(null, true)
       }}
     />
   )
