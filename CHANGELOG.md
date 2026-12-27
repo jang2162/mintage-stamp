@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.2 - 2026-12-27
+
+The CLI is the same as 0.2.1. No settings or database changes on the server.
+
+### Fixed
+
+- Server logs no longer include row values from a failed database query. An error could carry the value that was being saved.
+
 ## 0.2.1 - 2026-12-26
 
 The CLI is the same as 0.2.0. No settings or database changes on the server.
