@@ -89,10 +89,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   // `/health`, `/ready`, `/api/config` 와 요청 ID. 오류와 404 처리기는 아래에서 이 앱의 것으로 바꾼다.
   mountCore(app, {
     publicConfig: () => deps.config.publicValues,
-    readiness: [
-      { name: 'db', check: async () => deps.db.ready.db() },
-      { name: 'migrations', check: async () => deps.db.ready.migrations() },
-    ],
+    readiness: db.readiness,
   })
   app.route('/', healthRoutes())
   app.route('/', llmsRoutes())

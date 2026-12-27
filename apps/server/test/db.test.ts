@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { openDb } from '../src/db.ts'
-import { ServerLock } from '../src/server-lock.ts'
+import { lockServer } from '../src/server-lock.ts'
 import { claimNextJob, requeueOrphanJobs } from '../src/system.ts'
 import { appPg, onDb, rows, serverDb, superPool, testDb } from './pg.ts'
 import * as repo from './repo.ts'
@@ -81,28 +81,42 @@ describe('server lock', () => {
   it('a second server waits, then gives up and says why', async () => {
     const target = await testDb()
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const first = new ServerLock(appPg(target))
-    const second = new ServerLock(appPg(target))
-    await first.acquire()
+    const other = appPg(target)
+    const first = await lockServer(appPg(target))
     expect(first.held).toBe(true)
-    await expect(second.acquire(200)).rejects.toThrow('같은 DB를 쓰는 서버가 이미 실행 중입니다')
-    expect(second.held).toBe(false)
+    await expect(lockServer(other, 200)).rejects.toThrow('같은 DB를 쓰는 서버가 이미 실행 중입니다')
 
-    const waiting = second.acquire(5_000)
+    const waiting = lockServer(other, 10_000)
+    await vi.waitFor(() => expect(log).toHaveBeenCalledWith('[server] 이전 서버가 종료되기를 기다립니다'), { timeout: 5_000 })
     await first.release()
-    await waiting
+    const second = await waiting
     expect(second.held).toBe(true)
     await second.release()
     log.mockRestore()
+  })
+
+  it('0.2.1 and this version keep each other out', async () => {
+    const target = await testDb()
+    // 0.2.1 이 잠글 때 보내던 질의 그대로다.
+    const old = await appPg(target).pool.connect()
+    const tryOld = async () => (await old.query('SELECT pg_try_advisory_lock($1) AS ok', [57020261226])).rows[0].ok
+    onTestFinished(() => old.release(true))
+    expect(await tryOld()).toBe(true)
+    await expect(lockServer(appPg(target), 200)).rejects.toThrow('같은 DB를 쓰는 서버가 이미 실행 중입니다')
+
+    await old.query('SELECT pg_advisory_unlock($1)', [57020261226])
+    const lock = await lockServer(appPg(target), 200)
+    expect(await tryOld()).toBe(false)
+    await lock.release()
+    expect(await tryOld()).toBe(true)
   })
 
   it('reports a lost connection as not held and takes the lock again', async () => {
     const target = await testDb()
     vi.spyOn(console, 'log').mockImplementation(() => {})
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const lock = new ServerLock(appPg(target))
+    const lock = await lockServer(appPg(target))
     try {
-      await lock.acquire()
       await superPool(target).query(
         `SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND granted
          AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,

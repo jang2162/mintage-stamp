@@ -1,6 +1,12 @@
-import { assertMigrationsApplied, coreDbSource, getMigrationStatus, runMigrations } from '@sillplate/db'
-import type { MigrationStatus, ServiceMigrator } from '@sillplate/db'
-import { sql } from 'kysely'
+import {
+  assertMigrationsApplied,
+  coreDbSource,
+  dbReadiness,
+  getMigrationStatus,
+  grantAppLogin as grantLogin,
+  runMigrations,
+} from '@sillplate/db'
+import type { MigrationStatus, ReadinessCheck, ServiceMigrator } from '@sillplate/db'
 import { Migrator } from 'kysely/migration'
 import type { Migration } from 'kysely/migration'
 import { assertUsable, importIfNeeded, importState } from '../sqlite-import/import.ts'
@@ -55,22 +61,23 @@ export async function assertMigrated(pg: Pg, dataDir: string): Promise<void> {
   assertUsable(await importState(pg, dataDir), dataDir)
 }
 
-/** 남은 스키마 마이그레이션의 수. 자주 불리는 `/ready` 가 쓰므로 SQLite 는 보지 않는다. 그것은 시작할 때 본다. */
-export async function schemaPending(pg: Pg): Promise<number> {
-  const { pending } = await getMigrationStatus({ pool: pg.pool, sources: SOURCES })
-  return pending.length + (await countPending(migratorOf(pg)))
+/** `/ready` 가 보는 것. 자주 불리므로 SQLite 는 보지 않는다. 그것은 시작할 때 본다. */
+export function readinessOf(probe: Pg): ReadinessCheck[] {
+  const migrator = migratorOf(probe)
+  return dbReadiness(probe.pool, SOURCES, { service: { pending: () => countPending(migrator) } })
 }
 
 /**
  * 서버(`serve`) 전용 DB 로그인에 필요한 권한만 준다. `migrate` 를 돌린 로그인으로 부르고, 로그인은 미리 만들어 둔다.
  * 조직 테이블은 주지 않는다. `withTenant` 를 빠뜨린 질의가 권한 오류로 드러나야 한다.
  */
-export async function grantAppLogin({ db }: Pg, login: string): Promise<void> {
-  const role = sql.id(login)
-  await db.transaction().execute(async (trx) => {
-    await sql`SELECT core.grant_app_login(${sql.lit(`"${login.replaceAll('"', '""')}"`)}::regrole)`.execute(trx)
-    // 시작할 때와 /ready 에서 남은 마이그레이션과 옮긴 기록을 읽는다.
-    await sql`GRANT SELECT ON public.kysely_migration, public.sqlite_import TO ${role}`.execute(trx)
-    await sql`GRANT SELECT, INSERT, UPDATE, DELETE ON public.sessions, public.meta TO ${role}`.execute(trx)
+export const grantAppLogin = ({ pool }: Pg, login: string): Promise<void> =>
+  grantLogin({
+    pool,
+    login,
+    grants: [
+      // 시작할 때와 /ready 에서 남은 마이그레이션과 옮긴 기록을 읽는다.
+      { tables: ['public.kysely_migration', 'public.sqlite_import'], privileges: ['SELECT'] },
+      { tables: ['public.sessions', 'public.meta'], privileges: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'] },
+    ],
   })
-}

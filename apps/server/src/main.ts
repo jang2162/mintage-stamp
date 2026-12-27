@@ -11,7 +11,7 @@ import { openPgForMigration } from './pg/client.ts'
 import { migrate } from './pg/migrate.ts'
 import { reconcileAll } from './reconcile.ts'
 import { rotateSessionsIfAdminChanged } from './repo/sessions.ts'
-import { ServerLock } from './server-lock.ts'
+import { lockServer } from './server-lock.ts'
 import { JobQueue, type JobQueueDeps } from './worker.ts'
 import { log, useLogger } from './log.ts'
 
@@ -37,11 +37,13 @@ export async function start(
     await migrate(pg, config.dataDir, log.info).finally(() => pg.close())
   }
   const db = await openDb(database)
-  const lock = new ServerLock(db.pg)
+  const lock = await lockServer(db.pg).catch(async (e) => {
+    await db.close()
+    throw e
+  })
   const blobs = new BlobStorage(config.dataDir)
   const queue = new JobQueue({ db, blobs, concurrency: config.workers, generate: opts.generate, mayRun: () => lock.held })
   try {
-    await lock.acquire()
     // 관리 토큰을 바꿔 다시 띄웠으면 옛 토큰으로 만든 웹 세션을 모두 끊는다.
     await rotateSessionsIfAdminChanged(db.server, config.adminToken)
     await queue.start()

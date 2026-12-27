@@ -1,5 +1,6 @@
 import { DEFAULT_ORG_ID } from '@sillplate/config'
 import { getDbMode, withTenant } from '@sillplate/db'
+import { findUnprotectedTables } from '@sillplate/testing'
 import { sql } from 'kysely'
 import { describe, expect, it } from 'vitest'
 import { assertMigrated, migrate, migrationStatus } from '../src/pg/migrate.ts'
@@ -46,24 +47,14 @@ describe.each(MODES)('migrate (%s)', (mode) => {
     await expect(assertMigrated(pg, NONE)).rejects.toThrow(/mintage-server migrate/)
   })
 
-  it('every table with org_id has forced row level security and the policy', async () => {
+  it('every table is protected per organization or on the allow list', async () => {
     const pool = superPool(await testDb(mode))
-    const { rows } = await pool.query<{ name: string; ok: boolean }>(`
-      SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AND EXISTS (
-        SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = c.relname AND p.policyname = 'tenant_isolation'
-      ) AND a.attnotnull AS ok
+    expect(await findUnprotectedTables(pool, { withoutOrg: SERVER_TABLES })).toEqual([])
+    const { rows } = await pool.query<{ name: string; required: boolean }>(`
+      SELECT c.relname AS name, a.attnotnull AS required
       FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'org_id' AND NOT a.attisdropped
       WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p') ORDER BY 1`)
-    expect(rows).toEqual(TENANT_TABLES.map((name) => ({ name, ok: true })))
-  })
-
-  it('every table without org_id is on the allow list', async () => {
-    const pool = superPool(await testDb(mode))
-    const { rows } = await pool.query<{ name: string }>(`
-      SELECT c.relname AS name FROM pg_class c
-      WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')
-        AND NOT EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'org_id' AND NOT a.attisdropped) ORDER BY 1`)
-    expect(rows.map((r) => r.name)).toEqual(SERVER_TABLES)
+    expect(rows).toEqual(TENANT_TABLES.map((name) => ({ name, required: true })))
   })
 
   it('unique constraints of tenant tables start with org_id', async () => {

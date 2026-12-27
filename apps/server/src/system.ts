@@ -36,7 +36,7 @@ export function claimNextJob(pg: Pg, mode: DbMode): Promise<ClaimedJob | undefin
 
 /**
  * 이 프로세스가 돌리고 있지 않은 running 작업을 queued 로 되돌리고 개수를 돌려준다. 앞 프로세스가 죽었거나, DB 가 끊겨 결과를 남기지 못한 것이다.
- * 서버가 한 프로세스일 때만 맞다(`ServerLock`). startedBefore 를 주면 그보다 먼저 시작한 것만 되돌린다.
+ * 서버가 한 프로세스일 때만 맞다(`lockServer`). startedBefore 를 주면 그보다 먼저 시작한 것만 되돌린다.
  */
 export function requeueOrphanJobs(pg: Pg, mode: DbMode, own: readonly number[], startedBefore?: Date): Promise<number> {
   return system(pg, mode, async (trx) => {

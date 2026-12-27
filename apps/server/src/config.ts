@@ -1,6 +1,7 @@
 import { checkConfig, ConfigError, coreBase, env, mergeFragments, publicConfig } from '@sillplate/config'
-import type { CheckResult, ConfigFragment, ConfigIssue } from '@sillplate/config'
+import type { CheckResult, ConfigFragment, CoreBaseValues } from '@sillplate/config'
 import { dbConfig } from '@sillplate/db'
+import type { DbValues } from '@sillplate/db'
 import { telemetryConfig } from '@sillplate/telemetry/config'
 import { z } from 'zod'
 
@@ -32,7 +33,7 @@ const RENAMED: Record<string, string> = { MINTAGE_PUBLIC_URL: 'PUBLIC_URL' }
  * core 의 `TRUST_PROXY`(프록시 주소의 목록)는 뺀다. Hono 에는 이 목록을 읽을 곳이 없어 적어도 아무 일이 없는 변수가 된다.
  * 켜고 끄는 `MINTAGE_TRUST_PROXY` 를 그대로 쓴다.
  */
-const base = (coreBase as z.ZodObject<Record<string, z.ZodType>>).omit({ TRUST_PROXY: true })
+const base = coreBase.omit({ TRUST_PROXY: true })
 
 const serviceConfig = z.object({
   MINTAGE_ADMIN_TOKEN: env(z.string().min(32), {
@@ -57,26 +58,23 @@ export const schema: ConfigFragment = mergeFragments(allFragments, serviceConfig
 
 /** 설정을 검증한다. 틀린 값을 모두 모아 돌려준다. `database` 가 거짓이면 DB 의 변수는 보지 않는다(`sqlite check` 처럼 DB 가 필요 없는 명령). */
 export function check(source: Env, opts: { database: boolean } = { database: false }): CheckResult {
-  const result = checkConfig({ core: opts.database ? allFragments : appFragments, service: serviceConfig, env: source })
-  const extra: ConfigIssue[] = Object.entries(RENAMED)
+  const result = checkConfig({
+    core: opts.database ? allFragments : appFragments,
+    service: serviceConfig,
+    env: source,
+    // 조직 기능 없이 클라우드로 띄우면 모든 고객의 데이터가 기본 조직 하나에 모인다.
+    selfhostOnly: true,
+  })
+  // `checkConfig` 의 `renamed` 를 쓰지 않는다. 새 이름에 같은 값이 있으면 경고만 하고 뜬다.
+  const extra = Object.entries(RENAMED)
     // compose 는 비운 값을 빈 글자로 넘긴다.
     .filter(([old]) => source[old])
     .map(([old, now]) => ({ key: old, message: `${old}의 이름이 ${now}로 변경됐습니다. 이름을 바꾸고 다시 시작하세요.` }))
-  // 조직 기능 없이 클라우드로 띄우면 모든 고객의 데이터가 기본 조직 하나에 모인다.
-  if (source.DEPLOYMENT_MODE === 'cloud') {
-    extra.push({ key: 'DEPLOYMENT_MODE', message: '이 버전은 cloud를 지원하지 않습니다. selfhost로 설정하세요.' })
-  }
   if (extra.length === 0) return result
   return { ok: false, issues: [...extra, ...(result.ok ? [] : result.issues)], warnings: result.warnings }
 }
 
-type Values = z.output<typeof serviceConfig> & {
-  PUBLIC_URL: string
-  HOST: string
-  PORT: number
-  LOG_LEVEL: string
-  LOG_FORMAT: 'json' | 'pretty'
-}
+type Values = z.output<typeof serviceConfig> & Omit<CoreBaseValues, 'TRUST_PROXY'>
 
 export function loadConfig(source: Env, onWarning: (message: string) => void = () => undefined): Config {
   const result = check(source)
@@ -99,14 +97,14 @@ export function loadConfig(source: Env, onWarning: (message: string) => void = (
   }
 }
 
-export type DatabaseConfig = { DATABASE_URL: string; DATABASE_POOL_MAX: number; MIGRATE_ON_START: boolean; dataDir: string }
+export type DatabaseConfig = DbValues & { dataDir: string }
 
 /** DB 를 다루는 명령(`serve`, `migrate` 등)의 설정. 나머지 설정도 함께 검증해 틀린 것을 한 번에 알린다. */
 export function loadDatabaseConfig(source: Env, onWarning: (message: string) => void = () => undefined): DatabaseConfig {
   const result = check(source, { database: true })
   for (const warning of result.warnings) onWarning(warning)
   if (!result.ok) throw new ConfigError(result.issues)
-  const v = result.values as unknown as Values & Omit<DatabaseConfig, 'dataDir'>
+  const v = result.values as unknown as Values & DbValues
   return {
     DATABASE_URL: v.DATABASE_URL,
     DATABASE_POOL_MAX: v.DATABASE_POOL_MAX,

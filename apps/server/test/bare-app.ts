@@ -10,6 +10,7 @@ import { JobQueue } from '../src/worker.ts'
 /** 건드리면 던지는 DB. DB 없이 답해야 하는 주소(화면, 안내, 상태)의 시험에 쓴다. */
 const untouched = new Proxy({} as Db, {
   get: (_, key) => {
+    if (key === 'readiness') return []
     throw new Error(`이 시험의 주소는 DB 를 쓰지 않아야 한다: ${String(key)}`)
   },
 })
