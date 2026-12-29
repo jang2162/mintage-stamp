@@ -7,5 +7,7 @@ export default defineConfig({
     include: ['apps/web/e2e/captures.ts'],
     globalSetup: ['apps/server/test/global-setup.ts'],
     testTimeout: 180_000,
+    // 에이전트가 돌리면 vitest 가 통과한 시험의 출력을 숨긴다. 웹 캡처의 경고가 거기 있다.
+    reporters: ['default'],
   },
 })

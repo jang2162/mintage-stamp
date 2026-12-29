@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { saveWebCapture } from 'capturebound/web'
 import { chromium, type Browser, type BrowserContextOptions, type Page } from 'playwright'
 import { onTestFinished, vi } from 'vitest'
 
@@ -192,7 +193,7 @@ async function open(browser: Browser, app: App, options: BrowserContextOptions, 
   return page
 }
 
-/** 그림과 글꼴이 다 오고 움직임이 멎은 뒤에 찍는다. */
+/** 그림과 글꼴이 다 오고 움직임이 멎은 뒤에 찍고, 같은 화면을 HTML 한 장(웹 캡처)으로 옆에 둔다. */
 async function snap(page: Page, path: string) {
   await page.waitForLoadState('networkidle')
   await page.evaluate(async () => {
@@ -201,6 +202,7 @@ async function snap(page: Page, path: string) {
   })
   await mkdir(dirname(path), { recursive: true })
   await page.screenshot({ path, animations: 'disabled', fullPage: true })
+  await saveWebCapture(page, path)
 }
 
 test('captures', async () => {
