@@ -31,28 +31,45 @@ const PROFILES: Record<string, BrowserContextOptions> = {
 const SEEDED = Date.parse('2026-01-05T01:00:00Z')
 const NOW = Date.parse('2026-01-06T03:00:00Z')
 
-/** 화면의 제목이 나왔다. */
-const titled = (page: Page) => page.getByRole('heading', { level: 1 }).waitFor()
+/** 이 글이 나왔다. */
+const text = (value: string) => (page: Page) => page.getByText(value, { exact: true }).first().waitFor()
 
-/** 화면 키, 주소, 다 그려졌다는 표시(없으면 제목). 키는 한 번 올리면 바꾸지 않는다. 이름은 `capturebound.yaml` 에 적는다. */
-const SHOTS: [key: string, path: string, ready?: (page: Page) => Promise<void>][] = [
-  ['login', '/login'],
-  ['projects', '/'],
-  ['presets', '/presets'],
-  ['tokens', '/tokens'],
-  ['project/overview', '/p/bookshop'],
-  ['project/sources', '/p/bookshop/sources'],
-  ['project/config', '/p/bookshop/config'],
-  ['project/outputs', '/p/bookshop/outputs'],
-  ['project/outputs@empty', '/p/new-app/outputs'],
-  ['project/templates', '/p/bookshop/templates'],
-  // 서버가 그린 미리보기는 0.5초 뒤에 부른다. 좁은 화면에서는 숨은 탭에 있다.
+/**
+ * 화면 키, 주소, 다 읽었다는 표시. 키는 한 번 올리면 바꾸지 않는다. 이름은 `capturebound.yaml` 에 적는다.
+ *
+ * 표시는 그 화면의 요청이 모두 끝나야 나오는 것으로 고른다. 제목은 불러오는 중에도 있고, `networkidle` 은 요청 사이가
+ * 0.5초만 벌어져도 지나간다. 그러면 불러오는 중인 화면이 찍히고도 성공으로 끝난다.
+ */
+const SHOTS: [key: string, path: string, ready: (page: Page) => Promise<unknown>][] = [
+  ['login', '/login', (page) => page.getByRole('heading', { level: 1 }).waitFor()],
+  ['projects', '/', text('rainlog')],
+  ['presets', '/presets', text('custom/blog-cover')],
+  // 표와 프로젝트 고르는 칸을 따로 읽는다.
+  [
+    'tokens',
+    '/tokens',
+    (page) => Promise.all([text('디자인 노트북')(page), page.locator('option[value="bookshop"]').waitFor({ state: 'attached' })]),
+  ],
+  ['project/overview', '/p/bookshop', text('favicon/-/-/-')],
+  ['project/sources', '/p/bookshop/sources', text('screen-list')],
+  // 버전 기록은 설정이 나온 뒤에 읽는다.
+  ['project/config', '/p/bookshop/config', text('v1')],
+  ['project/outputs', '/p/bookshop/outputs', text('favicon/-/-/-')],
+  ['project/outputs@empty', '/p/new-app/outputs', text('산출물이 없습니다')],
+  // 카드의 그림은 산출물 목록까지 와야 나온다.
+  ['project/templates', '/p/bookshop/templates', (page) => page.getByAltText('builtin/og-basic').waitFor()],
+  // 서버가 그린 미리보기는 0.5초 뒤에 부른다. 좁은 화면에서는 숨은 탭에 있다. 누락된 항목과 캔버스의 글꼴도 따로 읽는다.
   [
     'project/template-editor',
     '/p/bookshop/templates/store-frame/edit',
-    (page) => page.getByAltText('미리보기').waitFor({ state: 'attached' }),
+    (page) =>
+      Promise.all([
+        page.getByAltText('미리보기').waitFor({ state: 'attached' }),
+        text('문구 title')(page),
+        page.waitForFunction(() => [...document.fonts].some((font) => font.family.includes('Pretendard') && font.status === 'loaded')),
+      ]),
   ],
-  ['project/connect', '/p/bookshop/connect'],
+  ['project/connect', '/p/bookshop/connect', text('mintage.json 미리보기')],
 ]
 
 type App = ReturnType<typeof createApp>
@@ -205,7 +222,7 @@ test('captures', async () => {
   onTestFinished(() => browser.close())
   await Promise.all(
     Object.entries(PROFILES).map(async ([profile, options]) => {
-      for (const [key, path, ready = titled] of SHOTS) {
+      for (const [key, path, ready] of SHOTS) {
         const page = await open(browser, app, options, key === 'login' ? undefined : session)
         await page.goto(path)
         await ready(page)
