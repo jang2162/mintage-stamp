@@ -169,6 +169,22 @@ async function seed(app: App, queue: JobQueue) {
   await call('GET', '/projects', undefined, {}, token)
 }
 
+/**
+ * 브라우저에서 돈다. `Date` 만 세운다. `page.clock` 은 `performance` 의 기록까지 비워, 웹 캡처가 글꼴을 읽은 적 없는
+ * 것으로 보고 뺀다.
+ */
+function fixDate(now: number) {
+  const Real = Date
+  globalThis.Date = class extends Real {
+    constructor(...args: unknown[]) {
+      super(...((args.length ? args : [now]) as [number]))
+    }
+    static override now() {
+      return now
+    }
+  } as DateConstructor
+}
+
 /** 요청을 앱에 바로 넘기는 탭. 바깥으로 나가는 요청은 막는다. */
 async function open(browser: Browser, app: App, options: BrowserContextOptions, session: string | undefined): Promise<Page> {
   const context = await browser.newContext({
@@ -189,7 +205,7 @@ async function open(browser: Browser, app: App, options: BrowserContextOptions, 
     await route.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: Buffer.from(await res.arrayBuffer()) })
   })
   const page = await context.newPage()
-  await page.clock.setFixedTime(NOW)
+  await page.addInitScript(fixDate, NOW)
   return page
 }
 
