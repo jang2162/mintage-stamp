@@ -20,7 +20,7 @@ const project = (name: string): ProjectSummary => ({
 const TOKENS: TokenInfo[] = [
   {
     id: 't1',
-    name: 'tote-notes CI',
+    name: 'bookshop CI',
     scope: 'push',
     project: 'tote-notes',
     createdAt: '2026-12-03T10:00:00.000Z',

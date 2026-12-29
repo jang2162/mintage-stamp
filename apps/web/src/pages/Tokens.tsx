@@ -118,7 +118,7 @@ function IssueForm({ onIssued }: { onIssued: (issued: Issued) => void }) {
                 value={name}
                 maxLength={100}
                 autoComplete="off"
-                placeholder="tote-notes CI"
+                placeholder="bookshop CI"
                 onChange={(e) => setName(e.target.value)}
                 className="w-full"
               />
