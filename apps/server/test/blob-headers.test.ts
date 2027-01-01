@@ -9,6 +9,7 @@ import { BlobStorage } from '../src/blobs.ts'
 import { loadConfig } from '../src/config.ts'
 import { JobQueue } from '../src/worker.ts'
 import { serverDb } from './pg.ts'
+import { SECRETS } from './env.ts'
 
 const FIXTURES = new URL('../../../packages/core/test/fixtures/', import.meta.url)
 const PNG = new Uint8Array(readFileSync(new URL('images/logo.png', FIXTURES)))
@@ -18,14 +19,14 @@ const ORIGIN = 'https://stamp.example.com'
 const BLOB_CSP = "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox"
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
 
-// 리뷰어가 재현한 공격 본문: 같은 출처 문서로 열리면 쿠키·Origin·X-Mintage-Client 를 갖춰 전역 토큰을 만든다.
+// 리뷰어가 재현한 공격 본문: 같은 출처 문서로 열리면 쿠키와 Origin 을 갖춰 전역 토큰을 만든다.
 const EVIL_SVG = new TextEncoder().encode(
   `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><script>fetch('/api/v1/tokens',{method:'POST',headers:{'content-type':'application/json','X-Mintage-Client':'web'},body:'{"name":"x","scope":"push"}'})</script><rect width="16" height="16"/></svg>`,
 )
 
 async function setup() {
-  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, PUBLIC_URL: ORIGIN })
-  const db = await serverDb()
+  const config = loadConfig({ ...SECRETS, PUBLIC_URL: ORIGIN })
+  const db = await serverDb({ admin: ADMIN })
   const blobs = new BlobStorage(mkdtempSync(join(tmpdir(), 'mintage-blobhdr-')))
   const queue = new JobQueue({
     db,

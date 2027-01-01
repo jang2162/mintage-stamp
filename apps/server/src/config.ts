@@ -1,5 +1,7 @@
-import { checkConfig, ConfigError, coreBase, env, mergeFragments, publicConfig } from '@sillplate/config'
-import type { CheckResult, ConfigFragment, CoreBaseValues } from '@sillplate/config'
+import { authConfig } from '@sillplate/auth/config'
+import type { AuthValues } from '@sillplate/auth/config'
+import { checkConfig, ConfigError, coreBase, encryptionConfig, env, mergeFragments, publicConfig } from '@sillplate/config'
+import type { CheckResult, ConfigFragment, CoreBaseValues, EncryptionValues } from '@sillplate/config'
 import { dbConfig } from '@sillplate/db'
 import type { DbValues } from '@sillplate/db'
 import { telemetryConfig } from '@sillplate/telemetry/config'
@@ -9,19 +11,20 @@ export { ConfigError }
 
 export type Config = {
   dataDir: string
-  adminToken: string
   publicUrl: string
   host: string
   port: number
   workers: number
   maxUploadBytes: number
-  /** 리버스 프록시 뒤라 X-Forwarded-For 의 맨 오른쪽 값을 클라이언트 IP 로 믿는다. */
-  trustProxy: boolean
   /** 빌드한 웹 앱 디렉터리. 없으면 API 만 낸다. */
   webDir?: string
   /** `/api/config` 로 화면에 내는 값. 스키마에서 공개로 표시한 것만 든다. */
   publicValues: Record<string, unknown>
   log: { level: string; format: 'json' | 'pretty' }
+  /** `createAuth` 가 그대로 받는 것. */
+  auth: Pick<CoreBaseValues, 'PUBLIC_URL' | 'DEPLOYMENT_MODE' | 'TRUST_PROXY'> & AuthValues
+  /** `SECRET_ENCRYPTION_KEYS`. 인증 앱의 비밀값을 암호화해 저장한다. */
+  encryptionKeys: string
 }
 
 type Env = Record<string, string | undefined>
@@ -29,30 +32,22 @@ type Env = Record<string, string | undefined>
 /** 이름이 바뀐 변수(옛 이름 → 새 이름). 옛 이름은 받지 않고, 적혀 있으면 알리고 멈춘다. */
 const RENAMED: Record<string, string> = { MINTAGE_PUBLIC_URL: 'PUBLIC_URL' }
 
-/**
- * core 의 `TRUST_PROXY`(프록시 주소의 목록)는 뺀다. Hono 에는 이 목록을 읽을 곳이 없어 적어도 아무 일이 없는 변수가 된다.
- * 켜고 끄는 `MINTAGE_TRUST_PROXY` 를 그대로 쓴다.
- */
-const base = coreBase.omit({ TRUST_PROXY: true })
+/** 새 이름 없이 없어진 변수. 값이 남아 있어도 뜨고 알리기만 한다. 0.2.x 로 되돌릴 때는 `.env` 에 있어야 한다. */
+export const RETIRED: Record<string, string> = {
+  MINTAGE_ADMIN_TOKEN: '웹에는 계정으로 로그인합니다. 이전 버전으로 되돌릴 일이 없으면 삭제하세요.',
+  MINTAGE_TRUST_PROXY: 'TRUST_PROXY에 프록시의 주소나 대역을 입력하세요.',
+}
 
 const serviceConfig = z.object({
-  MINTAGE_ADMIN_TOKEN: env(z.string().min(32), {
-    description: '관리 토큰(32자 이상). 웹 관리 화면에 로그인하고 토큰을 발급할 때 쓴다. 만들기: `openssl rand -base64 48`',
-    secret: true,
-    example: '<32자 이상의 비밀 값>',
-  }),
   MINTAGE_DATA_DIR: env(z.string().default('/data'), { description: '원본과 산출물 파일을 둘 디렉터리.' }),
   MINTAGE_WORKERS: env(z.coerce.number().int().min(1).max(8).default(2), { description: '동시에 만드는 산출물 수(1~8).' }),
-  MINTAGE_TRUST_PROXY: env(z.enum(['0', '1', 'false', 'true']).default('0'), {
-    description: '`1`이면 로그인 실패를 셀 때 `X-Forwarded-For`의 마지막 주소를 쓴다. 리버스 프록시 뒤에서만 켠다.',
-  }),
   MINTAGE_WEB_DIR: env(z.string().optional(), {
     description: '빌드한 웹 관리 화면의 디렉터리. 비우면 API만 제공한다. 이미지에는 정해져 있다.',
     example: './apps/web/dist',
   }),
 })
 
-const appFragments: ConfigFragment[] = [base, telemetryConfig]
+const appFragments: ConfigFragment[] = [coreBase, authConfig, encryptionConfig, telemetryConfig]
 const allFragments: ConfigFragment[] = [...appFragments, dbConfig]
 export const schema: ConfigFragment = mergeFragments(allFragments, serviceConfig)
 
@@ -64,6 +59,7 @@ export function check(source: Env, opts: { database: boolean } = { database: fal
     env: source,
     // 조직 기능 없이 클라우드로 띄우면 모든 고객의 데이터가 기본 조직 하나에 모인다.
     selfhostOnly: true,
+    retired: RETIRED,
   })
   // `checkConfig` 의 `renamed` 를 쓰지 않는다. 새 이름에 같은 값이 있으면 경고만 하고 뜬다.
   const extra = Object.entries(RENAMED)
@@ -74,7 +70,7 @@ export function check(source: Env, opts: { database: boolean } = { database: fal
   return { ok: false, issues: [...extra, ...(result.ok ? [] : result.issues)], warnings: result.warnings }
 }
 
-type Values = z.output<typeof serviceConfig> & Omit<CoreBaseValues, 'TRUST_PROXY'>
+type Values = z.output<typeof serviceConfig> & CoreBaseValues & AuthValues & EncryptionValues
 
 export function loadConfig(source: Env, onWarning: (message: string) => void = () => undefined): Config {
   const result = check(source)
@@ -84,15 +80,15 @@ export function loadConfig(source: Env, onWarning: (message: string) => void = (
   const v = result.values as unknown as Values
   return {
     dataDir: v.MINTAGE_DATA_DIR,
-    adminToken: v.MINTAGE_ADMIN_TOKEN,
     publicUrl: v.PUBLIC_URL,
     host: v.HOST,
     port: v.PORT,
     workers: v.MINTAGE_WORKERS,
     maxUploadBytes: 20 * 1024 * 1024,
-    trustProxy: v.MINTAGE_TRUST_PROXY === '1' || v.MINTAGE_TRUST_PROXY === 'true',
     publicValues: publicConfig(result.values, schema),
     log: { level: v.LOG_LEVEL, format: v.LOG_FORMAT },
+    auth: { PUBLIC_URL: v.PUBLIC_URL, DEPLOYMENT_MODE: v.DEPLOYMENT_MODE, TRUST_PROXY: v.TRUST_PROXY, AUTH_SECRET: v.AUTH_SECRET },
+    encryptionKeys: v.SECRET_ENCRYPTION_KEYS,
     ...(v.MINTAGE_WEB_DIR ? { webDir: v.MINTAGE_WEB_DIR } : {}),
   }
 }

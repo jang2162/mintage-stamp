@@ -10,6 +10,7 @@ import { BlobStorage } from '../src/blobs.ts'
 import { loadConfig } from '../src/config.ts'
 import { JobQueue } from '../src/worker.ts'
 import { rows, serverDb } from './pg.ts'
+import { SECRETS } from './env.ts'
 
 const FIXTURES = new URL('../../../packages/core/test/fixtures/', import.meta.url)
 const fixture = (path: string): Uint8Array<ArrayBuffer> => new Uint8Array(readFileSync(new URL(path, FIXTURES)))
@@ -20,8 +21,8 @@ const B = 'proj-b'
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
 
 async function setup() {
-  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, PUBLIC_URL: 'https://stamp.example.com' })
-  const db = await serverDb()
+  const config = loadConfig({ ...SECRETS, PUBLIC_URL: 'https://stamp.example.com' })
+  const db = await serverDb({ admin: ADMIN })
   const blobs = new BlobStorage(mkdtempSync(join(tmpdir(), 'mintage-tokens-')))
   const queue = new JobQueue({
     db,
@@ -154,11 +155,20 @@ describe('project-scoped tokens', () => {
     expect(text).not.toContain(all.token)
     expect(text).not.toMatch(/hash/)
     const list = JSON.parse(text) as TokenInfo[]
-    expect(list).toHaveLength(2)
+    // 첫 줄은 이 요청을 보낸 이전 관리자 토큰이다.
+    expect(list.map((t) => t.id)).toEqual(['previous-admin-token', a.id, all.id])
     const byId = Object.fromEntries(list.map((t) => [t.id, t]))
-    expect(byId[a.id]).toEqual({ id: a.id, name: a.name, scope: 'read', project: A, createdAt: expect.any(String), lastUsedAt: null })
+    expect(byId[a.id]).toEqual({
+      id: a.id,
+      name: a.name,
+      scope: 'read',
+      project: A,
+      createdAt: expect.any(String),
+      lastUsedAt: null,
+      expiresAt: null,
+    })
     expect(byId[all.id]).toMatchObject({ scope: 'push', project: null, lastUsedAt: null })
-    expect(Object.keys(byId[a.id]!).sort()).toEqual(['createdAt', 'id', 'lastUsedAt', 'name', 'project', 'scope'])
+    expect(Object.keys(byId[a.id]!).sort()).toEqual(['createdAt', 'expiresAt', 'id', 'lastUsedAt', 'name', 'project', 'scope'])
     // 모든 프로젝트 push 토큰도 목록은 못 본다(admin 범위).
     expect((await env.req(all.token, 'GET', '/api/v1/tokens')).status).toBe(403)
   })

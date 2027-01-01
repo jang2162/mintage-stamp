@@ -12,10 +12,12 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status'
 
 const CORE_PATHS = new Set(['/health', '/ready', '/api/config'])
 
+const isCorePath = ({ path }: Context['req']): boolean => CORE_PATHS.has(path) || path.startsWith('/api/auth/')
+
 /** 404 처럼 라우트가 정해지지 않은 답도 있어 주소만 보고 정한다. */
 const isNewShape = (c: Context): boolean => {
   const { path } = c.req
-  return path === '/api/v1/orgs' || path.startsWith('/api/v1/orgs/') || CORE_PATHS.has(path)
+  return path === '/api/v1/orgs' || path.startsWith('/api/v1/orgs/') || isCorePath(c.req)
 }
 
 /** 옛 코드 가운데 core 의 공통 코드로 바뀌는 것. 나머지는 이름이 같다. */
@@ -53,6 +55,15 @@ export function apiError(
   const common = RENAMED[code] ?? { code, title: titleOf(code) }
   const extensions = { ...opts.extra, ...(issues ? { issues } : {}) }
   return problemResponse(c, new HttpProblem({ ...common, status, userMessage: message, extensions }), opts.headers)
+}
+
+/** core 의 로그인이 던진 오류. core 의 주소에서는 그대로 답하고, 이 앱의 주소에서는 이 앱의 코드와 문구로 바꾼다. */
+export function coreProblem(c: Context, problem: HttpProblem): Response {
+  if (!isCorePath(c.req)) {
+    if (problem.reason === 'cross_origin') return apiError(c, 403, 'csrf', '웹 화면에서 보낸 요청이 아닙니다')
+    if (problem.status === 401) return apiError(c, 401, 'unauthorized', '로그인이 필요합니다')
+  }
+  return problemResponse(c, problem, problem.headers)
 }
 
 /** 나눠 주지 않는 목록. */

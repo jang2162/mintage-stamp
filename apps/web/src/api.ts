@@ -3,11 +3,8 @@ import type { ApiError, ListResponse } from '@mintage/core/light'
 
 import { t } from './strings.ts'
 
-/** 로그인과 토큰만 조직 없이 부른다. 나머지 path(`/projects` 등)는 조직의 주소 뒤에 붙는다. */
-const WITHOUT_ORG = /^\/(session|tokens)(\/|$)/
-
-// 로그인 요청 자체의 401 은 「토큰이 틀렸다」이지 「세션이 끝났다」가 아니라서 로그인으로 보내지 않는다.
-const SESSION_PATH = '/session'
+/** 토큰만 조직 없이 부른다. 나머지 path(`/projects` 등)는 조직의 주소 뒤에 붙는다. 로그인의 요청은 `auth.ts` 다. */
+const WITHOUT_ORG = /^\/tokens(\/|$)/
 const RETURN_KEY = 'mintage.returnTo'
 
 export type ApiErrorBody = ApiError & Record<string, unknown>
@@ -35,8 +32,8 @@ export function setLoginRedirect(fn: (to: string) => void): void {
 }
 
 function safeReturnPath(path: string | null): string | null {
-  // `//host` 는 다른 출처로 나가는 주소라 받지 않는다.
-  if (!path || !path.startsWith('/') || path.startsWith('//') || path.startsWith('/login')) return null
+  // `//host` 는 다른 출처로 나가는 주소라 받지 않는다. 로그인하기 전의 화면으로는 돌아가지 않는다.
+  if (!path || !path.startsWith('/') || path.startsWith('//') || /^\/(login|setup|recover)\b/.test(path)) return null
   return path
 }
 
@@ -91,8 +88,6 @@ async function send(method: string, path: string, opts: RequestOptions = {}): Pr
     body = JSON.stringify(opts.body)
     headers.set('Content-Type', 'application/json')
   }
-  // 서버의 CSRF 검사는 쿠키로 인증된 GET·HEAD 외 요청에 이 헤더를 요구한다.
-  if (method !== 'GET' && method !== 'HEAD') headers.set('X-Mintage-Client', 'web')
 
   const res = await fetch(apiUrl(path), { method, headers, body, credentials: 'same-origin', signal: opts.signal }).catch(
     (err: unknown) => {
@@ -101,7 +96,7 @@ async function send(method: string, path: string, opts: RequestOptions = {}): Pr
     },
   )
   if (res.ok) return res
-  if (res.status === 401 && path !== SESSION_PATH) onUnauthorized()
+  if (res.status === 401) onUnauthorized()
   throw new ApiRequestError(res.status, await errorBody(res))
 }
 

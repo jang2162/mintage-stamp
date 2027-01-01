@@ -39,7 +39,7 @@ pnpm exec mintage --version
 ```
 
 ```text
-0.2.2
+0.3.0
 ```
 
 ## Quick Start

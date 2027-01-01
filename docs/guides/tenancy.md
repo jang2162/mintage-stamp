@@ -8,7 +8,7 @@
 | --- | --- |
 | 프로젝트와 그 아래(원본, 설정, 템플릿, 자산, 산출물, 작업), 프로젝트 토큰 | 조직의 프로젝트 |
 | 사용자 프리셋(`custom/<이름>`), 올린 글꼴, 모든 프로젝트 토큰 | 조직 |
-| 웹 세션(`sessions`), 서버의 상태 값(`meta`), 옮긴 기록(`sqlite_import`) | 서버 |
+| 계정과 로그인(`core` 스키마, `@sillplate/auth`), 서버의 상태 값(`meta`), 옮긴 기록(`sqlite_import`) | 서버 |
 | 내장 프리셋, 템플릿, 글꼴 | 코드 |
 
 ## DB 질의는 `Tenant.run` 안에서만 한다
@@ -46,3 +46,5 @@
 
 - `apps/server/src/sqlite-import/` 와 `sqlite` 명령, 표본 `apps/server/test/fixtures/0.1.0`
 - 옛 주소(`legacyResource`)와 `{ error }` 모양
+- 이전 관리자 토큰(`apps/server/src/repo/previous-admin-token.ts`)과 `meta` 의 그 값, `config.ts` 의 `RETIRED`
+- 0.3.0 부터 쓰지 않는 테이블 `public.sessions`. 그 전에 지우면 0.2.x 로 되돌릴 수 없다

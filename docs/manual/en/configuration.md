@@ -63,13 +63,14 @@ Set these in `.env` next to `compose.yaml`. Run `docker compose up -d --build --
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `MINTAGE_ADMIN_TOKEN` | required | Admin token, 32 characters or more. Keep it secret |
+| `AUTH_SECRET` | required | Signs sign-in cookies, 32 characters or more. Keep it secret. Changing it signs everyone out |
+| `SECRET_ENCRYPTION_KEYS` | required | Encrypts the secrets of authenticator apps. A list of `name:key` separated by commas, where each key is 32 bytes in base64. The first one encrypts, and the others still decrypt. [Keep a copy](how-to/deploy-server.md#keep-the-two-secrets) |
 | `PUBLIC_URL` | required | Address that people and agents use. It must match the browser's address exactly. |
 | `DATA_HOST_DIR` | required | Host directory for images. The database is in the Docker volume `pgdata` |
 | `POSTGRES_PASSWORD` | required | Password of the database |
 | `MINTAGE_WORKERS` | `2` | How many outputs render at the same time, 1–8 |
 | `MINTAGE_PORT` | `8080` | Port opened on the host |
-| `MINTAGE_TRUST_PROXY` | `0` | Set to `1` only behind a reverse proxy. The sign-in limit then uses the last address in `X-Forwarded-For` |
+| `TRUST_PROXY` | none | Required behind a reverse proxy. Its addresses or ranges, separated by commas, such as `172.16.0.0/12`, or `uniquelocal` for every private address |
 | `LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug` or `trace` |
 | `LOG_FORMAT` | `json` | `json` or `pretty` |
 

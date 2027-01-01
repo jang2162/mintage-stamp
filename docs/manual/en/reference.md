@@ -46,8 +46,8 @@ Upload a template before a configuration refers to it.
 | --- | --- |
 | `mintage presets` | List the available presets. `--target <target>` shows one group. Without a server, it lists only the built-in ones |
 | `mintage preset get <id>` | Print a preset. `--out <file>` saves it to a file |
-| `mintage preset put <name> <file>` | Create or update `custom/<name>`. Needs the admin token |
-| `mintage preset rm <name>` | Delete `custom/<name>`. Needs the admin token, and is refused while a project uses the preset |
+| `mintage preset put <name> <file>` | Create or update `custom/<name>`. Needs a token with the `admin` scope |
+| `mintage preset rm <name>` | Delete `custom/<name>`. Needs a token with the `admin` scope, and is refused while a project uses the preset |
 
 ## Common options
 

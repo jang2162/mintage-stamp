@@ -69,7 +69,6 @@ test('create project validates name', async () => {
   await user.click(within(dialog).getByRole('button', { name: '만들기' }))
   expect(await screen.findByText('개요 화면')).toBeTruthy()
   const [put] = api.find('PUT', '/projects/new-app')
-  expect(new Headers(put.init.headers).get('X-Mintage-Client')).toBe('web')
 })
 
 test('create project dialog closes on Escape', async () => {

@@ -1,4 +1,4 @@
-<!-- source: docs/manual/en/configuration.md @ v0.2.0 -->
+<!-- source: docs/manual/en/configuration.md @ v0.3.0 -->
 # 설정
 
 저장소 파일, CLI, 프로젝트, 서버의 모든 설정을 찾아봅니다. 이미 프로젝트가 있고 정확한 값이 필요한 사람을 위한 문서입니다.
@@ -64,13 +64,14 @@
 
 | 키 | 기본값 | 설명 |
 | --- | --- | --- |
-| `MINTAGE_ADMIN_TOKEN` | 필수 | 관리 토큰, 32자 이상. 비밀로 지키세요 |
+| `AUTH_SECRET` | 필수 | 로그인 쿠키에 서명하는 값, 32자 이상. 비밀로 지키세요. 변경하면 모두 로그아웃됩니다 |
+| `SECRET_ENCRYPTION_KEYS` | 필수 | 인증 앱의 비밀 값을 암호화하는 키. `이름:키` 를 쉼표로 구분한 목록이고, 키는 base64 로 쓴 32바이트입니다. 첫 키로 암호화하고 나머지는 복호화에만 씁니다. [사본을 보관하세요](how-to/deploy-server.md#비밀-키-두-개-지키기) |
 | `PUBLIC_URL` | 필수 | 사람과 에이전트가 쓰는 주소. 브라우저의 주소와 똑같아야 합니다 |
 | `DATA_HOST_DIR` | 필수 | 이미지 파일을 둘 호스트 디렉터리. 데이터베이스는 Docker 볼륨 `pgdata` 에 있습니다 |
 | `POSTGRES_PASSWORD` | 필수 | 데이터베이스의 비밀번호 |
 | `MINTAGE_WORKERS` | `2` | 동시에 만드는 산출물 수, 1–8 |
 | `MINTAGE_PORT` | `8080` | 호스트에 여는 포트 |
-| `MINTAGE_TRUST_PROXY` | `0` | 리버스 프록시 뒤에서만 `1` 로 두세요. 로그인 제한이 `X-Forwarded-For` 의 마지막 주소를 씁니다 |
+| `TRUST_PROXY` | 없음 | 리버스 프록시 뒤라면 필수. 프록시의 주소나 대역을 쉼표로 적으세요. 예: `172.16.0.0/12`. 사설 주소 전체면 `uniquelocal` |
 | `LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace` 가운데 하나 |
 | `LOG_FORMAT` | `json` | `json` 또는 `pretty` |
 

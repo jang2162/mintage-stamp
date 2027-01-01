@@ -118,7 +118,6 @@ test('save sends If-Match of loaded version', async () => {
   await waitFor(() => expect(a.find('PUT', '/projects/demo/config')).toHaveLength(1))
   const [put] = a.find('PUT', '/projects/demo/config')
   expect(header(put, 'If-Match')).toBe('"v3"')
-  expect(header(put, 'X-Mintage-Client')).toBe('web')
   const sent = body(put) as typeof CONFIG.config
   expect(sent.profiles.og).toEqual({ preset: 'web/og', background: '#FFFFFF', vars: { title: 'Notes' } })
   expect(sent.profiles.appstore).toEqual(CONFIG.config.profiles.appstore)
@@ -261,7 +260,6 @@ test('revert posts version with current ifMatch', async () => {
   await waitFor(() => expect(a.find('POST', '/projects/demo/config/revert')).toHaveLength(1))
   const [post] = a.find('POST', '/projects/demo/config/revert')
   expect(body(post)).toEqual({ version: 2, ifMatch: '"v3"' })
-  expect(header(post, 'X-Mintage-Client')).toBe('web')
 })
 
 test('failed reload after 412 keeps the draft and offers retry', async () => {

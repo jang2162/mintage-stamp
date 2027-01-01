@@ -5,11 +5,13 @@
  * 그래서 서버와 브라우저의 시계를 세우고, 포트를 열지 않고 요청을 이 프로세스의 앱에 바로 넘긴다.
  * 자료는 모두 지어낸 것이다. 올린 캡처는 지울 수 없다.
  */
+import { createHmac } from 'node:crypto'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import type { Auth } from '@sillplate/auth'
 import { saveWebCapture } from 'capturebound/web'
 import { chromium, type Browser, type BrowserContextOptions, type Page } from 'playwright'
 import { onTestFinished, vi } from 'vitest'
@@ -17,13 +19,17 @@ import { onTestFinished, vi } from 'vitest'
 import { createApp } from '../../server/src/app.ts'
 import { BlobStorage } from '../../server/src/blobs.ts'
 import { loadConfig } from '../../server/src/config.ts'
+import { createLogin } from '../../server/src/login.ts'
 import { JobQueue } from '../../server/src/worker.ts'
 import { serverDb } from '../../server/test/pg.ts'
 
 const OUT = fileURLToPath(new URL('../../../temp/captures', import.meta.url))
 const WEB = fileURLToPath(new URL('../dist', import.meta.url))
 const ORIGIN = 'https://stamp.example.com'
+const SECRET = 'example-cookie-secret-not-real-0000000000'
+const KEYS = `example:${Buffer.alloc(32, 1).toString('base64')}`
 const ADMIN = 'example-admin-token-not-real-0000000000'
+const ACCOUNT = { organizationName: '책방 디자인 팀', username: 'mina', password: 'example password not real' }
 const PROFILES: Record<string, BrowserContextOptions> = {
   'desktop-1440': { viewport: { width: 1440, height: 900 } },
   'mobile-390': { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true },
@@ -42,14 +48,22 @@ const text = (value: string) => (page: Page) => page.getByText(value, { exact: t
  * 0.5초만 벌어져도 지나간다. 그러면 불러오는 중인 화면이 찍히고도 성공으로 끝난다.
  */
 const SHOTS: [key: string, path: string, ready: (page: Page) => Promise<unknown>][] = [
-  ['login', '/login', (page) => page.getByRole('heading', { level: 1 }).waitFor()],
   ['projects', '/', text('rainlog')],
   ['presets', '/presets', text('custom/blog-cover')],
-  // 표와 프로젝트 고르는 칸을 따로 읽는다.
+  ['tokens', '/tokens', text('디자인 노트북')],
+  ['security', '/security', text('iPhone')],
+  // 로그인한 지 오래된 세션이라 바꾸기 전에 묻는다.
   [
-    'tokens',
-    '/tokens',
-    (page) => Promise.all([text('디자인 노트북')(page), page.locator('option[value="bookshop"]').waitFor({ state: 'attached' })]),
+    'security@confirm',
+    '/security',
+    async (page) => {
+      await page.getByRole('button', { name: '새로 발급' }).click()
+      await page.getByRole('dialog').getByRole('button', { name: '새로 발급' }).click()
+      const dialog = page.getByRole('dialog', { name: '본인 확인' })
+      await dialog.waitFor()
+      // 좁은 화면에서는 react-aria 가 화면 키보드를 0.6초까지 기다렸다가 창을 보인다. 그동안은 투명하다.
+      await page.waitForFunction((el) => el!.checkVisibility({ opacityProperty: true }), await dialog.elementHandle())
+    },
   ],
   ['project/overview', '/p/bookshop', text('favicon/-/-/-')],
   ['project/sources', '/p/bookshop/sources', text('screen-list')],
@@ -73,19 +87,41 @@ const SHOTS: [key: string, path: string, ready: (page: Page) => Promise<unknown>
   ['project/connect', '/p/bookshop/connect', text('mintage.json 미리보기')],
 ]
 
+/** 로그인하기 전의 화면. 서버의 상태마다 앱을 따로 띄운다. */
+type Gate = { key: string; app: App; path: string; ready: (page: Page) => Promise<unknown> }
+
 type App = ReturnType<typeof createApp>
 
-async function startApp(): Promise<{ app: App; queue: JobQueue }> {
+/** 인증 앱의 키와 복구 코드는 난수다. 화면에는 지어낸 값을 보여 찍을 때마다 같은 그림이 나오게 한다. */
+const EXAMPLE_SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
+const EXAMPLE_CODES = [
+  '7KQ2M-9TX4C-HB6RN',
+  '3WYPD-J81VE-5QGZA',
+  'R2N7C-XK04H-TM9SB',
+  'D6FPV-3ZQ8W-Y1JKG',
+  '9HBAT-W5M2X-C7RNE',
+  'K4VZJ-0PD6Q-8SGYF',
+  'X1CMR-E9T3H-2NWKB',
+  'Q8YGD-7AVJ5-F0PZS',
+  '5TNWE-B6KXC-M3HRQ',
+  'Z0JSF-4GYP2-V9DTA',
+]
+
+/** admin 을 주면 0.2.x 에서 막 올린 서버, 아니면 새로 설치한 서버다. */
+async function startApp(
+  opts: { admin?: string } = {},
+): Promise<{ app: App; queue: JobQueue; auth: Auth; pool: Awaited<ReturnType<typeof serverDb>>['pg']['pool'] }> {
   const data = await mkdtemp(join(tmpdir(), 'mintage-captures-'))
   onTestFinished(() => rm(data, { recursive: true, force: true }))
-  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, PUBLIC_URL: ORIGIN, MINTAGE_WEB_DIR: WEB })
-  const db = await serverDb()
+  const config = loadConfig({ AUTH_SECRET: SECRET, SECRET_ENCRYPTION_KEYS: KEYS, PUBLIC_URL: ORIGIN, MINTAGE_WEB_DIR: WEB })
+  const db = await serverDb(opts)
   const blobs = new BlobStorage(data)
   // 하나씩 만들어야 끝나는 순서가 늘 같다.
   const queue = new JobQueue({ db, blobs, concurrency: 1 })
   await queue.start()
   onTestFinished(() => queue.stop())
-  return { app: createApp({ config, db, blobs, queue }), queue }
+  const auth = createLogin(config, db.pg)
+  return { app: createApp({ config, db, blobs, queue, auth }), queue, auth, pool: db.pg.pool }
 }
 
 const logo = (back: string, front: string) =>
@@ -185,6 +221,111 @@ function fixDate(now: number) {
   } as DateConstructor
 }
 
+/** 새로 설치한 서버와, 0.2.x 에서 막 올린 서버와, 이미 쓰는 서버의 로그인 전 화면. */
+async function gates(used: { app: App; auth: Auth }): Promise<Gate[]> {
+  const label = (name: string) => (page: Page) => page.getByLabel(name, { exact: true }).waitFor()
+  const fresh = await startApp()
+  const upgraded = await startApp({ admin: ADMIN })
+  const lines: string[] = []
+  await fresh.auth.announceSetup((line) => lines.push(line))
+  const key = lines.join('\n').match(/#(\S+)/)![1]!
+  const late = await startApp()
+  const expired: string[] = []
+  await late.auth.announceSetup((line) => expired.push(line))
+  await late.pool.query(`UPDATE core.instance SET setup_key_expires_at = now() - interval '1 hour'`)
+  const link = new URL((await used.auth.createRecoveryLink(ACCOUNT.username)).url)
+  return [
+    { key: 'login', app: used.app, path: '/login', ready: label('비밀번호') },
+    { key: 'setup', app: fresh.app, path: `/setup#${key}`, ready: label('조직 이름') },
+    { key: 'setup@key', app: fresh.app, path: '/setup', ready: label('설정 키') },
+    {
+      key: 'setup@expired',
+      app: late.app,
+      path: `/setup#${expired.join('\n').match(/#(\S+)/)![1]}`,
+      ready: text('설정 키가 만료되었습니다'),
+    },
+    { key: 'setup@upgraded', app: upgraded.app, path: '/setup', ready: label('현재 관리자 토큰') },
+    { key: 'recover', app: used.app, path: `/recover${link.hash}`, ready: label('새 비밀번호') },
+  ]
+}
+
+/** 인증 앱이 지금 보일 코드. 서버의 시계도 세워 두었다. */
+function appCode(secret: string): string {
+  const bits = Array.from(secret, (c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0')).join('')
+  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => Number.parseInt(byte, 2)))
+  const counter = Buffer.alloc(8)
+  counter.writeBigUInt64BE(BigInt(Math.floor(NOW / 30_000)))
+  const mac = createHmac('sha1', key).update(counter).digest()
+  return String((mac.readUInt32BE(mac.at(-1)! & 15) & 0x7fffffff) % 1_000_000).padStart(6, '0')
+}
+
+const signIn = async (page: Page) => {
+  await page.getByLabel('사용자 이름 또는 이메일').fill(ACCOUNT.username)
+  await page.getByLabel('비밀번호', { exact: true }).fill(ACCOUNT.password)
+  await page.getByRole('button', { name: '로그인', exact: true }).click()
+}
+
+/** 로그인과 첫 설정을 걸어가며 찍는다. 서버의 상태를 바꾸므로 폭마다 새 서버를 띄운다. */
+async function walk(browser: Browser, used: App, options: BrowserContextOptions, shoot: (page: Page, key: string) => Promise<void>) {
+  const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name }).waitFor()
+
+  const known = await open(browser, used, options, undefined)
+  await known.goto('/login')
+  await signIn(known)
+  await heading(known, '2단계 인증')
+  await shoot(known, 'login@code')
+  await known.getByRole('button', { name: '복구 코드로 로그인' }).click()
+  await known.getByLabel('복구 코드').waitFor()
+  await shoot(known, 'login@recovery-code')
+  await known.context().close()
+
+  const required = await startApp()
+  await required.auth.createAdmin(ACCOUNT)
+  await required.auth.setSignInPolicy('password_and_second_factor')
+  const page = await open(browser, required.app, options, undefined)
+  await page.goto('/login')
+  await signIn(page)
+  await heading(page, '2단계 인증 등록')
+  await shoot(page, 'login@enroll')
+  const secret = page.waitForResponse('**/api/auth/totp/setup').then((res) => res.headers()['x-real-secret']!)
+  await page.getByRole('button', { name: /인증 앱/ }).click()
+  await heading(page, '인증 앱 등록')
+  await shoot(page, 'login@totp')
+  await page.getByLabel('1번째 자리').click()
+  await page.keyboard.type(appCode(await secret))
+  await page.getByRole('button', { name: '등록' }).click()
+  await heading(page, '복구 코드')
+  await shoot(page, 'login@recovery-codes')
+  await page.context().close()
+
+  const fresh = await startApp()
+  const lines: string[] = []
+  await fresh.auth.announceSetup((line) => lines.push(line))
+  const first = await open(browser, fresh.app, options, undefined)
+  await first.goto(`/setup#${lines.join('\n').match(/#(\S+)/)![1]}`)
+  await first.getByLabel('조직 이름').fill(ACCOUNT.organizationName)
+  await first.getByLabel('사용자 이름').fill(ACCOUNT.username)
+  await first.locator('input[type="password"]').fill(ACCOUNT.password)
+  await first.getByRole('button', { name: '설정 완료' }).click()
+  await heading(first, '패스키 등록')
+  await shoot(first, 'setup@passkey')
+  await first.context().close()
+}
+
+/** 난수를 지어낸 값으로 바꾼다. 진짜 키는 머리말로 남겨 코드를 만드는 데 쓴다. */
+function withExamples(body: Buffer, headers: Record<string, string>): Buffer {
+  if (!headers['content-type']?.includes('json')) return body
+  const json = JSON.parse(body.toString() || 'null') as { secret?: string; uri?: string; recoveryCodes?: string[] } | null
+  if (json?.secret && json.uri) {
+    headers['x-real-secret'] = json.secret
+    json.uri = json.uri.replace(json.secret, EXAMPLE_SECRET)
+    json.secret = EXAMPLE_SECRET
+  } else if (json?.recoveryCodes) {
+    json.recoveryCodes = EXAMPLE_CODES
+  } else return body
+  return Buffer.from(JSON.stringify(json))
+}
+
 /** 요청을 앱에 바로 넘기는 탭. 바깥으로 나가는 요청은 막는다. */
 async function open(browser: Browser, app: App, options: BrowserContextOptions, session: string | undefined): Promise<Page> {
   const context = await browser.newContext({
@@ -199,10 +340,15 @@ async function open(browser: Browser, app: App, options: BrowserContextOptions, 
     if (new URL(request.url()).origin !== ORIGIN) return route.abort()
     const res = await app.request(request.url(), {
       method: request.method(),
-      headers: { ...request.headers(), ...(session ? { cookie: session } : {}) },
+      headers: { ...(await request.allHeaders()), ...(session ? { cookie: session } : {}) },
       body: request.postDataBuffer() as BodyInit | null,
     })
-    await route.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: Buffer.from(await res.arrayBuffer()) })
+    const sent = Object.fromEntries([...res.headers].filter(([name]) => name !== 'set-cookie'))
+    // 쿠키가 여럿이면 줄을 나눠 적어야 브라우저가 하나씩 받는다.
+    const cookies = res.headers.getSetCookie()
+    if (cookies.length > 0) sent['set-cookie'] = cookies.join('\n')
+    const body = withExamples(Buffer.from(await res.arrayBuffer()), sent)
+    await route.fulfill({ status: res.status, headers: sent, body })
   })
   const page = await context.newPage()
   await page.addInitScript(fixDate, NOW)
@@ -221,19 +367,49 @@ async function snap(page: Page, path: string) {
   await saveWebCapture(page, path)
 }
 
+/** 쓰는 사람의 계정. 인증 앱, 쓰고 남은 복구 코드, 패스키 둘이 있고, 로그인한 지 한 시간이 지났다. */
+async function protect({ app, pool }: Awaited<ReturnType<typeof startApp>>, cookie: string) {
+  const post = async (path: string, body?: object) => {
+    const res = await app.request(path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: ORIGIN, cookie },
+      body: JSON.stringify(body ?? {}),
+    })
+    if (!res.ok) throw new Error(`준비하지 못했다: ${path} ${await res.text()}`)
+    return (await res.json()) as { secret: string; state: string }
+  }
+  const { secret, state } = await post('/api/auth/totp/setup')
+  await post('/api/auth/totp', { state, code: appCode(secret) })
+  await pool.query(`UPDATE core.totp SET created_at = '2026-01-05T02:00:00Z'`)
+  await pool.query('DELETE FROM core.recovery_code WHERE code_hash IN (SELECT code_hash FROM core.recovery_code LIMIT 2)')
+  await pool.query(
+    `INSERT INTO core.passkey (id, user_id, credential_id, public_key, counter, rp_id, name, created_at, last_used_at)
+     SELECT gen_random_uuid(), u.id, v.name, '\\x00', 0, 'stamp.example.com', v.name, v.created::timestamptz, v.used::timestamptz
+     FROM core."user" u, (VALUES ('Mac', '2026-01-05T02:01:00Z', '2026-01-06T00:12:00Z'), ('iPhone', '2026-01-05T02:02:00Z', '2026-01-05T09:40:00Z')) v (name, created, used)`,
+  )
+  await pool.query(`UPDATE core.session SET confirmed_at = '2026-01-06T02:00:00Z'`)
+}
+
 test('captures', async () => {
   await rm(OUT, { recursive: true, force: true })
   vi.useFakeTimers({ toFake: ['Date'], now: SEEDED })
   onTestFinished(() => void vi.useRealTimers())
-  const { app, queue } = await startApp()
-  await seed(app, queue)
+  const used = await startApp({ admin: ADMIN })
+  const { app } = used
+  await seed(app, used.queue)
   vi.setSystemTime(NOW)
-  const login = await app.request('/api/v1/session', {
+  const entered = await app.request('/api/auth/setup', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ token: ADMIN, remember: true }),
+    headers: { 'content-type': 'application/json', origin: ORIGIN },
+    body: JSON.stringify({ previousToken: ADMIN, ...ACCOUNT }),
   })
-  const session = login.headers.get('set-cookie')!.split(';')[0]!
+  if (!entered.ok) throw new Error(`로그인하지 못했다: ${await entered.text()}`)
+  const session = entered.headers
+    .getSetCookie()
+    .map((line) => line.split(';')[0]!)
+    .join('; ')
+  await protect(used, session)
+  const before = await gates(used)
 
   // 바뀐 자리만 다시 그리면 그림이 오는 순서에 따라 가장자리의 색이 1~2 달라진다.
   const browser = await chromium.launch({ args: ['--disable-partial-raster', '--num-raster-threads=1', '--disable-gpu'] })
@@ -241,12 +417,20 @@ test('captures', async () => {
   await Promise.all(
     Object.entries(PROFILES).map(async ([profile, options]) => {
       for (const [key, path, ready] of SHOTS) {
-        const page = await open(browser, app, options, key === 'login' ? undefined : session)
+        const page = await open(browser, app, options, session)
         await page.goto(path)
         await ready(page)
         await snap(page, `${OUT}/${key}~${profile}.png`)
         await page.context().close()
       }
+      for (const { key, app: target, path, ready } of before) {
+        const page = await open(browser, target, options, undefined)
+        await page.goto(path)
+        await ready(page)
+        await snap(page, `${OUT}/${key}~${profile}.png`)
+        await page.context().close()
+      }
+      await walk(browser, app, options, (page, key) => snap(page, `${OUT}/${key}~${profile}.png`))
     }),
   )
 })

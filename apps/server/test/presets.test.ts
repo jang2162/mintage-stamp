@@ -10,6 +10,7 @@ import { loadConfig } from '../src/config.ts'
 import type { Db } from '../src/db.ts'
 import { JobQueue } from '../src/worker.ts'
 import { rows, serverDb } from './pg.ts'
+import { SECRETS } from './env.ts'
 
 const FIXTURES = new URL('../../../packages/core/test/fixtures/', import.meta.url)
 const LOGO = new Uint8Array(readFileSync(new URL('images/logo.svg', FIXTURES)))
@@ -35,8 +36,8 @@ const DEVICE_DEF = {
 type App = ReturnType<typeof createApp>
 
 async function setup() {
-  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, PUBLIC_URL: 'https://stamp.example.com' })
-  const db = await serverDb()
+  const config = loadConfig({ ...SECRETS, PUBLIC_URL: 'https://stamp.example.com' })
+  const db = await serverDb({ admin: ADMIN })
   const blobs = new BlobStorage(mkdtempSync(join(tmpdir(), 'mintage-presets-')))
   // 시작하지 않은 큐: 작업 수를 그대로 셀 수 있다.
   const queue = new JobQueue({ db, blobs, concurrency: 1 })

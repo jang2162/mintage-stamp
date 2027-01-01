@@ -1,7 +1,7 @@
 # 서버 하나에 PostgreSQL 까지 함께 띄운다. 배포 절차는 docs/manual/ko/how-to/deploy-server.md(영어 원본은 docs/manual/en/).
 # 값은 이 파일 옆의 .env(compose 보간용)로 넣는다 — 키 목록은 .env.example. 서버의 override 파일은 docs/guides/deploy.md.
 #
-# DB 로그인은 둘이다. migrate 와 grant 는 슈퍼유저(postgres), mintage 는 권한이 적은 mintage_app 이다.
+# DB 로그인은 둘이다. backup, migrate, grant 는 슈퍼유저(postgres), mintage 는 권한이 적은 mintage_app 이다.
 # mintage 가 슈퍼유저면 조직 격리가 걸리지 않는다.
 
 # 레지스트리 이미지가 아니다. up 할 때마다 migrate 가 저장소 코드로 빌드하고 나머지는 그 이미지를 쓴다.
@@ -10,11 +10,16 @@ x-image: &image
   image: mintage-stamp:local
   pull_policy: never
 
+# AUTH_SECRET 은 로그인 쿠키에 서명하고, SECRET_ENCRYPTION_KEYS 는 인증 앱의 비밀값을 암호화한다. 둘 다 로그인에 쓰는 값이 아니다.
 x-env: &env
-  MINTAGE_ADMIN_TOKEN: ${MINTAGE_ADMIN_TOKEN:?MINTAGE_ADMIN_TOKEN is required}
+  AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET is required. Create one with openssl rand -base64 32}
+  SECRET_ENCRYPTION_KEYS: ${SECRET_ENCRYPTION_KEYS:?SECRET_ENCRYPTION_KEYS is required. .env.example shows how to create one}
   PUBLIC_URL: ${PUBLIC_URL:?PUBLIC_URL is required. MINTAGE_PUBLIC_URL was renamed to PUBLIC_URL}
   MINTAGE_WORKERS: ${MINTAGE_WORKERS:-2}
-  MINTAGE_TRUST_PROXY: ${MINTAGE_TRUST_PROXY:-0}
+  TRUST_PROXY: ${TRUST_PROXY:-}
+  # 아래 둘은 0.3.0 에서 없어졌다. 서버는 쓰지 않고, .env 에 남아 있으면 로그로 알린다.
+  MINTAGE_ADMIN_TOKEN: ${MINTAGE_ADMIN_TOKEN:-}
+  MINTAGE_TRUST_PROXY: ${MINTAGE_TRUST_PROXY:-}
   MINTAGE_DATA_DIR: /data
   LOG_LEVEL: ${LOG_LEVEL:-info}
   LOG_FORMAT: ${LOG_FORMAT:-json}
@@ -34,7 +39,7 @@ x-data: &data
 
 services:
   postgres:
-    image: postgres:17
+    image: &postgres-image postgres:17
     environment:
       POSTGRES_DB: mintage
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
@@ -51,6 +56,42 @@ services:
       retries: 30
     restart: unless-stopped
 
+  # 0.3.0 의 마이그레이션을 처음 적용하기 전에 DB 를 볼륨 `backups` 에 백업하고 끝난다. 빈 DB 와 이미 적용한 DB 에서는 아무것도
+  # 하지 않는다. 접속이나 백업이 실패하면 migrate 로 넘어가지 않으므로 DB 는 그대로다. 꺼내고 되돌리는 법은 docs/guides/deploy.md
+  # 「올리기 전 백업」. 이미지가 postgres 와 같아야 pg_dump 의 판이 맞는다.
+  backup:
+    image: *postgres-image
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGDATABASE: mintage
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    entrypoint: ['sh', '-euc']
+    command:
+      - |
+        umask 077
+        file=/backups/before-0.3.0.dump
+        # 접속하지 못하면 -e 가 여기서 멈춘다. core.instance 는 0.3.0 의 첫 마이그레이션이 만든다.
+        state=$$(psql -XAtc "select case when to_regclass('core.instance') is not null then 'applied' when exists (select from pg_tables where schemaname = 'public') then 'before' else 'empty' end")
+        case "$$state" in
+          empty) echo "DB가 비어 있어 백업하지 않습니다"; exit 0 ;;
+          applied) echo "0.3.0의 마이그레이션이 이미 적용되어 백업하지 않습니다"; exit 0 ;;
+          before) ;;
+          *) echo "DB의 상태를 알 수 없어 중단합니다" >&2; exit 1 ;;
+        esac
+        echo "백업합니다: DB $$(psql -XAtc 'select pg_size_pretty(pg_database_size(current_database()))'), 남은 공간 $$(df -h /backups | awk 'NR==2 {print $$4}')"
+        # 다 쓰고 읽히는 것만 백업의 이름을 얻는다. 앞의 시도가 만든 파일이 있으면 그때 바꾼다. 아직 적용하기 전이라 지금의 DB 가 더 새것이다.
+        trap 'rm -f "$$file.part"' EXIT
+        pg_dump -Fc -f "$$file.part"
+        pg_restore --list "$$file.part" >/dev/null
+        mv "$$file.part" "$$file"
+        echo "백업했습니다: $$file ($$(stat -c %s "$$file")바이트)"
+    volumes:
+      - backups:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   # DB 를 올리고, 0.1.0 의 SQLite 가 있으면 옮긴다. 할 일이 없으면 바로 끝난다.
   migrate:
     <<: *image
@@ -61,8 +102,8 @@ services:
       <<: [*env, *owner-db]
     volumes: *data
     depends_on:
-      postgres:
-        condition: service_healthy
+      backup:
+        condition: service_completed_successfully
 
   # mintage 의 로그인에 필요한 권한만 준다. 몇 번 돌려도 같다.
   grant:
@@ -119,3 +160,4 @@ configs:
 
 volumes:
   pgdata:
+  backups:

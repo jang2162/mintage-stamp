@@ -9,6 +9,7 @@ const GLOBAL: { to: string; label: StringKey }[] = [
   { to: '/', label: 'nav.projects' },
   { to: '/presets', label: 'nav.presets' },
   { to: '/tokens', label: 'nav.tokens' },
+  { to: '/security', label: 'security.title' },
 ]
 
 const PROJECT: { sub: string; label: StringKey }[] = [
@@ -38,8 +39,11 @@ function useMenu() {
 
 type MenuItem = { to: string; label: string; isHere: boolean }
 
+/** 로그인한 사람과 그 사람이 할 수 있는 일. */
+export type NavAccount = { username: string; onLogout: () => void; onChangePassword: () => void }
+
 /** 넓은 화면의 왼쪽 메뉴. 지금 화면은 aria-current 로 표시한다. */
-export function Nav({ onLogout }: { onLogout: () => void }) {
+export function Nav({ account }: { account: NavAccount }) {
   const { project, global, ofProject } = useMenu()
   const item = ({ to, label, isHere }: MenuItem) => (
     <SidebarItem key={to} href={to} isActive={isHere}>
@@ -56,17 +60,23 @@ export function Nav({ onLogout }: { onLogout: () => void }) {
         {project !== undefined && <SidebarSection title={project}>{ofProject.map(item)}</SidebarSection>}
       </SidebarNav>
       <SidebarFooter>
-        <Button color="neutral" buttonStyle="plain" onClick={onLogout}>
-          {t('nav.logout')}
-        </Button>
+        <div className="flex w-full min-w-0 flex-col items-start gap-1">
+          <span className="max-w-full truncate px-3 text-sub text-ui-muted">{account.username}</span>
+          <Button color="neutral" buttonStyle="plain" onClick={account.onChangePassword}>
+            {t('account.changePassword')}
+          </Button>
+          <Button color="neutral" buttonStyle="plain" onClick={account.onLogout}>
+            {t('nav.logout')}
+          </Button>
+        </div>
       </SidebarFooter>
     </Sidebar>
   )
 }
 
 /** 좁은 화면의 서랍 메뉴. 지금 화면을 다시 눌러도 닫히게 누를 때마다 닫는다. */
-export function NavDrawer(props: { isOpen: boolean; onOpenChange: (isOpen: boolean) => void; onLogout: () => void }) {
-  const { isOpen, onOpenChange, onLogout } = props
+export function NavDrawer(props: { isOpen: boolean; onOpenChange: (isOpen: boolean) => void; account: NavAccount }) {
+  const { isOpen, onOpenChange, account } = props
   const { project, global, ofProject } = useMenu()
   const headingId = useId()
   const item = ({ to, label, isHere }: MenuItem) => (
@@ -81,9 +91,22 @@ export function NavDrawer(props: { isOpen: boolean; onOpenChange: (isOpen: boole
       isOpen={isOpen}
       onOpenChange={onOpenChange}
       footer={
-        <Button color="neutral" onClick={onLogout}>
-          {t('nav.logout')}
-        </Button>
+        <>
+          <span className="mr-auto min-w-0 truncate text-sub text-ui-muted">{account.username}</span>
+          {/* 창 위에 창을 겹치지 않는다. */}
+          <Button
+            color="neutral"
+            onClick={() => {
+              onOpenChange(false)
+              account.onChangePassword()
+            }}
+          >
+            {t('account.changePassword')}
+          </Button>
+          <Button color="neutral" onClick={account.onLogout}>
+            {t('nav.logout')}
+          </Button>
+        </>
       }
     >
       <nav aria-label={t('nav.label')} className="flex flex-col gap-4">

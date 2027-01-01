@@ -76,7 +76,6 @@ export type OrgDatabase = {
 
 /** 조직과 상관없는 테이블. 풀에서 바로 쓴다. 조직 테이블은 여기 없어, 감싸지 않은 질의가 타입 검사에서 걸린다. */
 export type ServerDatabase = {
-  sessions: { id_hash: string; created_at: Time; expires_at: Time }
   meta: { key: string; value: string }
   sqlite_import: { id: Generated<boolean>; files: string; digest: string; tables: ColumnType<unknown, string>; imported_at: Time }
 }

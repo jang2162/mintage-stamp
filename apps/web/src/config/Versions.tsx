@@ -46,7 +46,7 @@ export function Versions(props: {
               <span className={`font-mono ${v.version === current ? '' : 'text-ui-muted'}`}>v{v.version}</span>
               <span className="flex flex-wrap items-center gap-2">
                 <span className="text-ui-muted">
-                  {formatTime(v.createdAt)} · {v.tokenName ?? t('config.adminToken')}
+                  {formatTime(v.createdAt)} · {v.tokenName ?? t('config.admin')}
                 </span>
                 {v.version !== current && (
                   <Button

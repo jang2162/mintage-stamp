@@ -187,7 +187,6 @@ test('delete slot asks confirmation', async () => {
   dialog = screen.getByRole('alertdialog', { name: '‘logo’ 슬롯을 삭제할까요?' })
   await user.click(within(dialog).getByRole('button', { name: '삭제' }))
   await waitFor(() => expect(a.find('DELETE', '/projects/demo/sources/logo')).toHaveLength(1))
-  expect(new Headers(a.find('DELETE', '/projects/demo/sources/logo')[0].init.headers).get('X-Mintage-Client')).toBe('web')
 })
 
 test('new slot uploads under a validated name', async () => {

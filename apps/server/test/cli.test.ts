@@ -5,10 +5,11 @@ import { describe, expect, it } from 'vitest'
 import { runCli } from '../src/cli.ts'
 import { editSqlite, fixtureDir, snapshot } from './fixture-data.ts'
 import { testDb } from './pg.ts'
+import { SECRET, SECRETS } from './env.ts'
 
 const env = (url: string, dataDir = '/nonexistent') => ({
   PUBLIC_URL: 'http://localhost',
-  MINTAGE_ADMIN_TOKEN: 'a'.repeat(32),
+  ...SECRETS,
   MINTAGE_DATA_DIR: dataDir,
   DATABASE_URL: url,
 })
@@ -25,7 +26,7 @@ describe('mintage-server', () => {
     const vars = env((await testDb('roles', { migrated: false })).ownerUrl, mkdtempSync(join(tmpdir(), 'mintage-cli-')))
     expect(await cli('migrate status', vars)).toMatchObject({
       code: 0,
-      out: expect.stringMatching(/미정[\s\S]*남음: 2건[\s\S]*서비스 남음: 1건/),
+      out: expect.stringMatching(/미정[\s\S]*남음: 4건[\s\S]*서비스 남음: 1건/),
     })
     expect(await cli('migrate', vars)).toMatchObject({ code: 0, err: '' })
     expect(await cli('migrate status', vars)).toMatchObject({
@@ -39,7 +40,7 @@ describe('mintage-server', () => {
     const ok = await cli('config check', vars)
     expect(ok).toMatchObject({ code: 0, out: expect.stringContaining('DB 모드: roles') })
     expect(ok.out).toContain('DATABASE_URL=****')
-    expect(ok.out).not.toContain(vars.MINTAGE_ADMIN_TOKEN)
+    expect(ok.out).not.toContain(SECRET)
     const down = await cli('config check', { ...vars, DATABASE_URL: 'postgres://x:secret@127.0.0.1:1/x' })
     expect(down).toMatchObject({ code: 0, out: expect.stringContaining('확인 불가') })
     expect(down.out).not.toContain('secret')

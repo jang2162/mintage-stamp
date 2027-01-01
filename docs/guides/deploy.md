@@ -10,22 +10,50 @@
 | --- | --- | --- | --- |
 | 0.2.0 | `MINTAGE_PUBLIC_URL` | `PUBLIC_URL` | 이름을 바꾼다. 값은 그대로다 |
 | 0.2.0 | | `POSTGRES_PASSWORD` | 새로 더한다(비밀). 예: `openssl rand -hex 24` |
+| 0.3.0 | | `AUTH_SECRET` | 새로 더한다(비밀). 만들기: `openssl rand -base64 32` |
+| 0.3.0 | | `SECRET_ENCRYPTION_KEYS` | 새로 더한다(비밀). 만들기: `echo "k1:$(openssl rand -base64 32)"`. `k1:` 까지가 값이다. 잃으면 등록한 인증 앱을 쓸 수 없으니 사본을 둔다 |
+| 0.3.0 | `MINTAGE_TRUST_PROXY` | `TRUST_PROXY` | `1` 대신 프록시의 주소나 대역을 적는다. 프록시와 함께 쓰는 Docker 네트워크의 대역이다. 사설 주소 전체면 `uniquelocal` |
+| 0.3.0 | `MINTAGE_ADMIN_TOKEN` | | 쓰지 않는다. 되돌릴 일이 없다고 정한 뒤에 지운다 |
 
-되돌릴 때는 옛 이름을 다시 적는다. 0.1.0 은 `PUBLIC_URL` 을 읽지 않는다.
+`AUTH_SECRET` 과 `SECRET_ENCRYPTION_KEYS` 는 빠뜨렸을 때와 틀렸을 때가 다르다.
+
+| `.env` 의 값 | 멈추는 곳과 글 | 쓰던 서버 |
+| --- | --- | --- |
+| 없거나 비었다 | compose. `required variable SECRET_ENCRYPTION_KEYS is missing a value: SECRET_ENCRYPTION_KEYS is required. …` | 그대로 돈다. `stop` 도 같은 글로 멈춘다 |
+| 형식이 틀렸다 | `migrate` 의 로그. `설정 오류 1건:` 과 `SECRET_ENCRYPTION_KEYS: 1번째 키가 …` | **내려가 있다.** compose 는 값의 형식을 보지 않아 옛 컨테이너를 먼저 내린다 |
+
+그래서 내리기 전에 `docker compose run --rm --no-deps --build migrate config check` 로 본다. 쓰던 서버를 건드리지 않고, 비밀 값은 `****` 로 나온다. Komodo 처럼 compose 를 대신 부르는 도구에는 이 단계가 없으니 서버의 셸에서 한 번 돌리고 배포한다.
+
+`TRUST_PROXY` 는 없어도 뜨고 경고만 남긴다(아래 「프록시 뒤에서 걸리는 조건」). 두 키를 잃거나 바꾸면 무엇이 안 되는지와 키를 바꾸는 순서는 사용자 문서 「비밀 키 두 개 지키기」 에 있다.
+
+되돌릴 때는 옛 이름을 다시 적는다. 새로 더한 두 키는 지우지 않는다. 다시 올릴 때 다른 키면 인증 앱의 코드가 모두 거부된다. 0.1.0 은 `PUBLIC_URL` 을 읽지 않고, 0.2.x 는 `MINTAGE_ADMIN_TOKEN` 이 없으면 뜨지 않는다.
+
+0.3.0 에서 이름이 없어진 둘은 `.env` 에 남아 있어도 뜬다. compose 가 컨테이너에 넘겨 서버가 로그로 알린다. 0.2.x 로 되돌릴 때 `.env` 를 고치지 않게 하려는 것이라 `config.ts` 의 `RENAMED` 가 아니라 `RETIRED` 에 적는다.
+
+## 관리자 토큰이 계정으로 바뀌는 과정
+
+- `migrate` 가 0.2.x 의 관리자 토큰을 90일 만료로 한 번 옮긴다. 환경 변수가 아니라 0.2.x 가 DB(`meta`)에 적어 둔 해시를 읽는다. 다시 올려도 만료일은 늘지 않는다(`apps/server/src/repo/previous-admin-token.ts`).
+- 쓰던 서버인지는 `public` 에 테이블이 있는지로 가른다. 0.1.0 에서 바로 올리면 그때는 비어 있어 `migrate` 가 SQLite 를 옮긴 뒤 따로 표시한다. 표시가 없으면 계정을 만들 때까지 CLI 의 토큰이 모두 401 이다.
+- 첫 설정에서 로그인 방식(비밀번호, 비밀번호와 2단계 인증)을 고른다. 인터넷에 열린 서버는 뒤의 것을 고른다. 잘못 골랐으면 `mintage-server admin sign-in-policy` 로 바꾼다. 서버를 다시 띄우지 않는다.
+- 0.2.x 로 되돌리면 그동안 웹은 관리자 토큰 하나로 열린다. 2단계 인증은 계정에 걸린 것이라 계정이 없는 버전을 지키지 못한다.
+- 이 버전은 `public` 의 테이블을 바꾸지 않는다. 더하면 0.2.x 의 `migrate` 가 모르는 마이그레이션을 보고 멈춰 되돌릴 수 없다.
+- 설정 키와 복구 키는 표준 출력에만 나간다. 로거를 거치게 바꾸지 않는다. 로그를 모으는 곳과 트레이스에 키가 남는다.
+- 의존성을 설치하는 단계는 `.pnpmfile.cjs` 도 함께 복사한다. 없으면 잠금 파일의 해시와 달라 설치가 실패한다.
 
 ## 배포 파일이 나눠 맡는 일
 
 | 파일 | 하는 일 |
 | --- | --- |
-| `compose.yaml` | 아래 서비스 넷. 환경 변수, 볼륨, 포트를 정한다. `up` 할 때마다 저장소 코드로 이미지를 빌드한다 |
+| `compose.yaml` | 아래 서비스 다섯. 환경 변수, 볼륨, 포트를 정한다. `up` 할 때마다 저장소 코드로 이미지를 빌드한다 |
 | `Dockerfile` | `node:24.21.0-bookworm-slim` 위에서 서버를 타입 제거로 그대로 실행하는 이미지. 웹 관리 화면(`apps/web`)은 빌드 단계에서 Vite 로 빌드해 `/app/web` 에 담는다 |
 | `docker/mintage-server` | 이미지의 명령. 텔레메트리 훅을 먼저 걸고 `apps/server/src/cli.ts` 를 부른다 |
 | `.env.example` | compose 가 채우는 키 목록. `.env` 로 복사해 값을 넣는다 |
-| `scripts/image-check.sh` | 0.1.0 의 표본을 옮기며 뜨는지 본다. CI 의 `image` 잡이 부른다. 위 파일을 고치면 돌린다 |
+| `scripts/image-check.sh` | 0.1.0 의 표본을 옮기며 뜨는지, 올리기 전 백업이 복원되는지 본다. CI 의 `image` 잡이 부른다. 위 파일을 고치면 돌린다 |
 
 | 서비스 | 하는 일 | DB 로그인 |
 | --- | --- | --- |
 | `postgres` | PostgreSQL 17. 볼륨 `pgdata`. 빈 볼륨으로 처음 뜰 때 `mintage_app` 로그인을 만든다 | |
+| `backup` | 이 버전의 마이그레이션을 처음 적용하기 전에 DB 를 볼륨 `backups` 에 백업한다(아래 「올리기 전 백업」). 마치면 끝난다 | `postgres` |
 | `migrate` | `mintage-server migrate`. 스키마를 올리고 0.1.0 의 SQLite 를 옮긴다. 마치면 끝난다 | `postgres`(슈퍼유저) |
 | `grant` | `mintage-server grant-app-login`. 로그인에 필요한 권한만 준다. 마치면 끝난다 | `postgres` |
 | `mintage` | 서버. 컨테이너 안의 포트는 0.1.0 과 같은 8080 이다 | `mintage_app` |
@@ -41,6 +69,26 @@
 - 서버는 DB 하나에 하나만 돈다. 두 번째는 60초를 기다리다 끝난다(`apps/server/src/server-lock.ts`).
 
 `.env` 는 compose 파일 안의 `${…}` 를 채우는 데만 쓰인다. 그 값은 `compose.yaml` 의 `environment:` 에 적은 키만 컨테이너로 간다. 이 밖에 컨테이너는 `Dockerfile` 의 `ENV` 가 정한 값을 받는다.
+
+## 올리기 전 백업
+
+`backup` 은 `migrate` 앞에서 돌고, 성공으로 끝나야 `migrate` 가 시작한다. compose 는 쓰던 서버를 내린 뒤에 이것을 돌리므로 백업과 마이그레이션 사이에 쌓이는 것이 없다. 사람이 쓰는 법(꺼내기, 되돌리기)은 사용자 문서 「업데이트 전 백업」 에 있다.
+
+| DB | 하는 일 |
+| --- | --- |
+| 비었다(새 설치, 0.1.0 에서 바로 올릴 때) | 아무것도 하지 않는다. 0.1.0 의 자료는 SQLite 파일에 있고 `migrate` 가 고치지 않는다 |
+| 0.2.x 다 | `before-0.3.0.dump` 로 백업하고 `pg_restore --list` 로 읽히는지 본다. 권한은 600 이다 |
+| 0.3.0 의 마이그레이션이 있다(`core.instance`) | 아무것도 하지 않는다. 0.2.x 로 되돌렸다가 다시 올릴 때도 그렇다 |
+
+- **남는 파일은 하나다.** 적용하기 전에 다시 돌면 지금의 DB 로 바꾼다. 백업은 됐는데 `migrate` 가 멈춰(형식이 틀린 키) 앞 버전으로 며칠 더 쓰다가 다시 올리는 경우가 있다. 처음 것을 남기면 그 며칠이 백업에 없다. 새 파일을 다 쓰고 읽어 본 뒤에 바꾸므로 백업이 실패하면 앞의 것이 남는다.
+- **DB 를 바꾸는 버전을 낼 때마다 `compose.yaml` 의 `file` 과 `state` 를 그 버전의 것으로 고친다.** 그대로 두면 새 마이그레이션 앞에서 「이미 적용」 으로 보고 지나간다. `scripts/image-check.sh` 와 사용자 문서의 파일 이름도 함께 고친다.
+- 0.2.x 의 `compose.yaml` 에는 `backup` 이 없다. 되돌리면 compose 가 `Found orphan containers` 경고를 내지만 그대로 뜨고, 볼륨도 남는다.
+
+## Komodo 로 올릴 때
+
+Stack 의 Ignore Services 에 `backup`, `migrate`, `grant` 를 모두 넣는다. 할 일을 마치면 끝나는 서비스라, 하나라도 빠지면 잘 떠 있어도 Stack 이 `unhealthy` 로 보인다. 0.3.0 에서 `backup` 이 새로 생겼으니 올리기 전에 더한다.
+
+배포한 뒤 `backup` 의 로그가 `백업했습니다` 로 끝났는지 본다. 볼륨 이름은 `<Stack 이름>_backups` 다.
 
 ## 서버에 두는 override 파일
 
@@ -82,9 +130,11 @@ networks:
 
 ## 프록시 뒤에서 걸리는 조건
 
-TLS 를 끝내는 리버스 프록시 뒤에서 서버가 받는 요청 주소는 프록시가 넘긴 `http://…` 다. 그래서 웹 화면의 쓰기 요청은 `Origin` 이 `PUBLIC_URL` 과 글자 그대로(스킴·호스트·포트) 같을 때만 통과한다. 다르면 로그인은 되는데 모든 쓰기가 403 `csrf` 로 거부된다.
+TLS 를 끝내는 리버스 프록시 뒤에서 서버가 받는 요청 주소는 프록시가 넘긴 `http://…` 다. `PUBLIC_URL` 이 `https` 면 첫 설정, 로그인, 비밀번호 변경, 복구는 `https` 로 온 것만 받는다. 브라우저가 보내는 `Origin` 의 스킴으로 보고, `Origin` 이 없으면 `TRUST_PROXY` 에 적은 프록시가 보낸 `X-Forwarded-Proto` 로 본다. 화면은 `http` 로 열리면 비밀번호 칸을 그리기 전에 `PUBLIC_URL` 로 옮긴다.
 
-`MINTAGE_TRUST_PROXY=1` 이면 로그인 실패 제한(IP 별 1분 10회)이 `X-Forwarded-For` 의 맨 오른쪽 값을 클라이언트 IP 로 쓴다. `0` 이면 소켓 주소다. 프록시 없이 켜면 클라이언트가 그 헤더로 IP 를 바꿔 제한을 피한다.
+`TRUST_PROXY` 를 빠뜨려도 로그인은 된다. 대신 모든 사람이 프록시의 주소 하나로 보여, 누군가 10번 틀리면 처음 쓰는 브라우저의 로그인이 15분 동안 막힌다. 전에 로그인한 브라우저는 따로 세므로 들어온다. 서버가 뜰 때 로그로 알린다.
+
+`TRUST_PROXY` 의 대역 안에서 바로 접속하는 클라이언트는 `X-Forwarded-For` 로 IP 를 바꿔 제한을 피할 수 있다. 호스트에 연 포트로 온 요청도 Docker 네트워크의 주소로 보이므로, 프록시가 컨테이너면 위 override 파일처럼 포트를 닫는다.
 
 `PUBLIC_URL` 이 `https://` 면 세션 쿠키에 `Secure` 가 붙는다.
 

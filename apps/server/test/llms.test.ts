@@ -4,12 +4,13 @@ import { bareApp } from './bare-app.ts'
 import { oldRoutes } from './seeded.ts'
 import { loadConfig } from '../src/config.ts'
 import { llmsText } from '../src/llms.ts'
+import { SECRETS } from './env.ts'
 
 const URL_A = 'https://a.example.test'
 const URL_B = 'https://b.example.test'
 
 function appFor(publicUrl: string) {
-  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: 'a'.repeat(32), PUBLIC_URL: publicUrl })
+  const config = loadConfig({ ...SECRETS, PUBLIC_URL: publicUrl })
   return bareApp(config)
 }
 
@@ -113,8 +114,10 @@ describe('llms.txt', () => {
     )
     // 옛 주소는 한 문단으로만 알린다. 새 주소와 짝이 맞는지는 orgs.test.ts 가 본다.
     for (const route of oldRoutes(app)) registered.delete(route)
+    // 한 줄에 여럿을 적을 수 있다. 첫 `: ` 앞이 주소이고 뒤는 설명이다.
+    const heads = [...llmsText(URL_A).matchAll(/^- (`[A-Z]+ \/api\/.*?`): /gm)].map((m) => m[1]!)
     const documented = new Set(
-      [...llmsText(URL_A).matchAll(/^- `(GET|PUT|POST|DELETE|PATCH) (\/api\/\S*?)`/gm)].map((m) => `${m[1]} ${m[2]}`),
+      heads.flatMap((head) => [...head.matchAll(/`(GET|PUT|POST|DELETE|PATCH) (\/api\/\S*?)`/g)].map((m) => `${m[1]} ${m[2]}`)),
     )
     expect(registered.size).toBeGreaterThan(40)
     expect(documented).toEqual(registered)

@@ -7,10 +7,10 @@ import { BlobStorage } from './blobs.ts'
 import { ConfigError, loadConfig, loadDatabaseConfig } from './config.ts'
 import { prepareDataDir } from './data-dir.ts'
 import { openDb } from './db.ts'
+import { createLogin } from './login.ts'
 import { openPgForMigration } from './pg/client.ts'
 import { migrate } from './pg/migrate.ts'
 import { reconcileAll } from './reconcile.ts'
-import { rotateSessionsIfAdminChanged } from './repo/sessions.ts'
 import { lockServer } from './server-lock.ts'
 import { JobQueue, type JobQueueDeps } from './worker.ts'
 import { log, useLogger } from './log.ts'
@@ -18,12 +18,12 @@ import { log, useLogger } from './log.ts'
 export type Running = { url: string; close: () => Promise<void> }
 
 /**
- * 설정 → DB → 서버 잠금 → blob 저장소 → 작업 큐 → 전체 재조정 → HTTP 순으로 띄운다.
- * opts 는 테스트용이다 — port 는 빈 포트(0), generate 는 생성을 늦추거나 바꿔 끼울 때. 운영은 설정만 따른다.
+ * 설정 → DB → 서버 잠금 → blob 저장소 → 작업 큐 → 전체 재조정 → HTTP → 설정 키 순으로 띄운다.
+ * opts 는 테스트용이다 — port 는 빈 포트(0), generate 는 생성을 늦추거나 바꿔 끼울 때, print 는 설정 키를 받을 때. 운영은 설정만 따른다.
  */
 export async function start(
   env: Record<string, string | undefined>,
-  opts: { port?: number; generate?: JobQueueDeps['generate'] } = {},
+  opts: { port?: number; generate?: JobQueueDeps['generate']; print?: (line: string) => void } = {},
 ): Promise<Running> {
   const database = loadDatabaseConfig(env, (message) => log.warn(`경고: ${message}`))
   const config = loadConfig(env)
@@ -44,8 +44,6 @@ export async function start(
   const blobs = new BlobStorage(config.dataDir)
   const queue = new JobQueue({ db, blobs, concurrency: config.workers, generate: opts.generate, mayRun: () => lock.held })
   try {
-    // 관리 토큰을 바꿔 다시 띄웠으면 옛 토큰으로 만든 웹 세션을 모두 끊는다.
-    await rotateSessionsIfAdminChanged(db.server, config.adminToken)
     await queue.start()
     // 새 core 가 지문을 바꿨으면 여기서 다시 넣는다. 한 프로젝트가 실패해도 나머지와 기동은 계속 간다.
     for (const r of await reconcileAll(db, blobs)) {
@@ -60,13 +58,16 @@ export async function start(
     throw e
   }
 
-  const app = createApp({ config, db, blobs, queue })
+  const auth = createLogin(config, db.pg)
+  const app = createApp({ config, db, blobs, queue, auth })
   const { server, port } = await new Promise<{ server: ReturnType<typeof serve>; port: number }>((resolve) => {
     const s = serve({ fetch: app.fetch, port: opts.port ?? config.port, hostname: config.host }, (info) =>
       resolve({ server: s, port: info.port }),
     )
   })
   log.info(`[server] ${port} 포트에서 시작했습니다 (${config.publicUrl})`)
+  // 로거를 거치지 않는다. 키가 로그를 모으는 곳과 트레이스로 나가면 안 된다.
+  await auth.announceSetup(opts.print ?? ((line) => void process.stdout.write(`${line}\n`)))
 
   return {
     url: `http://127.0.0.1:${port}`,

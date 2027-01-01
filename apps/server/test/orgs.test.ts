@@ -83,7 +83,13 @@ describe('organization check', () => {
         c.res.headers.set('x-request-id', 'x'.repeat(8))
       })
       app.use('*', async (c, next) => {
-        c.set('deps', { config: env.deps.config, queue: env.queue, tokens: { find: async () => undefined } } as never)
+        const nothing = { find: async () => undefined }
+        c.set('deps', {
+          config: env.deps.config,
+          queue: env.queue,
+          tokens: nothing,
+          previousAdminToken: { use: async () => 'ok' },
+        } as never)
         await next()
       })
       app.route('/api/v1/orgs/:orgSlug/projects', sub)
