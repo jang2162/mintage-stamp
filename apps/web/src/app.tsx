@@ -20,6 +20,7 @@ const Outputs = lazy(() => import('./pages/Outputs.tsx').then((m) => ({ default:
 const Overview = lazy(() => import('./pages/Overview.tsx').then((m) => ({ default: m.Overview })))
 const Presets = lazy(() => import('./pages/Presets.tsx').then((m) => ({ default: m.Presets })))
 const Projects = lazy(() => import('./pages/Projects.tsx').then((m) => ({ default: m.Projects })))
+const Security = lazy(() => import('./pages/Security.tsx').then((m) => ({ default: m.Security })))
 const Sources = lazy(() => import('./pages/Sources.tsx').then((m) => ({ default: m.Sources })))
 const Templates = lazy(() => import('./pages/Templates.tsx').then((m) => ({ default: m.Templates })))
 const Tokens = lazy(() => import('./pages/Tokens.tsx').then((m) => ({ default: m.Tokens })))
@@ -81,6 +82,7 @@ export const routes: RouteObject[] = [
           { index: true, element: <Projects /> },
           { path: 'presets', element: <Presets /> },
           { path: 'tokens', element: <Tokens /> },
+          { path: 'security', element: <Security /> },
           {
             path: 'p/:p',
             children: [

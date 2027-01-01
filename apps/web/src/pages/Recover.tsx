@@ -82,6 +82,11 @@ function RecoverSteps() {
       <Field label={t('account.username')}>
         <TextInput name="username" autoComplete="username" readOnly value={username} className="w-full" />
       </Field>
+      {recovery.resetsSecondFactor && (
+        <Alert color="warn" live="polite">
+          {t('recover.resetsSecondFactor')}
+        </Alert>
+      )}
       <NewPasswordField label={t('account.newPassword')} value={password} onChange={setPassword} error={error?.fields.password} />
       {error && error.fields.password === undefined && (
         <Alert color="danger" live="assertive">

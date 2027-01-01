@@ -6,6 +6,7 @@ screens:
   - { key: projects, name: 프로젝트, route: / }
   - { key: presets, name: 프리셋, route: /presets }
   - { key: tokens, name: 토큰, route: /tokens }
+  - { key: security, name: 계정 보안, route: /security }
   - { key: project/overview, name: 개요, route: '/p/:p' }
   - { key: project/sources, name: 원본, route: '/p/:p/sources' }
   - { key: project/config, name: 설정 · 프로필, route: '/p/:p/config' }

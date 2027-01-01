@@ -9,6 +9,7 @@ const GLOBAL: { to: string; label: StringKey }[] = [
   { to: '/', label: 'nav.projects' },
   { to: '/presets', label: 'nav.presets' },
   { to: '/tokens', label: 'nav.tokens' },
+  { to: '/security', label: 'security.title' },
 ]
 
 const PROJECT: { sub: string; label: StringKey }[] = [

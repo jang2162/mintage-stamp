@@ -1,10 +1,11 @@
 import { Alert, Button, Field, Heading, Radio, RadioGroup, TextInput } from '@develma/ui'
-import { useAuthConfig, useSetup } from '@sillplate/auth/react'
+import { useAuthConfig, useEnrollment, useSetup } from '@sillplate/auth/react'
 import type { AuthPageConfig, SessionUser, SignInPolicy } from '@sillplate/auth/react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router'
 
+import { EnrollPage } from '../account/Enrollment.tsx'
 import { takeReturnPath } from '../api.ts'
 import { auth, SESSION_QUERY } from '../auth.ts'
 import { NewPasswordField, SecretField, UsernameField } from '../components/AccountFields.tsx'
@@ -44,7 +45,16 @@ function SetupSteps({ config }: { config: AuthPageConfig }) {
     queryClient.setQueryData(SESSION_QUERY, user)
     void navigate(takeReturnPath() ?? '/', { replace: true })
   }
-  const setup = useSetup({ config, client: auth, onDone: enter, onAlreadyDone: () => void navigate('/login', { replace: true }) })
+  const toLogin = () => void navigate('/login', { replace: true })
+  // 비밀번호만 쓰기로 했으면 한 번 권한다. 이미 로그인됐으므로 건너뛰어도 된다.
+  const offersPasskey = config.secondFactors.includes('passkey') && auth.supportsPasskeys()
+  const [offered, setOffered] = useState<SessionUser | null>(null)
+  const setup = useSetup({
+    config,
+    client: auth,
+    onDone: (user) => (offersPasskey ? setOffered(user) : enter(user)),
+    onAlreadyDone: toLogin,
+  })
   const policies = config.setup?.required ? config.setup.signInPolicies : []
   const adopted = config.setup?.required === true && config.setup.previousToken
 
@@ -62,6 +72,9 @@ function SetupSteps({ config }: { config: AuthPageConfig }) {
   }, [setup.rejectedKey])
 
   const { step, asksProof, error, busy } = setup
+
+  if (offered) return <PasskeyOffer user={offered} onDone={enter} />
+  if (step === 'enroll') return <EnrollPage methods={setup.methods} onDone={enter} onExpired={toLogin} />
 
   if (step === 'checking') {
     return (
@@ -146,7 +159,7 @@ function SetupSteps({ config }: { config: AuthPageConfig }) {
             className="w-full"
           />
         </Field>
-        {/* 고를 것이 하나면 묻지 않는다. 서버가 2단계 인증을 지원하면 저절로 나온다. */}
+        {/* 고를 것이 하나면 묻지 않는다. */}
         {policies.length > 1 && (
           <Field label={t('setup.signIn')}>
             <RadioGroup value={signInPolicy} onChange={(value) => setSignInPolicy(value as SignInPolicy)}>
@@ -176,6 +189,23 @@ function SetupSteps({ config }: { config: AuthPageConfig }) {
           {adopted ? t('setup.adoptSubmit') : t('setup.submit')}
         </Button>
       </form>
+    </AuthPage>
+  )
+}
+
+/** 첫 설정 바로 뒤. 비밀번호로도 계속 로그인할 수 있다. */
+function PasskeyOffer({ user, onDone }: { user: SessionUser; onDone: (user: SessionUser) => void }) {
+  const enrollment = useEnrollment({ methods: ['passkey'], client: auth, onDone, onExpired: () => onDone(user) })
+  return (
+    <AuthPage title={t('passkey.offerTitle')}>
+      <p className="m-0 text-ui-muted">{t('passkey.offer')}</p>
+      {enrollment.error && <Problem message={enrollment.error.message} />}
+      <Button loading={enrollment.busy} onClick={() => void enrollment.addPasskey()}>
+        {t('passkey.offerTitle')}
+      </Button>
+      <Button color="neutral" buttonStyle="plain" onClick={() => onDone(user)}>
+        {t('common.later')}
+      </Button>
     </AuthPage>
   )
 }

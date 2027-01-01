@@ -40,11 +40,17 @@ export function NewPasswordField({ label, value, onChange, error }: Props & { la
 }
 
 /** 지금의 비밀번호, 설정 키, 옛 관리자 토큰처럼 이미 있는 비밀값. */
-export function SecretField(props: Props & { label: string; description?: string; autoComplete?: string }) {
-  const { label, description, autoComplete = 'off', value, onChange, error } = props
+export function SecretField(props: Props & { label: string; description?: string; autoComplete?: string; autoFocus?: boolean }) {
+  const { label, description, autoComplete = 'off', autoFocus, value, onChange, error } = props
   return (
     <Field label={label} description={description} {...invalid(error)}>
-      <PasswordInput autoComplete={autoComplete} value={value} onChange={(e) => onChange(e.target.value)} className="w-full" />
+      <PasswordInput
+        autoComplete={autoComplete}
+        autoFocus={autoFocus}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="w-full"
+      />
     </Field>
   )
 }
