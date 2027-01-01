@@ -74,8 +74,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/core
       '@sillplate/auth':
-        specifier: file:../../vendor/sillplate-auth-0.2.0-dev.1.tgz
-        version: file:vendor/sillplate-auth-0.2.0-dev.1.tgz(@opentelemetry/api@1.10.0)(hono@4.13.23)(react@19.3.1)
+        specifier: 0.2.0
+        version: 0.2.0(@opentelemetry/api@1.10.0)(hono@4.13.23)(react@19.3.1)
       '@sillplate/config':
         specifier: 0.3.2
         version: 0.3.2
@@ -99,8 +99,8 @@ importers:
         version: 4.6.7
     devDependencies:
       '@sillplate/testing':
-        specifier: file:../../vendor/sillplate-testing-0.1.5-dev.1.tgz
-        version: file:vendor/sillplate-testing-0.1.5-dev.1.tgz(bare-buffer@3.7.4)
+        specifier: 0.1.6
+        version: 0.1.6(bare-buffer@3.7.4)
       '@types/pg':
         specifier: 8.23.1
         version: 8.23.1
@@ -126,8 +126,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/core
       '@sillplate/auth':
-        specifier: file:../../vendor/sillplate-auth-0.2.0-dev.1.tgz
-        version: file:vendor/sillplate-auth-0.2.0-dev.1.tgz(@opentelemetry/api@1.10.0)(hono@4.13.23)(react@19.3.1)
+        specifier: 0.2.0
+        version: 0.2.0(@opentelemetry/api@1.10.0)(hono@4.13.23)(react@19.3.1)
       '@tanstack/react-query':
         specifier: 5.108.0
         version: 5.108.0(@types/react@19.3.0)(react@19.3.1)
@@ -1673,9 +1673,8 @@ packages:
     engines: {node: '>= 8.0.0'}
     hasBin: true
 
-  '@sillplate/auth@file:vendor/sillplate-auth-0.2.0-dev.1.tgz':
-    resolution: {integrity: sha512-ACoH6iXg5nSZywPARnvatcmVLDZaVHwxbHBHs4TTMPX9eOTMOzqJ6looKerpLyC4n9D68G06fhWo4UvQQB/ehw==, tarball: file:vendor/sillplate-auth-0.2.0-dev.1.tgz}
-    version: 0.2.0-dev.1
+  '@sillplate/auth@0.2.0':
+    resolution: {integrity: sha512-GHW441Oudt9M42wUnC+vo6dp2658q2vbobT0EC9uHTfei6dGWiEicW61mpJjUvng3PniKvwi3n3mztbKjzlxGA==}
     engines: {node: '>=24'}
     peerDependencies:
       fastify: ^5.0.0
@@ -1713,9 +1712,8 @@ packages:
     resolution: {integrity: sha512-jTqMTnEGp/ugnPQH7Xl9sGyCeFjge9WlztkrNAuoh7e5BGF5Esz5h9pxzcLUgLctlFqzo9Ovik60olLyPXYRlQ==}
     engines: {node: '>=24'}
 
-  '@sillplate/testing@file:vendor/sillplate-testing-0.1.5-dev.1.tgz':
-    resolution: {integrity: sha512-qpY7ePMjzkwsUZiB1nLTtNP7BoT0HCU2BUAeQrzciX+iYq7QMsdv3DRQVcY6s6j91KUeZxkhpQtogsujcfVN/A==, tarball: file:vendor/sillplate-testing-0.1.5-dev.1.tgz}
-    version: 0.1.5-dev.1
+  '@sillplate/testing@0.1.6':
+    resolution: {integrity: sha512-fGpKY9tP4aqu3Q3j2rSxlGxwCjTAEkrucwxY+e9ELevGNfkA0FWvt3wzSdWWHvjICvCRo7F1kgsDWU7uGdhGqA==}
     engines: {node: '>=24'}
 
   '@simplewebauthn/server@14.2.1':
@@ -5454,7 +5452,7 @@ snapshots:
       fflate: 0.7.5
       string.prototype.codepointat: 0.2.1
 
-  '@sillplate/auth@file:vendor/sillplate-auth-0.2.0-dev.1.tgz(@opentelemetry/api@1.10.0)(hono@4.13.23)(react@19.3.1)':
+  '@sillplate/auth@0.2.0(@opentelemetry/api@1.10.0)(hono@4.13.23)(react@19.3.1)':
     dependencies:
       '@sillplate/config': 0.3.2
       '@sillplate/db': 0.2.3
@@ -5512,7 +5510,7 @@ snapshots:
       - '@opentelemetry/core'
       - supports-color
 
-  '@sillplate/testing@file:vendor/sillplate-testing-0.1.5-dev.1.tgz(bare-buffer@3.7.4)':
+  '@sillplate/testing@0.1.6(bare-buffer@3.7.4)':
     dependencies:
       '@testcontainers/postgresql': 12.2.3(bare-buffer@3.7.4)
       '@types/pg': 8.23.1
