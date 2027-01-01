@@ -11,6 +11,7 @@ import { importSqlite } from '../src/sqlite-import/import.ts'
 import { orgBlobs, relocateBlobs } from '../src/sqlite-import/relocate-blobs.ts'
 import { fixtureDir, snapshot } from './fixture-data.ts'
 import { expectEmpty, setup } from './sqlite-rows.ts'
+import { SECRET } from './env.ts'
 
 const files = (dir: string): string[] =>
   readdirSync(dir, { recursive: true, withFileTypes: true })
@@ -118,7 +119,7 @@ describe('mintage-server', () => {
     return { code, out: out.join('\n'), err: err.join('\n') }
   }
   const envOf = (dir: string, url: string) => ({
-    MINTAGE_ADMIN_TOKEN: 'a'.repeat(32),
+    AUTH_SECRET: SECRET,
     PUBLIC_URL: 'https://stamp.example.com',
     MINTAGE_DATA_DIR: dir,
     DATABASE_URL: url,

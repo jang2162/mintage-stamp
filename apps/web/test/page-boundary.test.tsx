@@ -21,7 +21,7 @@ function Boom(): never {
 }
 
 function renderShell(path: string) {
-  fakeApi({ 'GET /session': { authenticated: true } })
+  fakeApi({})
   vi.spyOn(console, 'error').mockImplementation(() => {})
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(

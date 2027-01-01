@@ -3,8 +3,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { loadConfig } from '../src/config.ts'
 import { bareApp } from './bare-app.ts'
 import { rows, serverDb } from './pg.ts'
+import { SECRET } from './env.ts'
 
-const config = loadConfig({ MINTAGE_ADMIN_TOKEN: 'a'.repeat(32), PUBLIC_URL: 'https://stamp.example.com' })
+const config = loadConfig({ AUTH_SECRET: SECRET, PUBLIC_URL: 'https://stamp.example.com' })
 
 describe('GET /api/v1/health', () => {
   it('health is public and reports api level', async () => {
@@ -73,7 +74,11 @@ describe('operations', () => {
   it('/api/config shows only the public values', async () => {
     const res = await bareApp(config).request('/api/config')
     expect(res.headers.get('cache-control')).toBe('no-store')
-    expect(await res.json()).toEqual({ deploymentMode: 'selfhost', publicUrl: 'https://stamp.example.com' })
+    expect(await res.json()).toEqual({
+      deploymentMode: 'selfhost',
+      publicUrl: 'https://stamp.example.com',
+      auth: { setup: { required: false }, methods: ['password'], secondFactors: [], singleAccount: false },
+    })
   })
 
   it('every answer carries a request id, and a bad one is replaced', async () => {

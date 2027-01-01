@@ -6,6 +6,7 @@ import type { ConfigSaveResponse, JobsResponse, OutputInfo } from '@mintage/core
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { start, type Running } from '../src/main.ts'
 import { createTestDb, testDb } from './pg.ts'
+import { SECRET } from './env.ts'
 
 vi.mock('@hono/node-server', () => import('./loopback.ts'))
 
@@ -56,10 +57,10 @@ async function saveConfig(): Promise<ConfigSaveResponse> {
 beforeAll(async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'mintage-e2e-'))
   // 포트 0: 운영체제가 빈 포트를 고른다. 실제 HTTP 로 main 의 기동 경로를 그대로 지난다.
-  database = await createTestDb()
+  database = await createTestDb('roles', { admin: ADMIN })
   server = await start(
     {
-      MINTAGE_ADMIN_TOKEN: ADMIN,
+      AUTH_SECRET: SECRET,
       PUBLIC_URL: 'https://stamp.example.com',
       MINTAGE_DATA_DIR: dataDir,
       DATABASE_URL: database.appUrl,
@@ -77,7 +78,7 @@ describe('startup', () => {
   it('refuses a web dir without index.html', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'mintage-noweb-'))
     const env = {
-      MINTAGE_ADMIN_TOKEN: ADMIN,
+      AUTH_SECRET: SECRET,
       PUBLIC_URL: 'https://stamp.example.com',
       MINTAGE_DATA_DIR: dir,
       MINTAGE_WEB_DIR: dir,
@@ -141,7 +142,7 @@ describe('start', () => {
     const dataDir = mkdtempSync(join(tmpdir(), 'mintage-ro-'))
     chmodSync(dataDir, 0o555)
     const env = {
-      MINTAGE_ADMIN_TOKEN: ADMIN,
+      AUTH_SECRET: SECRET,
       PUBLIC_URL: 'https://stamp.example.com',
       MINTAGE_DATA_DIR: dataDir,
       DATABASE_URL: database.appUrl,
@@ -159,11 +160,11 @@ describe('shutdown', () => {
       return [{ name: 'x.png', bytes: new Uint8Array([1]), contentType: 'image/png' }]
     }
     const env = {
-      MINTAGE_ADMIN_TOKEN: ADMIN,
+      AUTH_SECRET: SECRET,
       PUBLIC_URL: 'https://stamp.example.com',
       MINTAGE_DATA_DIR: dataDir,
       MINTAGE_WORKERS: '1',
-      DATABASE_URL: (await testDb()).appUrl,
+      DATABASE_URL: (await testDb('roles', { admin: ADMIN })).appUrl,
     }
     const s = await start(env, { port: 0, generate: slow })
     const send = (method: string, path: string, body?: BodyInit, headers: Record<string, string> = {}) =>

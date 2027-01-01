@@ -4,12 +4,13 @@ import { bareApp } from './bare-app.ts'
 import { oldRoutes } from './seeded.ts'
 import { loadConfig } from '../src/config.ts'
 import { llmsText } from '../src/llms.ts'
+import { SECRET } from './env.ts'
 
 const URL_A = 'https://a.example.test'
 const URL_B = 'https://b.example.test'
 
 function appFor(publicUrl: string) {
-  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: 'a'.repeat(32), PUBLIC_URL: publicUrl })
+  const config = loadConfig({ AUTH_SECRET: SECRET, PUBLIC_URL: publicUrl })
   return bareApp(config)
 }
 

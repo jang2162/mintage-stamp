@@ -63,6 +63,7 @@ describe.each(MODES)('migrate (%s)', (mode) => {
       SELECT i.indexrelid::regclass::text AS name, a.attname AS first
       FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attname = 'org_id'
       JOIN pg_attribute f ON f.attrelid = i.indrelid AND f.attnum = i.indkey[0]
+      JOIN pg_class c ON c.oid = i.indrelid AND c.relnamespace = 'public'::regnamespace
       WHERE i.indisunique AND f.attname <> 'org_id' ORDER BY 1`)
     // 전역에서 하나인 ID 둘만 예외다.
     expect(rows.map((r) => r.name)).toEqual(['jobs_pkey', 'tokens_pkey'])

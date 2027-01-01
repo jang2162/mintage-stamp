@@ -5,6 +5,7 @@ import { getDbMode, withSystem } from '@sillplate/db'
 import { sql } from 'kysely'
 import type { Transaction } from 'kysely'
 import type { Pg } from '../pg/client.ts'
+import { KEY_PREFIX } from '../repo/previous-admin-token.ts'
 import { SqliteImportError } from './error.ts'
 import { missingIn, relocateBlobs } from './relocate-blobs.ts'
 import type { RelocateIo } from './relocate-blobs.ts'
@@ -84,8 +85,9 @@ async function digestTable(trx: Transaction<any>, spec: TableSpec): Promise<Tabl
   const digester = new Digester(spec)
   const columns = sql.join(Object.keys(spec.columns).map((c) => sql.ref(c)))
   const order = sql.join(spec.order.map((c) => sql.ref(c)))
-  // 조직 데이터는 기본 조직의 것만 센다.
-  const where = spec.tenant ? sql`WHERE org_id = ${DEFAULT_ORG_ID}` : sql``
+  // 조직 데이터는 기본 조직의 것만 센다. 관리자 토큰을 옮긴 줄은 `migrate` 가 가져온 뒤에 더한 것이라 SQLite 에 없다.
+  const added = spec.name === 'meta' ? sql`WHERE NOT starts_with(key, ${KEY_PREFIX})` : sql``
+  const where = spec.tenant ? sql`WHERE org_id = ${DEFAULT_ORG_ID}` : added
   await sql`DECLARE import_rows NO SCROLL CURSOR FOR SELECT ${columns} FROM ${sql.table(spec.name)} ${where} ORDER BY ${order}`.execute(trx)
   for (;;) {
     const { rows } = await sql<Row>`FETCH ${sql.lit(BATCH)} FROM import_rows`.execute(trx)
@@ -233,11 +235,12 @@ function writeMarker(dataDir: string): void {
   writeFileSync(join(dataDir, MARKER), `${JSON.stringify(text, null, 2)}\n`)
 }
 
-/** `migrate` 가 스키마를 적용한 뒤 부른다. 옮길 것이 없으면 아무것도 하지 않는다. */
-export async function importIfNeeded(pg: Pg, dataDir: string, log: (line: string) => void): Promise<void> {
+/** `migrate` 가 스키마를 적용한 뒤 부른다. 옮길 것이 없으면 아무것도 하지 않는다. 이 서버의 데이터가 SQLite 에서 왔으면 true. */
+export async function importIfNeeded(pg: Pg, dataDir: string, log: (line: string) => void): Promise<boolean> {
   const state = await importState(pg, dataDir)
   assertUsable(state, dataDir)
   if (state === 'pending') await importSqlite(pg, dataDir, log)
   // 커밋한 뒤 표시를 남기기 전에 꺼졌으면 여기서 남긴다.
   if (state === 'done' && !existsSync(join(dataDir, MARKER))) writeMarker(dataDir)
+  return state !== 'none'
 }

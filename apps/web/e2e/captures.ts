@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import type { Auth } from '@sillplate/auth'
 import { saveWebCapture } from 'capturebound/web'
 import { chromium, type Browser, type BrowserContextOptions, type Page } from 'playwright'
 import { onTestFinished, vi } from 'vitest'
@@ -17,13 +18,16 @@ import { onTestFinished, vi } from 'vitest'
 import { createApp } from '../../server/src/app.ts'
 import { BlobStorage } from '../../server/src/blobs.ts'
 import { loadConfig } from '../../server/src/config.ts'
+import { createLogin } from '../../server/src/login.ts'
 import { JobQueue } from '../../server/src/worker.ts'
 import { serverDb } from '../../server/test/pg.ts'
 
 const OUT = fileURLToPath(new URL('../../../temp/captures', import.meta.url))
 const WEB = fileURLToPath(new URL('../dist', import.meta.url))
 const ORIGIN = 'https://stamp.example.com'
+const SECRET = 'example-cookie-secret-not-real-0000000000'
 const ADMIN = 'example-admin-token-not-real-0000000000'
+const ACCOUNT = { organizationName: '책방 디자인 팀', username: 'mina', password: 'example password not real' }
 const PROFILES: Record<string, BrowserContextOptions> = {
   'desktop-1440': { viewport: { width: 1440, height: 900 } },
   'mobile-390': { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true },
@@ -42,15 +46,9 @@ const text = (value: string) => (page: Page) => page.getByText(value, { exact: t
  * 0.5초만 벌어져도 지나간다. 그러면 불러오는 중인 화면이 찍히고도 성공으로 끝난다.
  */
 const SHOTS: [key: string, path: string, ready: (page: Page) => Promise<unknown>][] = [
-  ['login', '/login', (page) => page.getByRole('heading', { level: 1 }).waitFor()],
   ['projects', '/', text('rainlog')],
   ['presets', '/presets', text('custom/blog-cover')],
-  // 표와 프로젝트 고르는 칸을 따로 읽는다.
-  [
-    'tokens',
-    '/tokens',
-    (page) => Promise.all([text('디자인 노트북')(page), page.locator('option[value="bookshop"]').waitFor({ state: 'attached' })]),
-  ],
+  ['tokens', '/tokens', text('디자인 노트북')],
   ['project/overview', '/p/bookshop', text('favicon/-/-/-')],
   ['project/sources', '/p/bookshop/sources', text('screen-list')],
   // 버전 기록은 설정이 나온 뒤에 읽는다.
@@ -73,19 +71,26 @@ const SHOTS: [key: string, path: string, ready: (page: Page) => Promise<unknown>
   ['project/connect', '/p/bookshop/connect', text('mintage.json 미리보기')],
 ]
 
+/** 로그인하기 전의 화면. 서버의 상태마다 앱을 따로 띄운다. */
+type Gate = { key: string; app: App; path: string; ready: (page: Page) => Promise<unknown> }
+
 type App = ReturnType<typeof createApp>
 
-async function startApp(): Promise<{ app: App; queue: JobQueue }> {
+/** admin 을 주면 0.2.x 에서 막 올린 서버, 아니면 새로 설치한 서버다. */
+async function startApp(
+  opts: { admin?: string } = {},
+): Promise<{ app: App; queue: JobQueue; auth: Auth; pool: Awaited<ReturnType<typeof serverDb>>['pg']['pool'] }> {
   const data = await mkdtemp(join(tmpdir(), 'mintage-captures-'))
   onTestFinished(() => rm(data, { recursive: true, force: true }))
-  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: ADMIN, PUBLIC_URL: ORIGIN, MINTAGE_WEB_DIR: WEB })
-  const db = await serverDb()
+  const config = loadConfig({ AUTH_SECRET: SECRET, PUBLIC_URL: ORIGIN, MINTAGE_WEB_DIR: WEB })
+  const db = await serverDb(opts)
   const blobs = new BlobStorage(data)
   // 하나씩 만들어야 끝나는 순서가 늘 같다.
   const queue = new JobQueue({ db, blobs, concurrency: 1 })
   await queue.start()
   onTestFinished(() => queue.stop())
-  return { app: createApp({ config, db, blobs, queue }), queue }
+  const auth = createLogin(config, db.pg)
+  return { app: createApp({ config, db, blobs, queue, auth }), queue, auth, pool: db.pg.pool }
 }
 
 const logo = (back: string, front: string) =>
@@ -185,6 +190,34 @@ function fixDate(now: number) {
   } as DateConstructor
 }
 
+/** 새로 설치한 서버와, 0.2.x 에서 막 올린 서버와, 이미 쓰는 서버의 로그인 전 화면. */
+async function gates(used: { app: App; auth: Auth }): Promise<Gate[]> {
+  const label = (name: string) => (page: Page) => page.getByLabel(name, { exact: true }).waitFor()
+  const fresh = await startApp()
+  const upgraded = await startApp({ admin: ADMIN })
+  const lines: string[] = []
+  await fresh.auth.announceSetup((line) => lines.push(line))
+  const key = lines.join('\n').match(/#(\S+)/)![1]!
+  const late = await startApp()
+  const expired: string[] = []
+  await late.auth.announceSetup((line) => expired.push(line))
+  await late.pool.query(`UPDATE core.instance SET setup_key_expires_at = now() - interval '1 hour'`)
+  const link = new URL((await used.auth.createRecoveryLink(ACCOUNT.username)).url)
+  return [
+    { key: 'login', app: used.app, path: '/login', ready: label('비밀번호') },
+    { key: 'setup', app: fresh.app, path: `/setup#${key}`, ready: label('조직 이름') },
+    { key: 'setup@key', app: fresh.app, path: '/setup', ready: label('설정 키') },
+    {
+      key: 'setup@expired',
+      app: late.app,
+      path: `/setup#${expired.join('\n').match(/#(\S+)/)![1]}`,
+      ready: text('설정 키가 만료되었습니다'),
+    },
+    { key: 'setup@upgraded', app: upgraded.app, path: '/setup', ready: label('현재 관리자 토큰') },
+    { key: 'recover', app: used.app, path: `/recover${link.hash}`, ready: label('새 비밀번호') },
+  ]
+}
+
 /** 요청을 앱에 바로 넘기는 탭. 바깥으로 나가는 요청은 막는다. */
 async function open(browser: Browser, app: App, options: BrowserContextOptions, session: string | undefined): Promise<Page> {
   const context = await browser.newContext({
@@ -225,15 +258,21 @@ test('captures', async () => {
   await rm(OUT, { recursive: true, force: true })
   vi.useFakeTimers({ toFake: ['Date'], now: SEEDED })
   onTestFinished(() => void vi.useRealTimers())
-  const { app, queue } = await startApp()
-  await seed(app, queue)
+  const used = await startApp({ admin: ADMIN })
+  const { app } = used
+  await seed(app, used.queue)
   vi.setSystemTime(NOW)
-  const login = await app.request('/api/v1/session', {
+  const entered = await app.request('/api/auth/setup', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ token: ADMIN, remember: true }),
+    headers: { 'content-type': 'application/json', origin: ORIGIN },
+    body: JSON.stringify({ previousToken: ADMIN, ...ACCOUNT }),
   })
-  const session = login.headers.get('set-cookie')!.split(';')[0]!
+  if (!entered.ok) throw new Error(`로그인하지 못했다: ${await entered.text()}`)
+  const session = entered.headers
+    .getSetCookie()
+    .map((line) => line.split(';')[0]!)
+    .join('; ')
+  const before = await gates(used)
 
   // 바뀐 자리만 다시 그리면 그림이 오는 순서에 따라 가장자리의 색이 1~2 달라진다.
   const browser = await chromium.launch({ args: ['--disable-partial-raster', '--num-raster-threads=1', '--disable-gpu'] })
@@ -241,7 +280,14 @@ test('captures', async () => {
   await Promise.all(
     Object.entries(PROFILES).map(async ([profile, options]) => {
       for (const [key, path, ready] of SHOTS) {
-        const page = await open(browser, app, options, key === 'login' ? undefined : session)
+        const page = await open(browser, app, options, session)
+        await page.goto(path)
+        await ready(page)
+        await snap(page, `${OUT}/${key}~${profile}.png`)
+        await page.context().close()
+      }
+      for (const { key, app: target, path, ready } of before) {
+        const page = await open(browser, target, options, undefined)
         await page.goto(path)
         await ready(page)
         await snap(page, `${OUT}/${key}~${profile}.png`)

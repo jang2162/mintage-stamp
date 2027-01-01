@@ -1,11 +1,17 @@
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
+import type { Auth } from '@sillplate/auth'
+import { mountAuth } from '@sillplate/auth/hono'
 import { checkRoutes, mountCore } from '@sillplate/http/hono'
+import { HttpProblem } from '@sillplate/http'
 import { DEFAULT_ORG_ID } from '@sillplate/config'
 import type { AppEnv, Org } from './auth.ts'
 import { defaultOrgOnly, inDefaultOrg, legacyResource, orgResource } from './http/org.ts'
 import type { ResolveOrg } from './http/org.ts'
-import { apiError } from './http/shape.ts'
+import { apiError, coreProblem } from './http/shape.ts'
+import { createLogin } from './login.ts'
+import * as previousAdminToken from './repo/previous-admin-token.ts'
+import type { PreviousAdminToken, Verdict } from './repo/previous-admin-token.ts'
 import { findActiveByHash, touch } from './repo/tokens.ts'
 import type { TokenRow } from './repo/tokens.ts'
 import type { BlobStorage } from './blobs.ts'
@@ -22,7 +28,6 @@ import { blobRoutes, outputRoutes } from './routes/outputs.ts'
 import { presetRoutes } from './routes/presets.ts'
 import { projectRoutes } from './routes/projects.ts'
 import { renderRoutes } from './routes/render.ts'
-import { sessionRoutes } from './routes/session.ts'
 import { sourceRoutes } from './routes/sources.ts'
 import { builtinTemplateRoutes, templateRoutes } from './routes/templates.ts'
 import { tokenRoutes } from './routes/tokens.ts'
@@ -35,6 +40,8 @@ export type AppDeps = {
   db: Db
   blobs: BlobStorage
   queue: JobQueue
+  /** 사람의 로그인. 없으면 `config` 로 만든다. */
+  auth?: Auth
   /** 미리보기 렌더의 동시성·대기·시간 제한. 없으면 기본값(동시 2, 대기 5초, 한 장 10초)으로 만든다. */
   renderLimiter?: RenderLimiter
   /** 주소의 조직을 찾는 법. 없으면 `default` 만 받는다. 조직 기능이 생기거나 시험할 때 바꿔 끼운다. */
@@ -46,10 +53,11 @@ export type RouteDeps = {
   config: Config
   queue: JobQueue
   renderLimiter: RenderLimiter
-  /** 조직이 없는 테이블(웹 세션)만 보이는 연결. */
-  server: Db['server']
+  auth: Auth
   /** 로그인을 확인할 때만 쓴다. 조직을 알기 전이라 `org` 를 거치지 않는다. */
   tokens: { find(hash: string): Promise<TokenRow | undefined>; touch(row: TokenRow): Promise<void> }
+  /** 0.2.x 의 `MINTAGE_ADMIN_TOKEN`. 90일 동안 더 받는다. 조직의 것이 아니라 `org` 로 닿지 않는다. */
+  previousAdminToken: { use(token: string): Promise<Verdict>; get(): Promise<PreviousAdminToken | undefined>; revoke(): Promise<boolean> }
 }
 
 /** 조직 데이터의 라우트. 새 주소와 옛 주소에 함께 붙는다. 이름은 core 가 `/api/v1/orgs/{orgSlug}/` 아래에서 쓰는 것과 겹치면 안 된다. */
@@ -66,17 +74,21 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   if (!deps.db) throw new Error('createApp: db 가 필요하다')
   const { config, db, blobs, queue, resolveOrg = defaultOrgOnly } = deps
   const orgOf = (orgId: string): Org => ({ ...db.tenant(orgId), blobs: blobs.forOrg(orgId) })
+  const auth = deps.auth ?? createLogin(config, db.pg)
   const routeDeps: RouteDeps = {
     config,
     queue,
+    auth,
     renderLimiter: deps.renderLimiter ?? new RenderLimiter(),
-    get server() {
-      return db.server
-    },
     // 조직이 하나라 기본 조직에서 찾는다. 여럿이 되면 core 의 api-tokens 가 대신한다.
     tokens: {
       find: (hash) => db.tenant(DEFAULT_ORG_ID).run((t) => findActiveByHash(t, hash)),
       touch: (row) => db.tenant(DEFAULT_ORG_ID).run((t) => touch(t, row)),
+    },
+    previousAdminToken: {
+      use: (token) => previousAdminToken.use(db.server, token),
+      get: () => previousAdminToken.get(db.server),
+      revoke: () => previousAdminToken.revoke(db.server),
     },
   }
   const app = new Hono<AppEnv>()
@@ -88,12 +100,13 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   })
   // `/health`, `/ready`, `/api/config` 와 요청 ID. 오류와 404 처리기는 아래에서 이 앱의 것으로 바꾼다.
   mountCore(app, {
-    publicConfig: () => deps.config.publicValues,
+    publicConfig: async () => ({ ...config.publicValues, ...(await auth.publicConfig()) }),
     readiness: db.readiness,
   })
+  // `/api/auth/*` 를 달고, 첫 설정을 마치기 전의 새 서버에서 아래의 모든 API 를 401 로 막는다.
+  mountAuth(app, auth)
   app.route('/', healthRoutes())
   app.route('/', llmsRoutes())
-  app.route('/', sessionRoutes())
   app.use('/api/v1/tokens', inDefaultOrg(orgOf))
   app.use('/api/v1/tokens/*', inDefaultOrg(orgOf))
   app.route('/api/v1/tokens', tokenRoutes())
@@ -106,6 +119,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   app.notFound((c) => apiError(c, 404, 'not_found', `없는 경로입니다: ${c.req.method} ${c.req.path}`))
   app.onError((err, c) => {
     if (err instanceof HTTPException && err.status < 500) return apiError(c, err.status, 'http_error', err.message)
+    if (err instanceof HttpProblem) return coreProblem(c, err)
     log.error(`[app] ${c.req.method} ${c.req.path} 처리하지 못했습니다 (요청 ${c.get('requestId')})`, err)
     return apiError(c, 500, 'internal', '서버에 문제가 생겼습니다. 다시 시도하세요')
   })

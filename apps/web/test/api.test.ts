@@ -32,13 +32,11 @@ test('request adds web header on writes', async () => {
   const [getUrl, getInit] = fetchMock.mock.calls[0] as [string, RequestInit]
   expect(getUrl).toBe('/api/v1/orgs/default/projects')
   expect(getInit.credentials).toBe('same-origin')
-  expect(sentHeaders(0).has('X-Mintage-Client')).toBe(false)
 
   const [putUrl, putInit] = fetchMock.mock.calls[1] as [string, RequestInit]
   expect(putUrl).toBe('/api/v1/orgs/default/projects/demo')
   expect(putInit.method).toBe('PUT')
   expect(putInit.credentials).toBe('same-origin')
-  expect(sentHeaders(1).get('X-Mintage-Client')).toBe('web')
   expect(sentHeaders(1).get('Content-Type')).toBe('application/json')
   expect(putInit.body).toBe('{"a":1}')
 })
@@ -51,7 +49,6 @@ test('request sends bytes as the body and returns undefined for 204', async () =
   const init = fetchMock.mock.calls[0][1] as RequestInit
   expect(init.body).toBe(blob)
   expect(sentHeaders(0).get('Content-Type')).toBe('image/png')
-  expect(sentHeaders(0).get('X-Mintage-Client')).toBe('web')
 })
 
 test('401 redirects to login and remembers path', async () => {
@@ -65,18 +62,13 @@ test('401 redirects to login and remembers path', async () => {
   expect(takeReturnPath()).toBeNull()
 })
 
-test('401 from the login request itself does not redirect', async () => {
-  window.history.replaceState(null, '', '/login')
-  fetchMock.mockResolvedValueOnce(jsonResponse(401, { error: { code: 'unauthorized', message: '관리 토큰이 아니다' } }))
-  await expect(request('POST', '/session', { body: { token: 'x', remember: false } })).rejects.toMatchObject({ status: 401 })
-  expect(redirects).toEqual([])
-})
-
 test('takeReturnPath ignores paths that leave the app', () => {
   sessionStorage.setItem('mintage.returnTo', '//evil.example/x')
   expect(takeReturnPath()).toBeNull()
-  sessionStorage.setItem('mintage.returnTo', '/login')
-  expect(takeReturnPath()).toBeNull()
+  for (const path of ['/login', '/setup', '/recover']) {
+    sessionStorage.setItem('mintage.returnTo', path)
+    expect(takeReturnPath(), path).toBeNull()
+  }
 })
 
 test('ApiRequestError carries body', async () => {
@@ -108,7 +100,7 @@ test('requestWithEtag returns the ETag header', async () => {
 })
 
 test('login and tokens are outside the organization, everything else is inside', () => {
-  expect(apiUrl('/session')).toBe('/api/v1/session')
+  expect(apiUrl('/tokens')).toBe('/api/v1/tokens')
   expect(apiUrl('/tokens/abc')).toBe('/api/v1/tokens/abc')
   expect(apiUrl('/projects/tokens')).toBe('/api/v1/orgs/default/projects/tokens')
   expect(apiUrl('/presets?format=table')).toBe('/api/v1/orgs/default/presets?format=table')

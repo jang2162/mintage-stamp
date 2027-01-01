@@ -1,3 +1,4 @@
+import { adoptInstance, authGrants, authSource } from '@sillplate/auth'
 import {
   assertMigrationsApplied,
   coreDbSource,
@@ -11,9 +12,10 @@ import { Migrator } from 'kysely/migration'
 import type { Migration } from 'kysely/migration'
 import { assertUsable, importIfNeeded, importState } from '../sqlite-import/import.ts'
 import type { Pg } from './client.ts'
+import * as previousAdminToken from '../repo/previous-admin-token.ts'
 import { init } from './migrations/0001-init.ts'
 
-const SOURCES = [coreDbSource]
+const SOURCES = [coreDbSource, authSource]
 
 /** 이름순으로 적용한다. 배포한 항목은 고치지 않고 새 항목을 더한다. */
 const migrations: Record<string, Migration> = {
@@ -36,13 +38,29 @@ function serviceMigrator(pg: Pg, dataDir: string, log: Log = () => undefined): S
     async migrate() {
       const { error } = await migrator.migrateToLatest()
       if (error) throw error
-      await importIfNeeded(pg, dataDir, log)
+      const imported = await importIfNeeded(pg, dataDir, log)
+      await adoptOldServer(pg, imported, log)
     },
     async pending() {
       const schema = await countPending(migrator)
       return schema + ((await importState(pg, dataDir)) === 'pending' ? 1 : 0)
     },
   }
+}
+
+/**
+ * 0.2.x 까지 쓰던 서버면 관리자 토큰을 옮기고, 계정을 만들기 전에도 토큰을 받게 한다.
+ * core 의 마이그레이션은 `public` 에 테이블이 있는지로 쓰던 서버를 알아본다. 0.1.0 에서 바로 올리면 그때는 SQLite 를 옮기기 전이라
+ * 비어 있다. 여기서 표시하지 않으면 누군가 계정을 만들 때까지 CLI 의 토큰이 모두 401 이다.
+ */
+async function adoptOldServer(pg: Pg, imported: boolean, log: Log): Promise<void> {
+  const token = await previousAdminToken.carryOver(pg.db)
+  if (token?.isNew) {
+    log(
+      `MINTAGE_ADMIN_TOKEN이던 토큰은 ${token.expiresAt.slice(0, 10)}까지 계속 쓸 수 있습니다. 그 전에 웹의 토큰 화면에서 새 토큰으로 교체하세요.`,
+    )
+  }
+  if (token || imported) await adoptInstance(pg.pool)
 }
 
 /** core, 서비스 스키마, SQLite 옮기기의 순서로 한다. 두 번 돌려도 된다. */
@@ -78,6 +96,7 @@ export const grantAppLogin = ({ pool }: Pg, login: string): Promise<void> =>
     grants: [
       // 시작할 때와 /ready 에서 남은 마이그레이션과 옮긴 기록을 읽는다.
       { tables: ['public.kysely_migration', 'public.sqlite_import'], privileges: ['SELECT'] },
-      { tables: ['public.sessions', 'public.meta'], privileges: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'] },
+      { tables: ['public.meta'], privileges: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'] },
+      ...authGrants,
     ],
   })

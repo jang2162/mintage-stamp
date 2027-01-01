@@ -13,9 +13,10 @@ export function llmsText(publicUrl: string): string {
 - 서비스 주소: ${publicUrl}
 - CLI 설치: 쓰는 프로젝트에서 \`pnpm add -D mintage-stamp\` 를 돌리고, 명령은 \`pnpm exec mintage\` 로 부른다(Node.js 24 이상). npm 의 \`mintage\` 는 다른 프로젝트의 패키지다. 설치하지 않은 채 \`npx mintage\` 나 \`pnpm dlx mintage\` 를 돌리면 그것을 받는다.
 - 로그인: \`mintage login\` 에 주소(${publicUrl})와 토큰을 넣는다.
-- 토큰은 관리자가 \`POST ${publicUrl}/api/v1/tokens\` 로 발급한다(범위 \`read\` 또는 \`push\`, 본문 \`{"name": "...", "scope": "push", "project": "<프로젝트>"}\`, \`project\` 를 빼면 모든 프로젝트 토큰). 응답의 \`token\` 은 그때 한 번만 보인다.
-- 토큰 범위: \`read\`(조회), \`push\`(read + 원본·프로젝트 설정·템플릿 쓰기), \`admin\`(push + 글꼴·토큰·사용자 프리셋 관리·프로젝트 삭제, 관리자 토큰 하나).
-- 토큰 프로젝트: 프로젝트 토큰은 그 프로젝트의 \`/api/v1/orgs/:orgSlug/projects/:p/…\` 와 전역 읽기(프리셋·내장 템플릿·글꼴 목록과 글꼴 파일 조회)만 된다. 다른 프로젝트, 전역 쓰기(프리셋·글꼴·토큰), 프로젝트 목록·만들기·삭제, 전역 \`GET /api/v1/orgs/:orgSlug/blobs/:hash\` 는 403 \`forbidden_project\` 이고, 이것들은 모든 프로젝트 토큰(과 관리자 토큰)만 된다.
+- 토큰은 관리자가 웹에 로그인해 토큰 화면(${publicUrl}/tokens)에서 발급한다. 값은 그때 한 번만 보인다. 토큰이 없으면 사람에게 요청한다. 토큰으로 새 토큰을 만들 수는 없다.
+- 토큰 범위: \`read\`(조회. 화면에서는 「읽기」), \`push\`(read + 원본·프로젝트 설정·템플릿 쓰기. 「업로드」), \`admin\`(push + 글꼴·사용자 프리셋 관리·프로젝트 삭제. 「관리자」, 모든 프로젝트에만 발급한다).
+- 0.2.x 의 관리자 토큰(\`MINTAGE_ADMIN_TOKEN\`)은 서버를 0.3.0 으로 올린 날부터 90일 동안 더 통한다. 그 뒤로는 401 이고 메시지가 만료를 알린다. 그 전에 새 토큰으로 바꾼다.
+- 토큰 프로젝트: 프로젝트 토큰은 그 프로젝트의 \`/api/v1/orgs/:orgSlug/projects/:p/…\` 와 전역 읽기(프리셋·내장 템플릿·글꼴 목록과 글꼴 파일 조회)만 된다. 다른 프로젝트, 전역 쓰기(프리셋·글꼴·토큰), 프로젝트 목록·만들기·삭제, 전역 \`GET /api/v1/orgs/:orgSlug/blobs/:hash\` 는 403 \`forbidden_project\` 이고, 이것들은 모든 프로젝트 토큰만 된다.
 
 ## 주요 사용법
 
@@ -39,7 +40,11 @@ CLI 는 커밋하지 않는다. 받은 파일과 \`mintage-lock.json\` 은 사�
 
 ## API
 
-기준 주소는 ${publicUrl} 이다. 인증은 \`Authorization: Bearer <토큰>\` 이고, 인증 없이 열린 것은 \`GET /api/v1/health\`, \`GET /llms.txt\`, \`GET /\` 와 웹 로그인(\`/api/v1/session\`) 뿐이다. 웹 화면은 관리 토큰으로 로그인해 받은 세션 쿠키(\`mintage_session\`)로 인증한다 — 관리 토큰과 같은 admin, 모든 프로젝트다. \`Authorization\` 헤더가 있으면 쿠키는 보지 않는다. 쿠키로 인증한 요청 중 \`GET\`·\`HEAD\` 가 아닌 것은 \`Origin\` 이 서버 자신(요청이 닿은 주소 또는 ${publicUrl})이고 헤더 \`X-Mintage-Client: web\` 이 있어야 한다(아니면 403 \`csrf\`). CLI·CI 는 쿠키를 쓰지 않는다. 원본·자산·글꼴 업로드는 요청 본문이 파일 바이트 그대로이고, 설정·템플릿·사용자 프리셋·토큰 발급·버전 복원은 JSON 본문(\`content-type: application/json\`)이다.
+기준 주소는 ${publicUrl} 이다. CLI·CI·에이전트의 인증은 \`Authorization: Bearer <토큰>\` 이다. 인증 없이 열린 것은 \`GET /api/v1/health\`, \`GET /api/config\`, \`GET /llms.txt\`, \`GET /\` 와 사람의 로그인(\`/api/auth/…\`)뿐이다. 새로 설치한 서버는 사람이 초기 설정(${publicUrl}/setup)을 마칠 때까지 \`/api/v1/\` 이 모두 401 이다.
+
+웹 화면은 계정으로 로그인해 받은 쿠키로 인증한다. 에이전트는 쓰지 않는다. \`Authorization\` 헤더가 있으면 쿠키는 보지 않는다. 쿠키로 인증한 쓰기 요청이 다른 사이트의 화면에서 왔으면 403 \`csrf\` 다.
+
+원본·자산·글꼴 업로드는 요청 본문이 파일 바이트 그대로이고, 설정·템플릿·사용자 프리셋·토큰 발급·버전 복원은 JSON 본문(\`content-type: application/json\`)이다.
 
 조직 데이터의 주소는 \`/api/v1/orgs/:orgSlug/…\` 이고 \`:orgSlug\` 는 현재 \`default\` 하나다. 다른 값이면 404 다. 목록은 \`{ "data": [...], "nextCursor": null }\` 모양이다. 아래에서 목록을 \`[{ … }]\` 로 적은 것은 \`data\` 의 내용이다. 「나눠 준다」 고 적은 목록은 쿼리 \`?limit=<1–200>\`(기본 50)과 \`?cursor=\` 를 받고, \`nextCursor\` 가 null 이 아니면 그 값을 \`cursor\` 로 되보내 다음 쪽을 받는다. 나머지 목록은 늘 모두 준다.
 
@@ -47,14 +52,19 @@ CLI 는 커밋하지 않는다. 받은 파일과 \`mintage-lock.json\` 은 사�
 
 - \`GET /health\`: 인증 없음. 서버가 살아 있으면 \`{ "status": "ok" }\`. DB 는 보지 않는다.
 - \`GET /ready\`: 인증 없음. DB 와 마이그레이션까지 준비됐으면 200, 아니면 503.
-- \`GET /api/config\`: 인증 없음. 화면에 필요한 공개 설정 \`{ deploymentMode, publicUrl }\`.
+- \`GET /api/config\`: 인증 없음. 화면에 필요한 공개 설정 \`{ deploymentMode, publicUrl, auth }\`. \`auth.setup.required\` 가 true 면 사람이 아직 계정을 만들지 않은 서버다.
 - \`GET /api/v1/health\`: 인증 없음. \`{ ok, version, api, core, renderer, orgPaths }\`. \`orgPaths: true\` 면 위의 조직 주소를 받는 서버다.
-- \`GET /api/v1/session\`: 인증 없음. 웹 로그인 여부 \`{ authenticated }\`.
-- \`POST /api/v1/session\`: 인증 없음. 웹 로그인. 본문 \`{ "token": "<관리 토큰>", "remember": true|false }\`. 관리 토큰일 때만 204 와 세션 쿠키를 준다(다른 토큰은 유효해도 401). \`remember\` 면 30일, 아니면 브라우저 세션 쿠키(서버 쪽 만료 12시간). 같은 IP 에서 1분에 10번 넘게 실패하면 429 \`too_many_attempts\`.
-- \`DELETE /api/v1/session\`: 로그아웃. 세션을 삭제하고 쿠키를 만료시킨다. 204.
-- \`GET /api/v1/tokens\`: admin, 모든 프로젝트. 폐기하지 않은 토큰 목록 \`[{ id, name, scope, project, createdAt, lastUsedAt }]\`(해시·평문은 없다). \`project\` 가 null 이면 모든 프로젝트 토큰, \`lastUsedAt\` 은 인증을 통과한 마지막 시각(분 단위로 갱신, 쓴 적이 없으면 null).
-- \`POST /api/v1/tokens\`: admin, 모든 프로젝트. 토큰 발급(범위 read|push, 선택 \`project\`). 없는 프로젝트면 404. 201 과 \`{ id, name, scope, project, token }\`.
-- \`DELETE /api/v1/tokens/:id\`: admin, 모든 프로젝트. 토큰 폐기. 204.
+- \`POST /api/auth/setup/check\`: 사람의 초기 설정. 본문 \`{ "key" }\`. 서버 로그의 설정 키가 맞으면 200.
+- \`POST /api/auth/setup\`: 사람의 초기 설정. 조직 이름과 첫 관리자 계정을 만들고 로그인한다. 한 번만 된다.
+- \`POST /api/auth/sign-in\`: 사람의 로그인. 본문 \`{ "login", "password" }\`. 200 과 쿠키. 틀리면 401, 너무 많이 틀리면 429 와 \`Retry-After\`.
+- \`POST /api/auth/sign-out\`: 로그아웃. 204.
+- \`GET /api/auth/session\`: 쿠키. 로그인한 사람 \`{ user, expiresAt }\`. 로그인하지 않았으면 401.
+- \`POST /api/auth/change-password\`: 쿠키. 본문 \`{ "currentPassword", "newPassword" }\`. 다른 브라우저의 로그인이 모두 끊긴다. 204.
+- \`POST /api/auth/recover/check\`: 복구 링크의 키를 확인한다. 본문 \`{ "key" }\`.
+- \`POST /api/auth/recover\`: 복구 링크로 비밀번호를 새로 정한다. 본문 \`{ "key", "password" }\`. 204.
+- \`GET /api/v1/tokens\`: admin, 모든 프로젝트. 폐기하지 않은 토큰 목록 \`[{ id, name, scope, project, createdAt, lastUsedAt, expiresAt }]\`(해시·평문은 없다). \`expiresAt\` 은 0.2.x 의 관리자 토큰(\`id\` 가 \`previous-admin-token\`)에만 있고 나머지는 null 이다. \`project\` 가 null 이면 모든 프로젝트 토큰, \`lastUsedAt\` 은 인증을 통과한 마지막 시각(분 단위로 갱신, 쓴 적이 없으면 null).
+- \`POST /api/v1/tokens\`: 웹에 로그인한 관리자만. 토큰으로 부르면 admin 이어도 403 이고, 0.2.x 의 관리자 토큰만 만료될 때까지 된다. 토큰 발급(범위 read|push|admin, 선택 \`project\`. admin 은 \`project\` 를 받지 않는다). 없는 프로젝트면 404. 201 과 \`{ id, name, scope, project, token }\`.
+- \`DELETE /api/v1/tokens/:id\`: 위와 같은 사람만. 토큰 폐기. 204.
 - \`GET /api/v1/orgs/:orgSlug/fonts/:hash/file\`: read. 글꼴 목록의 \`hash\` 로 글꼴 파일 바이트를 받는다(번들 글꼴 포함). \`content-type\` 은 파일 형식(\`font/otf\`·\`font/ttf\`·\`font/woff\`·\`font/woff2\`·\`font/collection\`, 알 수 없는 형식이면 \`application/octet-stream\`), \`Cache-Control: private, max-age=31536000, immutable\`. 해시가 64자 16진수가 아니면 400, 없으면 404.
 - \`GET /api/v1/orgs/:orgSlug/fonts\`: read. 글꼴 목록 \`[{ name, weight, style, hash, builtin }]\`. 렌더러에 든 번들 글꼴(Pretendard, \`builtin: true\`) 다음 업로드한 글꼴(\`builtin: false\`)이고, \`hash\` 는 번들 글꼴이면 null 일 수 있다.
 - \`PUT /api/v1/orgs/:orgSlug/fonts/:name\`: admin, 모든 프로젝트. 글꼴 업로드(ttf/otf/woff, woff2 는 안 된다). 쿼리 \`?weight=400&style=normal\` 은 생략하면 파일의 값을 쓴다.
@@ -108,14 +118,14 @@ CLI 는 커밋하지 않는다. 받은 파일과 \`mintage-lock.json\` 은 사�
 - 지문이 같으면 다시 만들지 않는다. 산출물은 비동기로 만들어지니 \`jobs?wait=\` 로 기다린다.
 - 산출물의 \`files\` 는 마지막으로 성공한 생성의 결과다. 입력이 바뀌어 \`pending\` 이거나 생성이 \`failed\` 여도 이전 파일이 남아 있다. \`files\` 를 만든 지문은 \`filesFingerprint\` 이고(아직 만든 적이 없으면 null), \`fingerprint\` 와 같은 것은 \`status: done\` 일 때뿐이다. 받은 파일의 지문으로는 \`filesFingerprint\` 를 기록한다.
 
-조직 주소의 오류는 \`application/problem+json\`(RFC 9457)이다: \`{ "type", "title", "status", "code", "requestId", "userMessage" }\`. \`code\` 로 분기하고 사람에게는 \`userMessage\` 를 보인다. 422 는 \`issues: [{ path, message }]\` 로 틀린 위치(예: \`profiles.banner.preset\`)마다 이유를 싣는다. 412 \`version_conflict\` 는 현재 버전 \`version\` 을 함께 싣는다(사용자 프리셋·템플릿이 없으면 0). 로그인과 토큰(\`/api/v1/session\`, \`/api/v1/tokens\`)의 오류는 \`{ "error": { "code", "message" } }\` 이고, 아래에서 괄호 안의 이름을 쓴다.
+조직 주소의 오류는 \`application/problem+json\`(RFC 9457)이다: \`{ "type", "title", "status", "code", "requestId", "userMessage" }\`. \`code\` 로 분기하고 사람에게는 \`userMessage\` 를 보인다. 422 는 \`issues: [{ path, message }]\` 로 틀린 위치(예: \`profiles.banner.preset\`)마다 이유를 싣는다. 412 \`version_conflict\` 는 현재 버전 \`version\` 을 함께 싣는다(사용자 프리셋·템플릿이 없으면 0). 토큰(\`/api/v1/tokens\`)의 오류는 \`{ "error": { "code", "message" } }\` 이고, 아래에서 괄호 안의 이름을 쓴다. 로그인(\`/api/auth/…\`)의 오류도 \`application/problem+json\` 이다.
 
 - 400 \`validation_failed\`(\`invalid_request\`): 요청 값이 틀렸다.
 - 400 \`confirm_mismatch\`: 프로젝트 삭제의 \`confirm\` 이 프로젝트 이름과 다르다.
 - 401 \`unauthenticated\`(\`unauthorized\`): 토큰이 없거나 틀렸다(웹 세션이 없거나 만료됐다).
 - 403 \`permission_denied\`(\`forbidden\`): 토큰 범위가 모자란다.
 - 403 \`forbidden_project\`: 프로젝트 토큰으로 다른 프로젝트나 모든 프로젝트 토큰만 되는 경로를 불렀다.
-- 403 \`csrf\`: 세션 쿠키로 인증한 쓰기 요청에 서버 자신의 \`Origin\` 이나 \`X-Mintage-Client: web\` 이 없다.
+- 403 \`csrf\`: 세션 쿠키로 인증한 쓰기 요청이 다른 사이트의 화면에서 왔다.
 - 404 \`not_found\`: 조직·프로젝트·설정 버전·슬롯·산출물·템플릿·템플릿 버전·글꼴 파일·토큰·프리셋·경로가 없다.
 - 405 \`method_not_allowed\`: 내장 프리셋에 쓰려 했다.
 - 409 \`preset_in_use\`: 삭제하려는 사용자 프리셋을 어떤 프로젝트 설정이 쓴다. \`usedBy\` 에 쓰는 곳이 있다.

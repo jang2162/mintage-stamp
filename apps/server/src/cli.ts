@@ -1,13 +1,16 @@
+import { authUsage, parseAuthCommand, runAuthCommand } from '@sillplate/auth'
+import type { AuthCliIo, AuthCommand } from '@sillplate/auth'
 import { DEFAULT_ORG_ID, formatConfigCheck } from '@sillplate/config'
 import { getDbMode, MigrationError, MigrationPendingError } from '@sillplate/db'
 import type { DbMode } from '@sillplate/db'
 import { check, ConfigError, loadConfig, loadDatabaseConfig, schema } from './config.ts'
 import type { DatabaseConfig } from './config.ts'
 import { prepareDataDir } from './data-dir.ts'
+import { createLogin } from './login.ts'
 import { serveUntilSignal } from './main.ts'
 import { openPg, openPgForMigration } from './pg/client.ts'
 import type { Pg } from './pg/client.ts'
-import { grantAppLogin, migrate, migrationStatus } from './pg/migrate.ts'
+import { assertMigrated, grantAppLogin, migrate, migrationStatus } from './pg/migrate.ts'
 import { compareWithSource, formatComparison, importState } from './sqlite-import/import.ts'
 import { SqliteImportError } from './sqlite-import/error.ts'
 import { corruptIn, missingIn } from './sqlite-import/relocate-blobs.ts'
@@ -15,7 +18,7 @@ import type { ImportState } from './sqlite-import/import.ts'
 import { hasSource, sourcePath, SqliteSource } from './sqlite-import/source.ts'
 
 type Env = Record<string, string | undefined>
-export type CliIo = { out(line: string): void; err(line: string): void }
+export type CliIo = AuthCliIo
 
 const USAGE = `사용법: mintage-server [명령]
   serve           서버를 시작합니다(기본)
@@ -23,6 +26,7 @@ const USAGE = `사용법: mintage-server [명령]
   migrate status  DB 모드와 남은 마이그레이션을 표시합니다
   grant-app-login <로그인>
                   서버 전용 DB 로그인에 필요한 권한을 부여합니다. migrate와 같은 DB 계정으로 실행합니다
+${authUsage.join('\n')}
   config check    설정을 검사하고 최종 값을 표시합니다
   sqlite check    0.1.0의 SQLite 데이터를 가져올 수 있는지 검사합니다(저장하지 않음)
   sqlite compare  SQLite와 PostgreSQL의 데이터를 비교합니다(가져온 직후에만 일치)
@@ -70,6 +74,15 @@ async function status(config: DatabaseConfig, io: CliIo): Promise<number> {
     io.out(`SQLite 데이터: ${IMPORT_STATE[await importState(pg, config.dataDir)]}`)
     if (ahead.length > 0) io.out(`이 버전에 없는 core 마이그레이션: ${ahead.map((m) => m.name).join(', ')}`)
     return 0
+  })
+}
+
+/** 계정과 초기 설정을 다루는 명령. 서버가 떠 있어도, 처음 뜨기 전이어도 된다. */
+async function accounts(command: AuthCommand, env: Env, io: CliIo): Promise<number> {
+  const database = loadDatabaseConfig(env)
+  return withPg(openPg(database), async (pg) => {
+    await assertMigrated(pg, database.dataDir)
+    return runAuthCommand(createLogin(loadConfig(env), pg), command, io)
   })
 }
 
@@ -133,6 +146,8 @@ export async function runCli(args: string[], env: Env, io: CliIo): Promise<numbe
       io.out(`DB 로그인 ${login}에 권한을 부여했습니다.`)
       return 0
     }
+    const account = parseAuthCommand(args)
+    if (account) return await accounts(account, env, io)
     switch (command) {
       case 'serve':
         await serveUntilSignal(env)

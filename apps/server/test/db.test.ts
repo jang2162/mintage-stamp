@@ -8,7 +8,6 @@ import * as repo from './repo.ts'
 const jobs = onDb(repo.jobs)
 const projects = onDb(repo.projects)
 const sources = onDb(repo.sources)
-const { sessions } = repo
 
 describe('openDb', () => {
   it('refuses a database that was never migrated and says what to run', async () => {
@@ -54,27 +53,6 @@ describe('jobs', () => {
     expect(await requeueOrphanJobs(db.pg, db.mode, [a.id], new Date(Date.now() - 60_000))).toBe(0)
     expect(await requeueOrphanJobs(db.pg, db.mode, [], new Date(Date.now() - 60_000))).toBe(1)
   })
-})
-
-it('sessions belong to the server, not to an organization', async () => {
-  const { server: db } = await serverDb()
-  const now = new Date()
-  const later = new Date(now.getTime() + 60_000)
-  await sessions.rotateSessionsIfAdminChanged(db, 'first')
-  await sessions.create(db, 'live', now, later)
-  await sessions.create(db, 'dead', now, now)
-  await sessions.create(db, 'dead too', now, now)
-  const valid = [await sessions.isValid(db, 'live'), await sessions.isValid(db, 'dead'), await sessions.isValid(db, 'none')]
-  expect(valid).toEqual([true, false, false])
-  await sessions.removeExpired(db)
-  expect(await db.selectFrom('sessions').select('id_hash').execute()).toEqual([{ id_hash: 'live' }])
-  await sessions.rotateSessionsIfAdminChanged(db, 'first')
-  expect(await sessions.isValid(db, 'live')).toBe(true)
-  await sessions.rotateSessionsIfAdminChanged(db, 'second')
-  expect(await sessions.isValid(db, 'live')).toBe(false)
-  await sessions.create(db, 'again', now, later)
-  await sessions.remove(db, 'again')
-  expect(await sessions.isValid(db, 'again')).toBe(false)
 })
 
 describe('server lock', () => {

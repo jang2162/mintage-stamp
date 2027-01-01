@@ -97,6 +97,8 @@ export type TokenInfo = {
   project: string | null
   createdAt: string
   lastUsedAt: string | null
+  /** 저절로 끊기는 시각. 발급한 토큰은 null 이고, 지금은 0.2.x 의 관리자 토큰에만 있다. */
+  expiresAt: string | null
 }
 
 /** GET /projects 의 항목. updatedAt 은 설정 판·원본·산출물 중 가장 늦은 시각(아무것도 없으면 프로젝트를 만든 시각). */

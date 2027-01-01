@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { bareApp } from './bare-app.ts'
 import { loadConfig } from '../src/config.ts'
+import { SECRET } from './env.ts'
 
 const INDEX = '<!doctype html><html><head><title>web</title></head><body>web app</body></html>'
 let webDir = ''
@@ -12,7 +13,7 @@ let plain: ReturnType<typeof bareApp>
 
 function make(dir: string | undefined) {
   const config = loadConfig({
-    MINTAGE_ADMIN_TOKEN: 'a'.repeat(32),
+    AUTH_SECRET: SECRET,
     PUBLIC_URL: 'https://a.example.test',
     ...(dir ? { MINTAGE_WEB_DIR: dir } : {}),
   })

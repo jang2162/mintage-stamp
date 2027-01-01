@@ -8,6 +8,8 @@ import { PageHeader } from './layout/PageHeader.tsx'
 import { Shell } from './layout/Shell.tsx'
 import { UiRoot } from './layout/UiRoot.tsx'
 import { Login } from './pages/Login.tsx'
+import { Recover } from './pages/Recover.tsx'
+import { Setup } from './pages/Setup.tsx'
 import { t } from './strings.ts'
 
 // 로그인 뒤 화면은 처음 열 때 받는다. 한 청크에 모두 담으면 빌드가 크기 경고를 낸다. 대기 화면은 Shell 의 Suspense 가 그린다.
@@ -70,7 +72,9 @@ export const routes: RouteObject[] = [
   {
     element: <Root />,
     children: [
+      { path: '/setup', element: <Setup /> },
       { path: '/login', element: <Login /> },
+      { path: '/recover', element: <Recover /> },
       {
         element: <Shell />,
         children: [

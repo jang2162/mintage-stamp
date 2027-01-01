@@ -1,8 +1,9 @@
 /**
  * 떠 있는 서버에서 핵심 기능을 한 바퀴 돈다. 옛 주소(`/api/v1/…`)만 쓰므로 0.1.0 과 그 뒤의 서버에서 똑같이 돌아야 한다.
  *
- *   MINTAGE_ADMIN_TOKEN=… node scripts/core-loop.mjs <서버 주소> [mintage 실행 파일]
+ *   MINTAGE_TOKEN=… node scripts/core-loop.mjs <서버 주소> [mintage 실행 파일]
  *
+ * 토큰은 모든 프로젝트를 다루는 `admin` 범위여야 한다. 토큰을 발급하고 폐기하는 단계가 있으면 이전 관리자 토큰이어야 한다.
  * 둘째 인자를 주면 그 CLI 로도 연결, 올리기, 받기, 설정, 프리셋, 템플릿을 돌린다. 이름이 겹치지 않는 프로젝트를 만들고 끝나면 지운다.
  * 자료가 바뀌므로 운영 서버에 돌리지 않는다.
  */
@@ -15,8 +16,8 @@ import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 
 const [server, cli] = process.argv.slice(2)
-const admin = process.env.MINTAGE_ADMIN_TOKEN
-if (!server || !admin) throw new Error('사용법: MINTAGE_ADMIN_TOKEN=… node scripts/core-loop.mjs <서버 주소> [mintage 실행 파일]')
+const admin = process.env.MINTAGE_TOKEN
+if (!server || !admin) throw new Error('사용법: MINTAGE_TOKEN=… node scripts/core-loop.mjs <서버 주소> [mintage 실행 파일]')
 
 const LOGO = resolve(import.meta.dirname, '../packages/core/test/fixtures/images/logo.svg')
 const id = `loop-${randomBytes(4).toString('hex')}`

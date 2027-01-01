@@ -47,7 +47,9 @@ export async function pgRows(pool: pg.Pool): Promise<Rows> {
   const out: Rows = {}
   for (const [table, order] of Object.entries(ORDER)) {
     const { rows } = await pool.query<Record<string, unknown>>(`SELECT * FROM public.${table} ORDER BY ${order}`)
-    out[table] = rows.map(({ org_id, seq, ...row }) => {
+    // `migrate` 가 가져온 뒤에 관리자 토큰을 옮기며 더한 줄이다. `login.test.ts` 가 본다.
+    const imported = table === 'meta' ? rows.filter((r) => !String(r.key).startsWith('previous_admin_token.')) : rows
+    out[table] = imported.map(({ org_id, seq, ...row }) => {
       if (table !== 'sessions' && table !== 'meta') expect(org_id).toBe(DEFAULT_ORG_ID)
       if (table === 'sources') expect(seq).toBeDefined()
       return Object.fromEntries(

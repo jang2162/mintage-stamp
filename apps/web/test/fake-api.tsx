@@ -13,6 +13,26 @@ export function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 }
 
+/** core 의 로그인이 내는 오류. */
+export const problem = (status: number, body: object, headers: Record<string, string> = {}): Response =>
+  new Response(JSON.stringify({ type: 'about:blank', title: 'Error', status, requestId: 'test', ...body }), {
+    status,
+    headers: { 'content-type': 'application/problem+json', ...headers },
+  })
+
+export const MINA = { id: 'u1', username: 'mina', name: 'mina', email: null, role: 'admin' }
+/** `/api/config` 의 답. 첫 설정을 마친 서버다. */
+export const SETUP_DONE = {
+  publicUrl: 'http://localhost',
+  auth: { setup: { required: false }, methods: ['password'], secondFactors: [], singleAccount: false },
+}
+export const SIGNED_OUT = { 'GET /api/auth/session': () => problem(401, { code: 'unauthenticated' }) }
+/** 따로 주지 않으면 첫 설정을 마친 서버에 mina 가 로그인해 있다. */
+const DEFAULTS: Record<string, unknown> = {
+  'GET /api/config': SETUP_DONE,
+  'GET /api/auth/session': { user: MINA, expiresAt: '2030-01-01T00:00:00Z' },
+}
+
 /**
  * 서버가 조직의 주소에서 내는 모양으로 바꾼다. 시험은 배열과 `{ error }` 로 짧게 쓴다.
  * 이 모양이 서버의 실제 답과 같은지는 apps/server/test/shape.test.ts 가 본다.
@@ -32,10 +52,11 @@ async function asOrgAnswer(res: Response): Promise<Response> {
 
 /**
  * `"GET /projects"` 처럼 메서드와 조직의 주소 뒤 경로(검색어 빼고)로 응답을 고르는 가짜 fetch.
- * 값이 함수가 아니면 JSON 으로 낸다. 없는 경로는 404 다.
+ * 로그인은 `"POST /api/auth/sign-in"` 처럼 주소를 다 적는다. 값이 함수가 아니면 JSON 으로 낸다. 없는 경로는 404 다.
  */
-export function fakeApi(routes: Record<string, unknown>) {
+export function fakeApi(given: Record<string, unknown>) {
   const calls: Call[] = []
+  let routes = { ...DEFAULTS, ...given }
   const fetchMock = vi.fn(async (input: string, init: RequestInit = {}) => {
     const url = new URL(input, 'http://localhost')
     const call: Call = {
@@ -48,14 +69,19 @@ export function fakeApi(routes: Record<string, unknown>) {
     const route = routes[`${call.method} ${call.path}`]
     const inOrg = url.pathname.startsWith('/api/v1/orgs/default/')
     // 로그인과 토큰만 조직 없이 부른다. 다른 것을 옛 주소로 부르면 여기서 드러난다.
-    if (inOrg === /^\/(session|tokens)(\/|$)/.test(call.path)) throw new Error(`주소가 틀렸다: ${url.pathname}`)
+    if (inOrg === /^\/(api|tokens)(\/|$)/.test(call.path)) throw new Error(`주소가 틀렸다: ${url.pathname}`)
     const missing = () => json({ error: { code: 'not_found', message: `없음: ${call.path}` } }, 404)
     const res = route === undefined ? missing() : typeof route === 'function' ? await (route as Handler)(call) : json(route)
     return inOrg ? asOrgAnswer(res) : res
   })
   vi.stubGlobal('fetch', fetchMock)
   setLoginRedirect(() => {})
-  return { calls, find: (method: string, path: string) => calls.filter((c) => c.method === method && c.path === path) }
+  return {
+    calls,
+    find: (method: string, path: string) => calls.filter((c) => c.method === method && c.path === path),
+    /** 서버의 상태가 바뀐 것처럼 답을 바꾼다. */
+    set: (more: Record<string, unknown>) => void (routes = { ...routes, ...more }),
+  }
 }
 
 /** 앱처럼 ui 의 링크가 라우터로 이동하게 화면들을 UiRoot 아래에 둔다. */

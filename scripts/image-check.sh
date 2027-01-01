@@ -8,7 +8,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 export COMPOSE_PROJECT_NAME=mintage-image-check
-export MINTAGE_ADMIN_TOKEN=fixture-admin-token-0123456789abcdef
+export AUTH_SECRET=fixture-cookie-secret-0123456789abcdef
 export MINTAGE_PORT="${MINTAGE_PORT:-18473}"
 export PUBLIC_URL="http://127.0.0.1:$MINTAGE_PORT"
 # 주소에 그대로 넣으면 깨지는 글자를 일부러 쓴다.
@@ -42,6 +42,11 @@ if compose logs --no-log-prefix mintage | grep -F '[reconcile]'; then
   exit 1
 fi
 [ "$(compose exec -T mintage id -u)" = 1000 ] || { echo '컨테이너가 UID 1000 이 아니다'; exit 1; }
+if compose exec -T mintage ls /app/node_modules/.pnpm | grep -E '^(vitest|jsdom|react-dom|rolldown)@'; then
+  echo '이미지에 개발 도구가 들어 있다(.pnpmfile.cjs)'
+  exit 1
+fi
 curl -fsS "$PUBLIC_URL/health" "$PUBLIC_URL/ready" "$PUBLIC_URL/api/config"
 echo
-node scripts/core-loop.mjs "$PUBLIC_URL" "$@"
+# 표본의 관리자 토큰이다. 환경 변수로 주지 않았는데도 통해야 한다. 옮긴 뒤 90일 동안 더 받는다.
+MINTAGE_TOKEN=fixture-admin-token-0123456789abcdef node scripts/core-loop.mjs "$PUBLIC_URL" "$@"

@@ -44,9 +44,9 @@ describe('successful answers', () => {
     expect(lists).toBe(10)
   })
 
-  it('session, tokens and health are not deprecated', async () => {
+  it('tokens and health are not deprecated', async () => {
     const env = await seeded()
-    for (const path of ['/api/v1/session', '/api/v1/tokens', '/api/v1/health']) {
+    for (const path of ['/api/v1/tokens', '/api/v1/health']) {
       expect((await env.call('GET', path)).headers.get('deprecation'), path).toBeNull()
     }
     expect(await (await env.call('GET', '/api/v1/health')).json()).toMatchObject({ api: 1, orgPaths: true })

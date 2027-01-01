@@ -4,10 +4,10 @@ import { MemoryRouter } from 'react-router'
 
 import { Nav } from '../src/layout/Nav.tsx'
 
-function renderNav(path: string, onLogout = () => {}) {
+function renderNav(path: string, onLogout = () => {}, onChangePassword = () => {}) {
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <Nav onLogout={onLogout} />
+      <Nav account={{ username: 'mina', onLogout, onChangePassword }} />
     </MemoryRouter>,
   )
 }
@@ -40,4 +40,12 @@ test('nav logout button calls onLogout', async () => {
   renderNav('/tokens', onLogout)
   await userEvent.setup().click(screen.getByRole('button', { name: '로그아웃' }))
   expect(onLogout).toHaveBeenCalledOnce()
+})
+
+test('nav says who is signed in and opens the password dialog', async () => {
+  const onChangePassword = vi.fn()
+  renderNav('/tokens', () => {}, onChangePassword)
+  expect(screen.getByText('mina')).toBeTruthy()
+  await userEvent.setup().click(screen.getByRole('button', { name: '비밀번호 변경' }))
+  expect(onChangePassword).toHaveBeenCalledOnce()
 })

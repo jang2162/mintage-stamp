@@ -7,6 +7,7 @@ import { createLogger } from '@sillplate/telemetry'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { log, useLogger } from '../src/log.ts'
 import { superPool, testDb } from './pg.ts'
+import { SECRET } from './env.ts'
 
 const SERVER = join(import.meta.dirname, '..')
 
@@ -79,7 +80,7 @@ describe('a server that cannot reach its database', () => {
         cwd: SERVER,
         env: {
           PATH: process.env.PATH,
-          MINTAGE_ADMIN_TOKEN: 'admin-token-that-must-not-be-logged-000',
+          AUTH_SECRET: SECRET,
           PUBLIC_URL: 'https://stamp.example.com',
           MINTAGE_DATA_DIR: mkdtempSync(join(tmpdir(), 'mintage-log-')),
           DATABASE_URL: databaseUrl,
@@ -104,7 +105,7 @@ describe('a server that cannot reach its database', () => {
       expect(output.length, urls[i]).toBeGreaterThan(0)
       expect(output).not.toContain('p4ss-not-logged')
       expect(output).not.toContain('postgres://')
-      expect(output).not.toContain('admin-token-that-must-not-be-logged')
+      expect(output).not.toContain(SECRET)
     }
   })
 })

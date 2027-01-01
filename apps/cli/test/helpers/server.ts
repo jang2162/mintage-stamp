@@ -13,8 +13,9 @@ export type TestServer = { url: string; adminToken: string; pushToken: string; d
 export async function startTestServer(opts: { worker?: boolean } = {}): Promise<TestServer> {
   const dataDir = mkdtempSync(join(tmpdir(), 'mintage-cli-server-'))
   const adminToken = 'a'.repeat(32)
-  const config = loadConfig({ MINTAGE_ADMIN_TOKEN: adminToken, PUBLIC_URL: 'http://localhost', MINTAGE_DATA_DIR: dataDir })
-  const database = await createTestDb()
+  const config = loadConfig({ AUTH_SECRET: 's'.repeat(32), PUBLIC_URL: 'http://localhost', MINTAGE_DATA_DIR: dataDir })
+  // 0.2.x 에서 올린 서버다. CLI 가 쓰던 관리자 토큰이 그대로 통해야 한다.
+  const database = await createTestDb('roles', { admin: adminToken })
   const db = await openDb({ DATABASE_URL: database.appUrl, DATABASE_POOL_MAX: 5, MIGRATE_ON_START: false, dataDir })
   const blobs = new BlobStorage(dataDir)
   const queue = new JobQueue({ db, blobs, concurrency: 1 })

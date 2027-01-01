@@ -5,21 +5,22 @@ import { formatConfigCheck } from '@sillplate/config'
 import { describe, expect, it } from 'vitest'
 import { check, ConfigError, loadConfig, schema } from '../src/config.ts'
 import { configFiles } from '../src/config-files.ts'
+import { SECRET } from './env.ts'
 
 const base = {
-  MINTAGE_ADMIN_TOKEN: 'a'.repeat(32),
+  AUTH_SECRET: SECRET,
   PUBLIC_URL: 'https://stamp.example.com',
 }
 
 describe('loadConfig', () => {
-  it('config requires admin token and public url', () => {
-    expect(() => loadConfig({ PUBLIC_URL: base.PUBLIC_URL })).toThrow(/MINTAGE_ADMIN_TOKEN/)
-    expect(() => loadConfig({ MINTAGE_ADMIN_TOKEN: base.MINTAGE_ADMIN_TOKEN })).toThrow(/PUBLIC_URL/)
+  it('requires the cookie secret and the public url', () => {
+    expect(() => loadConfig({ PUBLIC_URL: base.PUBLIC_URL })).toThrow(/AUTH_SECRET/)
+    expect(() => loadConfig({ AUTH_SECRET: SECRET })).toThrow(/PUBLIC_URL/)
     expect(() => loadConfig({})).toThrow(ConfigError)
   })
 
-  it('config rejects short admin token', () => {
-    expect(() => loadConfig({ ...base, MINTAGE_ADMIN_TOKEN: 'a'.repeat(31) })).toThrow(/MINTAGE_ADMIN_TOKEN/)
+  it('rejects a short cookie secret', () => {
+    expect(() => loadConfig({ ...base, AUTH_SECRET: 'a'.repeat(31) })).toThrow(/AUTH_SECRET/)
   })
 
   it('public url trailing slash removed', () => {
@@ -34,23 +35,34 @@ describe('loadConfig', () => {
   it('applies defaults', () => {
     expect(loadConfig(base)).toEqual({
       dataDir: '/data',
-      adminToken: base.MINTAGE_ADMIN_TOKEN,
       publicUrl: 'https://stamp.example.com',
       host: '0.0.0.0',
       port: 3000,
       workers: 2,
       maxUploadBytes: 20 * 1024 * 1024,
-      trustProxy: false,
       publicValues: { deploymentMode: 'selfhost', publicUrl: 'https://stamp.example.com' },
       log: { level: 'info', format: 'json' },
+      auth: { PUBLIC_URL: 'https://stamp.example.com', DEPLOYMENT_MODE: 'selfhost', TRUST_PROXY: undefined, AUTH_SECRET: SECRET },
     })
   })
 
-  it('trust proxy is 0/1 or true/false', () => {
-    expect(loadConfig({ ...base, MINTAGE_TRUST_PROXY: '1' }).trustProxy).toBe(true)
-    expect(loadConfig({ ...base, MINTAGE_TRUST_PROXY: '0' }).trustProxy).toBe(false)
-    expect(loadConfig({ ...base, MINTAGE_TRUST_PROXY: 'true' }).trustProxy).toBe(true)
-    expect(() => loadConfig({ ...base, MINTAGE_TRUST_PROXY: 'yes' })).toThrow(/MINTAGE_TRUST_PROXY/)
+  it('takes proxy addresses, not a switch', () => {
+    expect(loadConfig({ ...base, TRUST_PROXY: '172.16.0.0/12' }).auth.TRUST_PROXY).toBe('172.16.0.0/12')
+    expect(() => loadConfig({ ...base, TRUST_PROXY: '1' })).toThrow(/TRUST_PROXY/)
+  })
+
+  it('starts with the variables of 0.2.x left over, and says what replaced them without printing a value', () => {
+    const old = { MINTAGE_ADMIN_TOKEN: 'old-admin-token-that-is-not-read', MINTAGE_TRUST_PROXY: '1' }
+    const warnings: string[] = []
+    expect(loadConfig({ ...base, ...old }, (w) => warnings.push(w))).toEqual(loadConfig(base))
+    const text = warnings.join('\n')
+    expect(text).toMatch(/MINTAGE_ADMIN_TOKEN.*더 이상 쓰지 않습니다.*되돌릴 일이 없으면/)
+    expect(text).toMatch(/MINTAGE_TRUST_PROXY.*TRUST_PROXY에 프록시의 주소/)
+    expect(text).not.toContain(old.MINTAGE_ADMIN_TOKEN)
+    // compose 는 없는 값을 빈 글자로 넘긴다.
+    const quiet: string[] = []
+    loadConfig({ ...base, TRUST_PROXY: '10.0.0.1', MINTAGE_ADMIN_TOKEN: '', MINTAGE_TRUST_PROXY: '' }, (w) => quiet.push(w))
+    expect(quiet).toEqual([])
   })
 
   it('reads data dir, port and workers', () => {
@@ -67,12 +79,12 @@ describe('loadConfig', () => {
 
   it('empty optional values fall back to the defaults', () => {
     // compose 는 비운 선택 값을 빈 글자로 넘긴다.
-    const c = loadConfig({ ...base, MINTAGE_TRUST_PROXY: '1', MINTAGE_WORKERS: '', PORT: '8080', MINTAGE_WEB_DIR: '/app/web' })
-    expect(c).toMatchObject({ trustProxy: true, workers: 2, port: 8080, webDir: '/app/web' })
+    const c = loadConfig({ ...base, TRUST_PROXY: '', MINTAGE_WORKERS: '', PORT: '8080', MINTAGE_WEB_DIR: '/app/web' })
+    expect(c).toMatchObject({ workers: 2, port: 8080, webDir: '/app/web' })
   })
 
   it('refuses a renamed variable and names the new one, together with every other problem', () => {
-    const old = { MINTAGE_ADMIN_TOKEN: base.MINTAGE_ADMIN_TOKEN, MINTAGE_PUBLIC_URL: 'https://a.example' }
+    const old = { AUTH_SECRET: SECRET, MINTAGE_PUBLIC_URL: 'https://a.example' }
     expect(() => loadConfig(old)).toThrow('MINTAGE_PUBLIC_URL의 이름이 PUBLIC_URL로 변경됐습니다')
     // 새 이름이 함께 있어도 멈춘다. 둘 가운데 무엇을 쓰는지 짐작하게 두지 않는다.
     expect(() => loadConfig({ ...base, ...old })).toThrow('MINTAGE_PUBLIC_URL의 이름이 PUBLIC_URL로 변경됐습니다')
@@ -80,26 +92,26 @@ describe('loadConfig', () => {
     expect(loadConfig({ ...base, MINTAGE_PUBLIC_URL: '' }).publicUrl).toBe(base.PUBLIC_URL)
   })
 
-  it('reports every problem at once and never prints the token', () => {
+  it('reports every problem at once and never prints the secret', () => {
     const token = 'short-secret'
-    const run = () => loadConfig({ MINTAGE_ADMIN_TOKEN: token, MINTAGE_WORKERS: '9', PORT: 'x' })
-    expect(run).toThrow(/MINTAGE_ADMIN_TOKEN[\s\S]*MINTAGE_WORKERS|MINTAGE_WORKERS[\s\S]*MINTAGE_ADMIN_TOKEN/)
+    const run = () => loadConfig({ AUTH_SECRET: token, MINTAGE_WORKERS: '9', PORT: 'x' })
+    expect(run).toThrow(/AUTH_SECRET[\s\S]*MINTAGE_WORKERS|MINTAGE_WORKERS[\s\S]*AUTH_SECRET/)
     expect(run).toThrow(/PUBLIC_URL/)
     expect(run).toThrow(/PORT/)
     expect(run).not.toThrow(new RegExp(token))
     const shown = formatConfigCheck(check(base), schema).text
-    expect(shown).toContain('MINTAGE_ADMIN_TOKEN=****')
-    expect(shown).not.toContain(base.MINTAGE_ADMIN_TOKEN)
+    expect(shown).toContain('AUTH_SECRET=****')
+    expect(shown).not.toContain(SECRET)
   })
 
   it('refuses cloud mode', () => {
     expect(() => loadConfig({ ...base, DEPLOYMENT_MODE: 'cloud' })).toThrow(/DEPLOYMENT_MODE/)
   })
 
-  it('reads the admin token from a file', () => {
+  it('reads the secret from a file', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'mintage-config-')), 'token')
-    writeFileSync(file, `${base.MINTAGE_ADMIN_TOKEN}\n`)
-    expect(loadConfig({ PUBLIC_URL: 'http://localhost', MINTAGE_ADMIN_TOKEN_FILE: file }).adminToken).toBe(base.MINTAGE_ADMIN_TOKEN)
+    writeFileSync(file, `${SECRET}\n`)
+    expect(loadConfig({ PUBLIC_URL: 'http://localhost', AUTH_SECRET_FILE: file }).auth.AUTH_SECRET).toBe(SECRET)
   })
 
   it('generated settings files are up to date', () => {

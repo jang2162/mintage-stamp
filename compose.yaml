@@ -10,11 +10,15 @@ x-image: &image
   image: mintage-stamp:local
   pull_policy: never
 
+# AUTH_SECRET 은 로그인 쿠키에 서명한다. 로그인에 쓰는 값이 아니다.
 x-env: &env
-  MINTAGE_ADMIN_TOKEN: ${MINTAGE_ADMIN_TOKEN:?MINTAGE_ADMIN_TOKEN is required}
+  AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET is required. Create one with openssl rand -base64 32}
   PUBLIC_URL: ${PUBLIC_URL:?PUBLIC_URL is required. MINTAGE_PUBLIC_URL was renamed to PUBLIC_URL}
   MINTAGE_WORKERS: ${MINTAGE_WORKERS:-2}
-  MINTAGE_TRUST_PROXY: ${MINTAGE_TRUST_PROXY:-0}
+  TRUST_PROXY: ${TRUST_PROXY:-}
+  # 아래 둘은 0.3.0 에서 없어졌다. 서버는 쓰지 않고, .env 에 남아 있으면 로그로 알린다.
+  MINTAGE_ADMIN_TOKEN: ${MINTAGE_ADMIN_TOKEN:-}
+  MINTAGE_TRUST_PROXY: ${MINTAGE_TRUST_PROXY:-}
   MINTAGE_DATA_DIR: /data
   LOG_LEVEL: ${LOG_LEVEL:-info}
   LOG_FORMAT: ${LOG_FORMAT:-json}
