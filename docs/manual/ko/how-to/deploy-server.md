@@ -184,7 +184,13 @@ docker network inspect <NETWORK> --format '{{(index .IPAM.Config 0).Subnet}}'
 SECRET_ENCRYPTION_KEYS=k2:<NEW_KEY>,k1:<OLD_KEY>
 ```
 
-이전 키로 등록한 인증 앱에는 그 키가 계속 필요합니다. 그 사람들이 **계정 보안** 화면의 **인증 앱** 에서 **변경** 을 마친 뒤에만 이전 키를 삭제하세요.
+`docker compose up -d` 로 다시 시작한 뒤 이 명령을 실행하세요. 등록된 인증 앱을 새 키로 옮깁니다. `docker compose restart` 는 바뀐 `.env` 를 읽지 않습니다.
+
+```bash
+docker compose exec mintage mintage-server secrets renew
+```
+
+새 키의 이름(`k2`)과 `로그인에는 이제 옛 키가 필요 없습니다.` 가 나오면 이전 키를 삭제하고 같은 방법으로 다시 시작하세요. 실패하면 이전 키를 그대로 두세요.
 
 키를 잃었으면 패스키나 복구 코드로 로그인해 그 화면에서 인증 앱을 다시 등록하세요. 둘 다 없으면 [2단계 인증까지 삭제하는 링크](#인증-앱이나-패스키를-잃었을-때)를 쓰세요.
 

@@ -9,7 +9,7 @@
   "dependencies": {
     "@hono/node-server": "2.1.11",
     "@mintage/core": "workspace:*",
-    "@sillplate/auth": "0.2.0",
+    "@sillplate/auth": "0.3.1",
     "@sillplate/config": "0.3.2",
     "@sillplate/db": "0.2.3",
     "@sillplate/http": "0.3.0",

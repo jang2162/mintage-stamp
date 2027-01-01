@@ -21,6 +21,7 @@ Follow [Upgrade from 0.2.x](https://github.com/jang2162/mintage-stamp/blob/v0.3.
 - The **계정 보안** (Account security) page, for your authenticator app, recovery codes and passkeys.
 - Signing in with a passkey instead of a password.
 - `mintage-server setup key` creates a new setup link. `mintage-server admin` creates, lists and recovers accounts. `admin reset-link --reset-2fa` also removes a lost second factor.
+- `mintage-server secrets renew` moves authenticator apps to a new encryption key. Run it before you remove an old key from `SECRET_ENCRYPTION_KEYS`.
 - The `backup` service in `compose.yaml`. It runs before `migrate` and writes `before-0.3.0.dump` the first time 0.3.0 starts.
 - Tokens with the `admin` scope, for custom presets, fonts and deleting projects.
 - The **토큰** (Tokens) page shows when the old admin token expires and when it was last used.

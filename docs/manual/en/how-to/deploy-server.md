@@ -183,7 +183,13 @@ To change the encryption key, put the new one first and keep the old one after i
 SECRET_ENCRYPTION_KEYS=k2:<NEW_KEY>,k1:<OLD_KEY>
 ```
 
-The old key is still needed for every authenticator app that was added with it. Remove it only after those people have selected **변경** (Change) for **인증 앱** (Authenticator app) on the **계정 보안** (Account security) page.
+Restart with `docker compose up -d`, then run this command. It moves the registered authenticator apps to the new key. `docker compose restart` does not read the changed `.env`.
+
+```bash
+docker compose exec mintage mintage-server secrets renew
+```
+
+When it names the new key (`k2`) and says `로그인에는 이제 옛 키가 필요 없습니다.` (Signing in no longer needs the old keys), remove the old key and restart the same way. If it fails, keep the old key.
 
 If the key is lost, sign in with a passkey or a recovery code and add the authenticator app again on that page. Without either, use a [link that removes the second factor](#lost-authenticator-app-or-passkey).
 

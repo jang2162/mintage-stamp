@@ -15,10 +15,10 @@ import type { Pg } from './client.ts'
 import * as previousAdminToken from '../repo/previous-admin-token.ts'
 import { init } from './migrations/0001-init.ts'
 
-const SOURCES = [coreDbSource, authSource]
+export const SOURCES = [coreDbSource, authSource]
 
 /** 이름순으로 적용한다. 배포한 항목은 고치지 않고 새 항목을 더한다. */
-const migrations: Record<string, Migration> = {
+export const migrations: Record<string, Migration> = {
   '0001-init': init,
 }
 
