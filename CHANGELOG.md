@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 - Unreleased
+## 0.3.0 - 2027-01-01
 
 People now sign in to the web admin with an account instead of the admin token. The CLI is the same as 0.2.2 and works with this server.
 
@@ -10,6 +10,7 @@ Follow [Upgrade from 0.2.x](https://github.com/jang2162/mintage-stamp/blob/v0.3.
 
 - Add `AUTH_SECRET` and `SECRET_ENCRYPTION_KEYS` to `.env`. Behind a reverse proxy, add `TRUST_PROXY` too. Keep a copy of both keys.
 - Check the settings with `docker compose run --rm --no-deps --build migrate config check` before you stop the old server.
+- The server backs up its database to the Docker volume `backups` before it changes anything. If the backup fails, the upgrade stops and the database is unchanged.
 - Open the server's address, enter the current admin token, choose how people sign in and create your account.
 - The value of `MINTAGE_ADMIN_TOKEN` keeps working as a token for 90 days after the upgrade. Replace it with new tokens before then.
 
@@ -20,6 +21,7 @@ Follow [Upgrade from 0.2.x](https://github.com/jang2162/mintage-stamp/blob/v0.3.
 - The **계정 보안** (Account security) page, for your authenticator app, recovery codes and passkeys.
 - Signing in with a passkey instead of a password.
 - `mintage-server setup key` creates a new setup link. `mintage-server admin` creates, lists and recovers accounts. `admin reset-link --reset-2fa` also removes a lost second factor.
+- The `backup` service in `compose.yaml`. It runs before `migrate` and writes `before-0.3.0.dump` the first time 0.3.0 starts.
 - Tokens with the `admin` scope, for custom presets, fonts and deleting projects.
 - The **토큰** (Tokens) page shows when the old admin token expires and when it was last used.
 
