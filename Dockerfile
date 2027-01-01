@@ -6,7 +6,8 @@ FROM node:24.21.0-bookworm-slim AS deps
 WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@10.0.0 --activate
 # 의존성 층은 매니페스트만으로 만든다 — 소스만 바뀐 빌드는 이 층을 다시 쓴다.
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.cjs ./
+COPY vendor vendor
 COPY packages/core/package.json packages/core/
 COPY apps/server/package.json apps/server/
 RUN pnpm install --frozen-lockfile --prod --filter @mintage/server...
@@ -15,7 +16,8 @@ RUN pnpm install --frozen-lockfile --prod --filter @mintage/server...
 FROM node:24.21.0-bookworm-slim AS web
 WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@10.0.0 --activate
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.cjs ./
+COPY vendor vendor
 COPY packages/core/package.json packages/core/
 COPY apps/web/package.json apps/web/
 RUN pnpm install --frozen-lockfile --filter @mintage/web...
