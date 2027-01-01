@@ -70,7 +70,7 @@ Set these in `.env` next to `compose.yaml`. Run `docker compose up -d --build --
 | `POSTGRES_PASSWORD` | required | Password of the database |
 | `MINTAGE_WORKERS` | `2` | How many outputs render at the same time, 1–8 |
 | `MINTAGE_PORT` | `8080` | Port opened on the host |
-| `TRUST_PROXY` | none | Required behind a reverse proxy. Its addresses or ranges, separated by commas, such as `172.16.0.0/12` |
+| `TRUST_PROXY` | none | Required behind a reverse proxy. Its addresses or ranges, separated by commas, such as `172.16.0.0/12`, or `uniquelocal` for every private address |
 | `LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug` or `trace` |
 | `LOG_FORMAT` | `json` | `json` or `pretty` |
 

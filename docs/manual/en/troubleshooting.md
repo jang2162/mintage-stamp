@@ -73,6 +73,11 @@ Find an error message, its cause and the fix. This page is for people using the 
 - **Cause:** the container's user cannot write to the data directory.
 - **Fix:** run `sudo chown -R 1000:1000 "$DATA_HOST_DIR"` and start again.
 
+### `service "backup" didn't complete successfully`
+
+- **Cause:** the database could not be backed up before the upgrade, for example because the disk is full. Nothing in the database has changed, and the server stays down.
+- **Fix:** read the cause with `docker compose logs backup`, correct it, then start again. To keep working in the meantime, start the version you used before.
+
 ### `password authentication failed`
 
 - **Cause:** a database password in `.env` was changed after the database volume was created. The volume keeps the first one.

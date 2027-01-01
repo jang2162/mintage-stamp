@@ -50,6 +50,7 @@ describe('loadConfig', () => {
 
   it('takes proxy addresses, not a switch', () => {
     expect(loadConfig({ ...base, TRUST_PROXY: '172.16.0.0/12' }).auth.TRUST_PROXY).toBe('172.16.0.0/12')
+    expect(loadConfig({ ...base, TRUST_PROXY: 'uniquelocal' }).auth.TRUST_PROXY).toBe('uniquelocal')
     expect(() => loadConfig({ ...base, TRUST_PROXY: '1' })).toThrow(/TRUST_PROXY/)
   })
 

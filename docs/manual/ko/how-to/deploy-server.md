@@ -143,6 +143,8 @@ HTTPS 로 열려면 리버스 프록시를 쓰세요. 프록시는 컨테이너�
 docker network inspect <NETWORK> --format '{{(index .IPAM.Config 0).Subnet}}'
 ```
 
+대역 대신 `uniquelocal` 이라고 써도 됩니다. 사설 주소 전체인 `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7` 을 뜻합니다.
+
 `TRUST_PROXY` 가 없어도 서버는 시작하고, 이 이름이 든 경고를 로그에 남깁니다.
 
 > [!WARNING]
@@ -206,13 +208,9 @@ docker compose up -d --build --wait
 
 0.3.0 은 관리자 토큰 대신 계정을 씁니다. 프로젝트, 산출물, 발급한 토큰은 바뀌지 않습니다. `MINTAGE_ADMIN_TOKEN` 의 값은 업데이트한 뒤 90일 동안 토큰으로 계속 쓸 수 있어 CLI 와 에이전트가 멈추지 않습니다.
 
-1. 데이터베이스를 백업하세요.
+서버는 데이터베이스를 바꾸기 전에 스스로 백업합니다. 파일이 있는 곳은 [업데이트 전 백업](#업데이트-전-백업)에 있습니다.
 
-   ```bash
-   docker compose exec -T postgres pg_dump -U postgres -Fc mintage > mintage-0.2.dump
-   ```
-
-2. `.env` 에 새 설정을 추가하세요. `MINTAGE_ADMIN_TOKEN` 과 `MINTAGE_TRUST_PROXY` 는 아직 지우지 마세요. 되돌릴 때 0.2.x 가 씁니다.
+1. `.env` 에 새 설정을 추가하세요. `MINTAGE_ADMIN_TOKEN` 과 `MINTAGE_TRUST_PROXY` 는 아직 지우지 마세요. 되돌릴 때 0.2.x 가 씁니다.
 
    ```bash
    grep -q '^AUTH_SECRET=.' .env || printf '\nAUTH_SECRET=%s\n' "$(openssl rand -base64 32)" >> .env
@@ -222,7 +220,7 @@ docker compose up -d --build --wait
 
    `172.16.0.0/12` 는 대부분의 Docker 네트워크를 포함합니다. [리버스 프록시 뒤에 두기](#리버스-프록시-뒤에-두기)에서 내 네트워크의 대역을 확인하고, 프록시가 없으면 이 줄을 빼세요. 이미 값이 있는 키는 건너뛰므로 다시 실행해도 됩니다. 새 `.env` 의 사본을 보관하세요.
 
-3. 새 코드를 받고 설정을 검사하세요. 이전 서버는 계속 실행됩니다.
+2. 새 코드를 받고 설정을 검사하세요. 이전 서버는 계속 실행됩니다.
 
    ```bash
    git pull
@@ -233,29 +231,31 @@ docker compose up -d --build --wait
 
    | 출력 | 할 일 |
    | --- | --- |
-   | `required variable <KEY> is missing a value` | 그 키가 `.env` 에 없습니다. 2단계를 다시 하세요 |
+   | `required variable <KEY> is missing a value` | 그 키가 `.env` 에 없습니다. 1단계를 다시 하세요 |
    | `설정 오류` 와 키 이름 | 값의 형식이 틀렸습니다. `.env` 에서 수정하세요 |
 
    > [!WARNING]
    > 이 검사를 건너뛰지 마세요. 값의 형식이 틀리면 다음 단계에서 이전 서버는 중지되고 새 서버는 시작하지 않습니다.
 
-4. 새 버전을 시작하세요.
+3. 새 버전을 시작하세요.
 
    ```bash
    docker compose stop mintage
    docker compose up -d --build --wait
-   docker compose logs migrate
+   docker compose logs backup migrate
    ```
 
-   `migrate` 의 로그에 이전 관리자 토큰이 만료되는 날짜가 나옵니다.
+   `backup` 의 로그는 `백업했습니다` 와 파일 이름으로 끝납니다. `migrate` 의 로그에는 이전 관리자 토큰이 만료되는 날짜가 나옵니다.
 
-5. 서버 주소를 여세요. 현재 관리자 토큰을 입력하고, [로그인 방식을 고르고](#계정-만들기), 계정을 만드세요. 로그인해 있던 사람은 모두 다시 로그인해야 합니다.
+   백업이 실패하면 업데이트는 거기서 멈추고 데이터베이스는 그대로입니다. [원인을 해결](../troubleshooting.md#service-backup-didnt-complete-successfully)하거나 되돌릴 때까지 서버는 중지돼 있습니다.
 
-6. **토큰** 을 여세요. 관리자 토큰을 쓰는 곳마다 새 토큰을 발급해 교체하세요. 이전 토큰을 마지막으로 쓴 시각이 화면에 보입니다. 쓰는 곳이 없으면 폐기하세요.
+4. 서버 주소를 여세요. 현재 관리자 토큰을 입력하고, [로그인 방식을 고르고](#계정-만들기), 계정을 만드세요. 로그인해 있던 사람은 모두 다시 로그인해야 합니다.
 
-7. 되돌릴 일이 없으면 `.env` 에서 `MINTAGE_ADMIN_TOKEN` 과 `MINTAGE_TRUST_PROXY` 를 삭제하세요.
+5. **토큰** 을 여세요. 관리자 토큰을 쓰는 곳마다 새 토큰을 발급해 교체하세요. 이전 토큰을 마지막으로 쓴 시각이 화면에 보입니다. 쓰는 곳이 없으면 폐기하세요.
 
-되돌리려면 전에 쓰던 버전을 체크아웃하고 시작하세요. 데이터, 관리자 토큰, 발급한 토큰을 모두 계속 쓸 수 있고, 0.3.0 에서 발급한 토큰도 됩니다. 만든 계정과 2단계 인증은 다시 업데이트하면 그대로 있습니다. 새로 추가한 키는 `.env` 에 남겨 두세요. 0.2.x 는 읽지 않고, 나중에 인증 앱에 같은 키가 필요합니다.
+6. 되돌릴 일이 없으면 `.env` 에서 `MINTAGE_ADMIN_TOKEN` 과 `MINTAGE_TRUST_PROXY` 를 삭제하세요.
+
+되돌리려면 전에 쓰던 버전을 체크아웃하고 시작하세요. 백업은 필요하지 않습니다. 데이터, 관리자 토큰, 발급한 토큰을 모두 계속 쓸 수 있고, 0.3.0 에서 발급한 토큰도 됩니다. 만든 계정과 2단계 인증은 다시 업데이트하면 그대로 있습니다. 새로 추가한 키는 `.env` 에 남겨 두세요. 0.2.x 는 읽지 않고, 나중에 인증 앱에 같은 키가 필요합니다.
 
 ```bash
 git checkout v0.2.2
@@ -309,6 +309,36 @@ sudo cp -a "$DATA_HOST_DIR" "<BACKUP_DIR>"
 ```
 
 `.env` 의 사본도 [다른 곳](#비밀-키-두-개-지키기)에 보관하세요.
+
+### 업데이트 전 백업
+
+새 버전이 데이터베이스를 바꾸기 전에, `backup` 컨테이너가 데이터베이스를 Docker 볼륨 `backups` 에 먼저 백업합니다. 0.3.0 의 파일은 `before-0.3.0.dump` 이고 root 만 읽을 수 있습니다.
+
+- 업데이트가 중간에 멈춰 다시 시작하면, 그때의 데이터베이스로 파일을 바꿉니다.
+- 새 서버이거나 업데이트를 마친 뒤에는 아무것도 쓰지 않습니다.
+- 이미지 파일은 들어 있지 않습니다. 이 업데이트는 이미지 파일을 바꾸지 않습니다.
+
+볼륨은 데이터베이스와 같은 디스크에 있고, `docker compose down -v` 는 둘 다 삭제합니다. 파일을 다른 디스크에 복사하세요.
+
+```bash
+docker compose run --rm --no-deps -T --entrypoint cat backup /backups/before-0.3.0.dump > before-0.3.0.dump
+```
+
+데이터베이스가 손상됐을 때만 이 파일로 되돌리세요.
+
+```bash
+docker compose stop mintage
+docker compose exec -T postgres dropdb -U postgres --force mintage
+docker compose exec -T postgres createdb -U postgres mintage
+docker compose run --rm --no-deps --entrypoint pg_restore backup --exit-on-error -d mintage /backups/before-0.3.0.dump
+```
+
+> [!WARNING]
+> 백업한 뒤에 저장한 프로젝트, 설정, 토큰, 계정은 모두 없어집니다.
+
+그다음 쓰려는 버전을 시작하세요. 0.2.x 를 체크아웃하기 전에 하세요. 그 버전의 `compose.yaml` 에는 `backup` 이 없습니다.
+
+### 새 서버에 복원하기
 
 새 서버에 복원하려면 같은 `SECRET_ENCRYPTION_KEYS` 를 쓰고, 이미지 파일을 `DATA_HOST_DIR` 에 되돌려 놓으세요. 소유자는 사용자 1000 이어야 합니다. 덤프에는 데이터베이스 역할이 없으니, 불러오기 전에 만드세요.
 

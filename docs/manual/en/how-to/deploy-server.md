@@ -142,6 +142,8 @@ If the proxy is a container, use the range of the Docker network that both share
 docker network inspect <NETWORK> --format '{{(index .IPAM.Config 0).Subnet}}'
 ```
 
+You can also write `uniquelocal`. It stands for every private address: `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` and `fc00::/7`.
+
 The server starts without `TRUST_PROXY` and writes a warning that names it to its log.
 
 > [!WARNING]
@@ -205,13 +207,9 @@ The database password is fixed when the database volume is created. To change it
 
 Version 0.3.0 replaces the admin token with accounts. Projects, outputs and issued tokens do not change. The value of `MINTAGE_ADMIN_TOKEN` keeps working as a token for 90 days after the upgrade, so the CLI and agents do not stop.
 
-1. Back up the database:
+The server backs up its database on its own before it changes anything. [Backup before an upgrade](#backup-before-an-upgrade) explains where the file is.
 
-   ```bash
-   docker compose exec -T postgres pg_dump -U postgres -Fc mintage > mintage-0.2.dump
-   ```
-
-2. Add the new settings to `.env`. Keep `MINTAGE_ADMIN_TOKEN` and `MINTAGE_TRUST_PROXY` for now, because 0.2.x needs them if you go back.
+1. Add the new settings to `.env`. Keep `MINTAGE_ADMIN_TOKEN` and `MINTAGE_TRUST_PROXY` for now, because 0.2.x needs them if you go back.
 
    ```bash
    grep -q '^AUTH_SECRET=.' .env || printf '\nAUTH_SECRET=%s\n' "$(openssl rand -base64 32)" >> .env
@@ -221,7 +219,7 @@ Version 0.3.0 replaces the admin token with accounts. Projects, outputs and issu
 
    `172.16.0.0/12` covers most Docker networks. Check yours in [Put it behind a reverse proxy](#put-it-behind-a-reverse-proxy), and leave the line out if there is no proxy. A key that already has a value is skipped, so you can run the lines again. Save a copy of the new `.env`.
 
-3. Get the new code and check the settings. The old server keeps running:
+2. Get the new code and check the settings. The old server keeps running:
 
    ```bash
    git pull
@@ -232,29 +230,31 @@ Version 0.3.0 replaces the admin token with accounts. Projects, outputs and issu
 
    | Output | What to do |
    | --- | --- |
-   | `required variable <KEY> is missing a value` | That key is not in `.env`. Repeat step 2 |
+   | `required variable <KEY> is missing a value` | That key is not in `.env`. Repeat step 1 |
    | `설정 오류` (settings error) and the name of a key | The value has the wrong form. Correct it in `.env` |
 
    > [!WARNING]
    > Do not skip this check. With a value of the wrong form, the next step stops the old server and the new one does not start.
 
-4. Start the new version:
+3. Start the new version:
 
    ```bash
    docker compose stop mintage
    docker compose up -d --build --wait
-   docker compose logs migrate
+   docker compose logs backup migrate
    ```
 
-   The log of `migrate` names the day the old admin token expires.
+   The log of `backup` ends with `백업했습니다` (backed up) and the name of the file. The log of `migrate` names the day the old admin token expires.
 
-5. Open the server's address. Enter the current admin token, [choose how people sign in](#create-your-account), then create your account. Everyone who was signed in must sign in again.
+   If the backup fails, the upgrade stops there and the database is unchanged. The server stays down until you [fix the cause](../troubleshooting.md#service-backup-didnt-complete-successfully) or go back.
 
-6. Open **토큰** (Tokens). Issue a new token for every place that uses the admin token, and replace it there. The page shows when the old token was last used. Revoke it when nothing uses it.
+4. Open the server's address. Enter the current admin token, [choose how people sign in](#create-your-account), then create your account. Everyone who was signed in must sign in again.
 
-7. When you are sure you will not go back, remove `MINTAGE_ADMIN_TOKEN` and `MINTAGE_TRUST_PROXY` from `.env`.
+5. Open **토큰** (Tokens). Issue a new token for every place that uses the admin token, and replace it there. The page shows when the old token was last used. Revoke it when nothing uses it.
 
-To go back, check out the version you used before and start it. The data, the admin token and all issued tokens keep working, including tokens issued in 0.3.0. Your account and its second factor are waiting when you upgrade again. Leave the new keys in `.env`: 0.2.x ignores them, and the authenticator app needs the same key later.
+6. When you are sure you will not go back, remove `MINTAGE_ADMIN_TOKEN` and `MINTAGE_TRUST_PROXY` from `.env`.
+
+To go back, check out the version you used before and start it. You do not need the backup for this. The data, the admin token and all issued tokens keep working, including tokens issued in 0.3.0. Your account and its second factor are waiting when you upgrade again. Leave the new keys in `.env`: 0.2.x ignores them, and the authenticator app needs the same key later.
 
 ```bash
 git checkout v0.2.2
@@ -308,6 +308,36 @@ sudo cp -a "$DATA_HOST_DIR" "<BACKUP_DIR>"
 ```
 
 Keep a copy of `.env` too, in [a different place](#keep-the-two-secrets).
+
+### Backup before an upgrade
+
+When a new version is about to change the database, the `backup` container writes the database to the Docker volume `backups` first. For 0.3.0 the file is `before-0.3.0.dump`. Only root can read it.
+
+- If an upgrade stopped halfway and you start it again, the file is replaced with the database as it is then.
+- On a new server, or after the upgrade, nothing is written.
+- Images are not in the file. This upgrade does not change them.
+
+The volume is on the same disk as the database, and `docker compose down -v` deletes both. Copy the file to another disk:
+
+```bash
+docker compose run --rm --no-deps -T --entrypoint cat backup /backups/before-0.3.0.dump > before-0.3.0.dump
+```
+
+Put the file back only if the database is damaged:
+
+```bash
+docker compose stop mintage
+docker compose exec -T postgres dropdb -U postgres --force mintage
+docker compose exec -T postgres createdb -U postgres mintage
+docker compose run --rm --no-deps --entrypoint pg_restore backup --exit-on-error -d mintage /backups/before-0.3.0.dump
+```
+
+> [!WARNING]
+> Everything saved after the backup is lost: projects, configurations, tokens and accounts.
+
+Then start the version you want. Do this before you check out 0.2.x, because its `compose.yaml` has no `backup`.
+
+### Restore on a new server
 
 To restore on a new server, use the same `SECRET_ENCRYPTION_KEYS` and put the images back into `DATA_HOST_DIR`, owned by user 1000. A dump does not contain database roles, so create them before you load it:
 

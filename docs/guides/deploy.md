@@ -12,7 +12,7 @@
 | 0.2.0 | | `POSTGRES_PASSWORD` | 새로 더한다(비밀). 예: `openssl rand -hex 24` |
 | 0.3.0 | | `AUTH_SECRET` | 새로 더한다(비밀). 만들기: `openssl rand -base64 32` |
 | 0.3.0 | | `SECRET_ENCRYPTION_KEYS` | 새로 더한다(비밀). 만들기: `echo "k1:$(openssl rand -base64 32)"`. `k1:` 까지가 값이다. 잃으면 등록한 인증 앱을 쓸 수 없으니 사본을 둔다 |
-| 0.3.0 | `MINTAGE_TRUST_PROXY` | `TRUST_PROXY` | `1` 대신 프록시의 주소나 대역을 적는다. 프록시와 함께 쓰는 Docker 네트워크의 대역이다 |
+| 0.3.0 | `MINTAGE_TRUST_PROXY` | `TRUST_PROXY` | `1` 대신 프록시의 주소나 대역을 적는다. 프록시와 함께 쓰는 Docker 네트워크의 대역이다. 사설 주소 전체면 `uniquelocal` |
 | 0.3.0 | `MINTAGE_ADMIN_TOKEN` | | 쓰지 않는다. 되돌릴 일이 없다고 정한 뒤에 지운다 |
 
 `AUTH_SECRET` 과 `SECRET_ENCRYPTION_KEYS` 는 빠뜨렸을 때와 틀렸을 때가 다르다.
@@ -44,15 +44,16 @@
 
 | 파일 | 하는 일 |
 | --- | --- |
-| `compose.yaml` | 아래 서비스 넷. 환경 변수, 볼륨, 포트를 정한다. `up` 할 때마다 저장소 코드로 이미지를 빌드한다 |
+| `compose.yaml` | 아래 서비스 다섯. 환경 변수, 볼륨, 포트를 정한다. `up` 할 때마다 저장소 코드로 이미지를 빌드한다 |
 | `Dockerfile` | `node:24.21.0-bookworm-slim` 위에서 서버를 타입 제거로 그대로 실행하는 이미지. 웹 관리 화면(`apps/web`)은 빌드 단계에서 Vite 로 빌드해 `/app/web` 에 담는다 |
 | `docker/mintage-server` | 이미지의 명령. 텔레메트리 훅을 먼저 걸고 `apps/server/src/cli.ts` 를 부른다 |
 | `.env.example` | compose 가 채우는 키 목록. `.env` 로 복사해 값을 넣는다 |
-| `scripts/image-check.sh` | 0.1.0 의 표본을 옮기며 뜨는지 본다. CI 의 `image` 잡이 부른다. 위 파일을 고치면 돌린다 |
+| `scripts/image-check.sh` | 0.1.0 의 표본을 옮기며 뜨는지, 올리기 전 백업이 복원되는지 본다. CI 의 `image` 잡이 부른다. 위 파일을 고치면 돌린다 |
 
 | 서비스 | 하는 일 | DB 로그인 |
 | --- | --- | --- |
 | `postgres` | PostgreSQL 17. 볼륨 `pgdata`. 빈 볼륨으로 처음 뜰 때 `mintage_app` 로그인을 만든다 | |
+| `backup` | 이 버전의 마이그레이션을 처음 적용하기 전에 DB 를 볼륨 `backups` 에 백업한다(아래 「올리기 전 백업」). 마치면 끝난다 | `postgres` |
 | `migrate` | `mintage-server migrate`. 스키마를 올리고 0.1.0 의 SQLite 를 옮긴다. 마치면 끝난다 | `postgres`(슈퍼유저) |
 | `grant` | `mintage-server grant-app-login`. 로그인에 필요한 권한만 준다. 마치면 끝난다 | `postgres` |
 | `mintage` | 서버. 컨테이너 안의 포트는 0.1.0 과 같은 8080 이다 | `mintage_app` |
@@ -68,6 +69,26 @@
 - 서버는 DB 하나에 하나만 돈다. 두 번째는 60초를 기다리다 끝난다(`apps/server/src/server-lock.ts`).
 
 `.env` 는 compose 파일 안의 `${…}` 를 채우는 데만 쓰인다. 그 값은 `compose.yaml` 의 `environment:` 에 적은 키만 컨테이너로 간다. 이 밖에 컨테이너는 `Dockerfile` 의 `ENV` 가 정한 값을 받는다.
+
+## 올리기 전 백업
+
+`backup` 은 `migrate` 앞에서 돌고, 성공으로 끝나야 `migrate` 가 시작한다. compose 는 쓰던 서버를 내린 뒤에 이것을 돌리므로 백업과 마이그레이션 사이에 쌓이는 것이 없다. 사람이 쓰는 법(꺼내기, 되돌리기)은 사용자 문서 「업데이트 전 백업」 에 있다.
+
+| DB | 하는 일 |
+| --- | --- |
+| 비었다(새 설치, 0.1.0 에서 바로 올릴 때) | 아무것도 하지 않는다. 0.1.0 의 자료는 SQLite 파일에 있고 `migrate` 가 고치지 않는다 |
+| 0.2.x 다 | `before-0.3.0.dump` 로 백업하고 `pg_restore --list` 로 읽히는지 본다. 권한은 600 이다 |
+| 0.3.0 의 마이그레이션이 있다(`core.instance`) | 아무것도 하지 않는다. 0.2.x 로 되돌렸다가 다시 올릴 때도 그렇다 |
+
+- **남는 파일은 하나다.** 적용하기 전에 다시 돌면 지금의 DB 로 바꾼다. 백업은 됐는데 `migrate` 가 멈춰(형식이 틀린 키) 앞 버전으로 며칠 더 쓰다가 다시 올리는 경우가 있다. 처음 것을 남기면 그 며칠이 백업에 없다. 새 파일을 다 쓰고 읽어 본 뒤에 바꾸므로 백업이 실패하면 앞의 것이 남는다.
+- **DB 를 바꾸는 버전을 낼 때마다 `compose.yaml` 의 `file` 과 `state` 를 그 버전의 것으로 고친다.** 그대로 두면 새 마이그레이션 앞에서 「이미 적용」 으로 보고 지나간다. `scripts/image-check.sh` 와 사용자 문서의 파일 이름도 함께 고친다.
+- 0.2.x 의 `compose.yaml` 에는 `backup` 이 없다. 되돌리면 compose 가 `Found orphan containers` 경고를 내지만 그대로 뜨고, 볼륨도 남는다.
+
+## Komodo 로 올릴 때
+
+Stack 의 Ignore Services 에 `backup`, `migrate`, `grant` 를 모두 넣는다. 할 일을 마치면 끝나는 서비스라, 하나라도 빠지면 잘 떠 있어도 Stack 이 `unhealthy` 로 보인다. 0.3.0 에서 `backup` 이 새로 생겼으니 올리기 전에 더한다.
+
+배포한 뒤 `backup` 의 로그가 `백업했습니다` 로 끝났는지 본다. 볼륨 이름은 `<Stack 이름>_backups` 다.
 
 ## 서버에 두는 override 파일
 

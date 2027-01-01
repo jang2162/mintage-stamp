@@ -71,7 +71,7 @@
 | `POSTGRES_PASSWORD` | 필수 | 데이터베이스의 비밀번호 |
 | `MINTAGE_WORKERS` | `2` | 동시에 만드는 산출물 수, 1–8 |
 | `MINTAGE_PORT` | `8080` | 호스트에 여는 포트 |
-| `TRUST_PROXY` | 없음 | 리버스 프록시 뒤라면 필수. 프록시의 주소나 대역을 쉼표로 적으세요. 예: `172.16.0.0/12` |
+| `TRUST_PROXY` | 없음 | 리버스 프록시 뒤라면 필수. 프록시의 주소나 대역을 쉼표로 적으세요. 예: `172.16.0.0/12`. 사설 주소 전체면 `uniquelocal` |
 | `LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace` 가운데 하나 |
 | `LOG_FORMAT` | `json` | `json` 또는 `pretty` |
 

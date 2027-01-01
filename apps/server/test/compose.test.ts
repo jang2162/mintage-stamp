@@ -62,6 +62,15 @@ describe('compose.yaml', () => {
     expect(lines.join('\n')).toMatch(/PUBLIC_URL: .*필수/)
   })
 
+  it('backs up before it migrates, and stops there when the backup fails', () => {
+    const service = (name: string) => compose.match(new RegExp(`^  ${name}:\\n((?:    .*\\n|\\n)+)`, 'm'))![1]!
+    // 성공으로 끝나야만 넘어간다. 무엇을 하는지는 scripts/image-check.sh 가 본다.
+    expect(service('migrate')).toContain('    depends_on:\n      backup:\n        condition: service_completed_successfully\n')
+    // 판이 다르면 pg_dump 가 서버를 읽지 못한다.
+    expect(service('postgres')).toMatch(/^ {4}image: &postgres-image postgres:/m)
+    expect(service('backup')).toMatch(/^ {4}image: \*postgres-image$/m)
+  })
+
   it('builds the shared image in one service only', () => {
     expect(compose.match(/^ {4}build: /gm)).toHaveLength(1)
   })
