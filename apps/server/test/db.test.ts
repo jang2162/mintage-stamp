@@ -91,17 +91,33 @@ describe('server lock', () => {
 
   it('reports a lost connection as not held and takes the lock again', async () => {
     const target = await testDb()
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const lock = await lockServer(appPg(target))
-    try {
-      await superPool(target).query(
-        `SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND granted
+    const holders = async () => {
+      const { rows } = await superPool(target).query<{ pid: number }>(
+        `SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND granted
          AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
       )
-      await vi.waitFor(() => expect(lock.held).toBe(false), { interval: 10, timeout: 3_000 })
-      expect(errors).toHaveBeenCalled()
-      await vi.waitFor(() => expect(lock.held).toBe(true), { interval: 50, timeout: 10_000 })
+      return rows.map((r) => r.pid)
+    }
+    // 바로 다시 잡으므로 held 가 거짓인 때는 몇 밀리초뿐이다. 들여다보면 놓친다. 잃었다고 알리는 순간의 값을 적어 둔다.
+    const heldWhenLost: boolean[] = []
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation((...args) => {
+      if (args.join(' ').includes('서버 잠금의 DB 연결이 끊겼습니다')) heldWhenLost.push(lock.held)
+    })
+    const lock = await lockServer(appPg(target))
+    try {
+      const [before] = await holders()
+      await superPool(target).query('SELECT pg_terminate_backend($1)', [before])
+      await vi.waitFor(
+        async () => {
+          const now = await holders()
+          expect(now).toHaveLength(1)
+          expect(now).not.toEqual([before])
+          expect(lock.held).toBe(true)
+        },
+        { interval: 50, timeout: 10_000 },
+      )
+      expect(heldWhenLost).toEqual([false])
     } finally {
       await lock.release()
       vi.restoreAllMocks()
