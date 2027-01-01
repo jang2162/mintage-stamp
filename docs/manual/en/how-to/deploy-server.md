@@ -16,11 +16,12 @@ You need Docker with Compose 2.24.4 or later, Git, and an address that browsers 
    cp .env.example .env
    ```
 
-2. Fill in the four required values in `.env`. The [server settings](../configuration.md#server-settings) table explains each one.
+2. Fill in the five required values in `.env`. The [server settings](../configuration.md#server-settings) table explains each one.
 
    | Key | Value |
    | --- | --- |
    | `AUTH_SECRET` | A secret of 32 characters or more that signs sign-in cookies, such as the output of `openssl rand -base64 32`. Nobody signs in with it |
+   | `SECRET_ENCRYPTION_KEYS` | A key that encrypts the secrets of authenticator apps, such as the output of `echo "k1:$(openssl rand -base64 32)"` |
    | `PUBLIC_URL` | The address people open, such as `https://stamp.example.com` |
    | `DATA_HOST_DIR` | The host directory for images, such as `/srv/mintage-stamp` |
    | `POSTGRES_PASSWORD` | A database password, such as the output of `openssl rand -hex 24` |
@@ -37,6 +38,8 @@ You need Docker with Compose 2.24.4 or later, Git, and an address that browsers 
    sudo mkdir -p "$DATA_HOST_DIR"
    sudo chown 1000:1000 "$DATA_HOST_DIR"
    ```
+
+5. Save a copy of `.env` somewhere safe. [Keep the two secrets](#keep-the-two-secrets) explains what stops working without it.
 
 ## Start and check
 
@@ -77,11 +80,34 @@ A new server writes a link to its log. Until someone uses the link, every API re
 
 2. Open the link within 24 hours. Enter an organization name, a username and a password of 12 characters or more.
 
+3. Choose how people sign in. If the server is open to the internet, choose the second one.
+
+   | Choice | What it means |
+   | --- | --- |
+   | **비밀번호** (Password) | A password is enough. Each person can still add a second factor to their own account |
+   | **비밀번호와 2단계 인증** (Password and second factor) | Nobody can enter without an authenticator app or a passkey |
+
+4. If you chose the second one, add a passkey or an authenticator app. Then save the recovery codes. They are shown only once, and each one works once when you lose the device.
+
 Anyone who can read the log can use the link, so finish this step before you share access to the log. If the link has expired, create a new one. The old link stops working.
 
 ```bash
 docker compose exec mintage mintage-server setup key
 ```
+
+### Change how people sign in
+
+You can change the choice later, without a restart:
+
+```bash
+docker compose exec mintage mintage-server admin sign-in-policy password-and-second-factor
+```
+
+Use `password` to go back, or leave the value out to see the current choice. Running servers follow within 10 seconds. Tokens are not affected.
+
+When you require a second factor, everyone who signed in without one is signed out. The command lists the accounts that have none yet. Sign in to those accounts right away, because until then anyone who knows the password can add their own device.
+
+When you go back to `password`, accounts that have a second factor keep it.
 
 ### Forgotten password
 
@@ -90,6 +116,18 @@ Create a recovery link on the server. It works once, within 24 hours, and signs 
 ```bash
 docker compose exec mintage mintage-server admin reset-link <USERNAME>
 ```
+
+The link changes only the password. The account still asks for its second factor.
+
+### Lost authenticator app or passkey
+
+Sign in with a recovery code, then add the new device on the **계정 보안** (Account security) page. If the recovery codes are lost too, create a link that also removes the second factor:
+
+```bash
+docker compose exec mintage mintage-server admin reset-link <USERNAME> --reset-2fa
+```
+
+The authenticator app, recovery codes and passkeys of that account are removed when the link is used, not when it is created.
 
 ## Put it behind a reverse proxy
 
@@ -103,6 +141,8 @@ If the proxy is a container, use the range of the Docker network that both share
 ```bash
 docker network inspect <NETWORK> --format '{{(index .IPAM.Config 0).Subnet}}'
 ```
+
+The server starts without `TRUST_PROXY` and writes a warning that names it to its log.
 
 > [!WARNING]
 > Without `TRUST_PROXY`, all visitors look like one. After 10 wrong passwords from anyone, you cannot sign in from a new browser for 15 minutes. Browsers that signed in before keep working.
@@ -124,6 +164,27 @@ Issue tokens on the **토큰** (Tokens) page of the web admin. The value is show
 
 You can limit a token to one project that already exists. Only a token for all projects can create a project, which `mintage init` does when needed.
 
+## Keep the two secrets
+
+Nobody types these values, but sign-in depends on them. A database backup does not contain them.
+
+| Key | If you lose or change it | What keeps working |
+| --- | --- | --- |
+| `AUTH_SECRET` | Everyone is signed out and must sign in again | Passwords, authenticator apps, passkeys, recovery codes, tokens |
+| `SECRET_ENCRYPTION_KEYS` | Every code from an authenticator app is refused as wrong | Passwords, passkeys, recovery codes, tokens, people who are signed in |
+
+Keep a copy of `.env` in a different place from the database backup. Someone who has both can read the secrets of the authenticator apps.
+
+To change the encryption key, put the new one first and keep the old one after it. Give the new key a new name:
+
+```text
+SECRET_ENCRYPTION_KEYS=k2:<NEW_KEY>,k1:<OLD_KEY>
+```
+
+The old key is still needed for every authenticator app that was added with it. Remove it only after those people have selected **변경** (Change) for **인증 앱** (Authenticator app) on the **계정 보안** (Account security) page.
+
+If the key is lost, sign in with a passkey or a recovery code and add the authenticator app again on that page. Without either, use a [link that removes the second factor](#lost-authenticator-app-or-passkey).
+
 ## Update or change settings
 
 Get the new code, stop the server, then build and start again:
@@ -136,7 +197,7 @@ docker compose up -d --build --wait
 
 Run the last command after changing `.env` too. A running container keeps its old values.
 
-The server renders again only the outputs that the new version changes. Rendering that was cut off by the restart starts over on its own. If you change `AUTH_SECRET`, everyone must sign in to the web admin again. Tokens keep working.
+The server renders again only the outputs that the new version changes. Rendering that was cut off by the restart starts over on its own. Before you change `AUTH_SECRET` or `SECRET_ENCRYPTION_KEYS`, read [Keep the two secrets](#keep-the-two-secrets).
 
 The database password is fixed when the database volume is created. To change it later, see [Troubleshooting](../troubleshooting.md#password-authentication-failed).
 
@@ -153,16 +214,33 @@ Version 0.3.0 replaces the admin token with accounts. Projects, outputs and issu
 2. Add the new settings to `.env`. Keep `MINTAGE_ADMIN_TOKEN` and `MINTAGE_TRUST_PROXY` for now, because 0.2.x needs them if you go back.
 
    ```bash
-   printf '\nAUTH_SECRET=%s\n' "$(openssl rand -base64 32)" >> .env
-   printf 'TRUST_PROXY=%s\n' '172.16.0.0/12' >> .env
+   grep -q '^AUTH_SECRET=.' .env || printf '\nAUTH_SECRET=%s\n' "$(openssl rand -base64 32)" >> .env
+   grep -q '^SECRET_ENCRYPTION_KEYS=.' .env || printf '\nSECRET_ENCRYPTION_KEYS=k1:%s\n' "$(openssl rand -base64 32)" >> .env
+   grep -q '^TRUST_PROXY=.' .env || printf '\nTRUST_PROXY=%s\n' '172.16.0.0/12' >> .env
    ```
 
-   `172.16.0.0/12` covers most Docker networks. Check yours in [Put it behind a reverse proxy](#put-it-behind-a-reverse-proxy), and leave the line out if there is no proxy.
+   `172.16.0.0/12` covers most Docker networks. Check yours in [Put it behind a reverse proxy](#put-it-behind-a-reverse-proxy), and leave the line out if there is no proxy. A key that already has a value is skipped, so you can run the lines again. Save a copy of the new `.env`.
 
-3. Get the new code and start it:
+3. Get the new code and check the settings. The old server keeps running:
 
    ```bash
    git pull
+   docker compose run --rm --no-deps --build migrate config check
+   ```
+
+   Go on when the output says `설정 정상` (settings OK). The values of secrets are not shown.
+
+   | Output | What to do |
+   | --- | --- |
+   | `required variable <KEY> is missing a value` | That key is not in `.env`. Repeat step 2 |
+   | `설정 오류` (settings error) and the name of a key | The value has the wrong form. Correct it in `.env` |
+
+   > [!WARNING]
+   > Do not skip this check. With a value of the wrong form, the next step stops the old server and the new one does not start.
+
+4. Start the new version:
+
+   ```bash
    docker compose stop mintage
    docker compose up -d --build --wait
    docker compose logs migrate
@@ -170,19 +248,22 @@ Version 0.3.0 replaces the admin token with accounts. Projects, outputs and issu
 
    The log of `migrate` names the day the old admin token expires.
 
-4. Open the server's address. Enter the current admin token, then create your account. Everyone who was signed in must sign in again.
+5. Open the server's address. Enter the current admin token, [choose how people sign in](#create-your-account), then create your account. Everyone who was signed in must sign in again.
 
-5. Open **토큰** (Tokens). Issue a new token for every place that uses the admin token, and replace it there. The page shows when the old token was last used. Revoke it when nothing uses it.
+6. Open **토큰** (Tokens). Issue a new token for every place that uses the admin token, and replace it there. The page shows when the old token was last used. Revoke it when nothing uses it.
 
-6. When you are sure you will not go back, remove `MINTAGE_ADMIN_TOKEN` and `MINTAGE_TRUST_PROXY` from `.env`.
+7. When you are sure you will not go back, remove `MINTAGE_ADMIN_TOKEN` and `MINTAGE_TRUST_PROXY` from `.env`.
 
-To go back, check out the version you used before and start it. The data, the admin token and all issued tokens keep working, including tokens issued in 0.3.0. Your account is waiting when you upgrade again.
+To go back, check out the version you used before and start it. The data, the admin token and all issued tokens keep working, including tokens issued in 0.3.0. Your account and its second factor are waiting when you upgrade again. Leave the new keys in `.env`: 0.2.x ignores them, and the authenticator app needs the same key later.
 
 ```bash
 git checkout v0.2.2
 docker compose stop mintage
 docker compose up -d --build --wait
 ```
+
+> [!WARNING]
+> Version 0.2.x has no accounts. While it runs, anyone with the admin token can open the web admin, even if you required a second factor.
 
 ## Upgrade from 0.1.0
 
@@ -198,7 +279,7 @@ Version 0.1.0 kept everything in a SQLite file. Version 0.2.0 and later use Post
    sudo cp -a "$DATA_HOST_DIR" "<BACKUP_DIR>"
    ```
 
-2. Get the new code. Add `POSTGRES_PASSWORD`, `AUTH_SECRET` and, behind a proxy, `TRUST_PROXY` to `.env`, and rename `MINTAGE_PUBLIC_URL` to `PUBLIC_URL`. The old name is not read.
+2. Get the new code. Add `POSTGRES_PASSWORD`, `AUTH_SECRET`, `SECRET_ENCRYPTION_KEYS` and, behind a proxy, `TRUST_PROXY` to `.env`, and rename `MINTAGE_PUBLIC_URL` to `PUBLIC_URL`. The old name is not read.
 
 3. Check the data without changing anything:
 
@@ -226,7 +307,9 @@ docker compose exec -T postgres pg_dump -U postgres -Fc mintage > mintage.dump
 sudo cp -a "$DATA_HOST_DIR" "<BACKUP_DIR>"
 ```
 
-To restore on a new server, put the images back into `DATA_HOST_DIR`, owned by user 1000. A dump does not contain database roles, so create them before you load it:
+Keep a copy of `.env` too, in [a different place](#keep-the-two-secrets).
+
+To restore on a new server, use the same `SECRET_ENCRYPTION_KEYS` and put the images back into `DATA_HOST_DIR`, owned by user 1000. A dump does not contain database roles, so create them before you load it:
 
 ```bash
 docker compose up -d --wait postgres

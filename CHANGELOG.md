@@ -8,14 +8,18 @@ People now sign in to the web admin with an account instead of the admin token. 
 
 Follow [Upgrade from 0.2.x](https://github.com/jang2162/mintage-stamp/blob/v0.3.0/docs/manual/en/how-to/deploy-server.md#upgrade-from-02x). You can go back to 0.2.x without losing data.
 
-- Add `AUTH_SECRET` to `.env`. Behind a reverse proxy, add `TRUST_PROXY` too.
-- Open the server's address, enter the current admin token and create your account.
+- Add `AUTH_SECRET` and `SECRET_ENCRYPTION_KEYS` to `.env`. Behind a reverse proxy, add `TRUST_PROXY` too. Keep a copy of both keys.
+- Check the settings with `docker compose run --rm --no-deps --build migrate config check` before you stop the old server.
+- Open the server's address, enter the current admin token, choose how people sign in and create your account.
 - The value of `MINTAGE_ADMIN_TOKEN` keeps working as a token for 90 days after the upgrade. Replace it with new tokens before then.
 
 ### Added
 
 - Accounts with a username and a password. A new server writes a setup link to its log, which works once within 24 hours.
-- `mintage-server setup key` creates a new setup link. `mintage-server admin` creates, lists and recovers accounts.
+- A second factor: an authenticator app or a passkey, with recovery codes. You choose during the setup whether everyone must have one, and change it later with `mintage-server admin sign-in-policy`.
+- The **계정 보안** (Account security) page, for your authenticator app, recovery codes and passkeys.
+- Signing in with a passkey instead of a password.
+- `mintage-server setup key` creates a new setup link. `mintage-server admin` creates, lists and recovers accounts. `admin reset-link --reset-2fa` also removes a lost second factor.
 - Tokens with the `admin` scope, for custom presets, fonts and deleting projects.
 - The **토큰** (Tokens) page shows when the old admin token expires and when it was last used.
 

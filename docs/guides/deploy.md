@@ -10,11 +10,23 @@
 | --- | --- | --- | --- |
 | 0.2.0 | `MINTAGE_PUBLIC_URL` | `PUBLIC_URL` | 이름을 바꾼다. 값은 그대로다 |
 | 0.2.0 | | `POSTGRES_PASSWORD` | 새로 더한다(비밀). 예: `openssl rand -hex 24` |
-| 0.3.0 | | `AUTH_SECRET` | 새로 더한다(비밀). 예: `openssl rand -base64 32`. 없으면 compose 가 아무것도 바꾸지 않고 멈춘다 |
+| 0.3.0 | | `AUTH_SECRET` | 새로 더한다(비밀). 만들기: `openssl rand -base64 32` |
+| 0.3.0 | | `SECRET_ENCRYPTION_KEYS` | 새로 더한다(비밀). 만들기: `echo "k1:$(openssl rand -base64 32)"`. `k1:` 까지가 값이다. 잃으면 등록한 인증 앱을 쓸 수 없으니 사본을 둔다 |
 | 0.3.0 | `MINTAGE_TRUST_PROXY` | `TRUST_PROXY` | `1` 대신 프록시의 주소나 대역을 적는다. 프록시와 함께 쓰는 Docker 네트워크의 대역이다 |
 | 0.3.0 | `MINTAGE_ADMIN_TOKEN` | | 쓰지 않는다. 되돌릴 일이 없다고 정한 뒤에 지운다 |
 
-되돌릴 때는 옛 이름을 다시 적는다. 0.1.0 은 `PUBLIC_URL` 을 읽지 않고, 0.2.x 는 `MINTAGE_ADMIN_TOKEN` 이 없으면 뜨지 않는다.
+`AUTH_SECRET` 과 `SECRET_ENCRYPTION_KEYS` 는 빠뜨렸을 때와 틀렸을 때가 다르다.
+
+| `.env` 의 값 | 멈추는 곳과 글 | 쓰던 서버 |
+| --- | --- | --- |
+| 없거나 비었다 | compose. `required variable SECRET_ENCRYPTION_KEYS is missing a value: SECRET_ENCRYPTION_KEYS is required. …` | 그대로 돈다. `stop` 도 같은 글로 멈춘다 |
+| 형식이 틀렸다 | `migrate` 의 로그. `설정 오류 1건:` 과 `SECRET_ENCRYPTION_KEYS: 1번째 키가 …` | **내려가 있다.** compose 는 값의 형식을 보지 않아 옛 컨테이너를 먼저 내린다 |
+
+그래서 내리기 전에 `docker compose run --rm --no-deps --build migrate config check` 로 본다. 쓰던 서버를 건드리지 않고, 비밀 값은 `****` 로 나온다. Komodo 처럼 compose 를 대신 부르는 도구에는 이 단계가 없으니 서버의 셸에서 한 번 돌리고 배포한다.
+
+`TRUST_PROXY` 는 없어도 뜨고 경고만 남긴다(아래 「프록시 뒤에서 걸리는 조건」). 두 키를 잃거나 바꾸면 무엇이 안 되는지와 키를 바꾸는 순서는 사용자 문서 「비밀 키 두 개 지키기」 에 있다.
+
+되돌릴 때는 옛 이름을 다시 적는다. 새로 더한 두 키는 지우지 않는다. 다시 올릴 때 다른 키면 인증 앱의 코드가 모두 거부된다. 0.1.0 은 `PUBLIC_URL` 을 읽지 않고, 0.2.x 는 `MINTAGE_ADMIN_TOKEN` 이 없으면 뜨지 않는다.
 
 0.3.0 에서 이름이 없어진 둘은 `.env` 에 남아 있어도 뜬다. compose 가 컨테이너에 넘겨 서버가 로그로 알린다. 0.2.x 로 되돌릴 때 `.env` 를 고치지 않게 하려는 것이라 `config.ts` 의 `RENAMED` 가 아니라 `RETIRED` 에 적는다.
 
@@ -22,6 +34,8 @@
 
 - `migrate` 가 0.2.x 의 관리자 토큰을 90일 만료로 한 번 옮긴다. 환경 변수가 아니라 0.2.x 가 DB(`meta`)에 적어 둔 해시를 읽는다. 다시 올려도 만료일은 늘지 않는다(`apps/server/src/repo/previous-admin-token.ts`).
 - 쓰던 서버인지는 `public` 에 테이블이 있는지로 가른다. 0.1.0 에서 바로 올리면 그때는 비어 있어 `migrate` 가 SQLite 를 옮긴 뒤 따로 표시한다. 표시가 없으면 계정을 만들 때까지 CLI 의 토큰이 모두 401 이다.
+- 첫 설정에서 로그인 방식(비밀번호, 비밀번호와 2단계 인증)을 고른다. 인터넷에 열린 서버는 뒤의 것을 고른다. 잘못 골랐으면 `mintage-server admin sign-in-policy` 로 바꾼다. 서버를 다시 띄우지 않는다.
+- 0.2.x 로 되돌리면 그동안 웹은 관리자 토큰 하나로 열린다. 2단계 인증은 계정에 걸린 것이라 계정이 없는 버전을 지키지 못한다.
 - 이 버전은 `public` 의 테이블을 바꾸지 않는다. 더하면 0.2.x 의 `migrate` 가 모르는 마이그레이션을 보고 멈춰 되돌릴 수 없다.
 - 설정 키와 복구 키는 표준 출력에만 나간다. 로거를 거치게 바꾸지 않는다. 로그를 모으는 곳과 트레이스에 키가 남는다.
 - 의존성을 설치하는 단계는 `.pnpmfile.cjs` 도 함께 복사한다. 없으면 잠금 파일의 해시와 달라 설치가 실패한다.

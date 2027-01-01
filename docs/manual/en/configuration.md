@@ -64,6 +64,7 @@ Set these in `.env` next to `compose.yaml`. Run `docker compose up -d --build --
 | Key | Default | Description |
 | --- | --- | --- |
 | `AUTH_SECRET` | required | Signs sign-in cookies, 32 characters or more. Keep it secret. Changing it signs everyone out |
+| `SECRET_ENCRYPTION_KEYS` | required | Encrypts the secrets of authenticator apps. A list of `name:key` separated by commas, where each key is 32 bytes in base64. The first one encrypts, and the others still decrypt. [Keep a copy](how-to/deploy-server.md#keep-the-two-secrets) |
 | `PUBLIC_URL` | required | Address that people and agents use. It must match the browser's address exactly. |
 | `DATA_HOST_DIR` | required | Host directory for images. The database is in the Docker volume `pgdata` |
 | `POSTGRES_PASSWORD` | required | Password of the database |

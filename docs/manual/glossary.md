@@ -21,5 +21,9 @@ Use one name for one thing in every document. Screen names follow the web admin,
 | admin token | 관리자 토큰 | The operator's token up to 0.2.x, `MINTAGE_ADMIN_TOKEN` |
 | setup link | 설정 링크 | The link in a new server's log that creates the first account |
 | recovery link | 복구 링크 | The link that sets a new password |
+| second factor | 2단계 인증 | What a person proves after the password: an authenticator app or a passkey |
+| authenticator app | 인증 앱 | The app that shows a 6-digit code |
+| passkey | 패스키 | A device that signs a person in with a fingerprint, a face or a PIN |
+| recovery code | 복구 코드 | A code that replaces the second factor once |
 | web admin | 웹 관리 화면 | The screens at the server's address |
 | repository | 저장소 | The Git repository that holds `mintage.json` |

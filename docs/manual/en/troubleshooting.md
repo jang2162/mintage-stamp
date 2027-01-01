@@ -51,6 +51,16 @@ Find an error message, its cause and the fix. This page is for people using the 
 - **Cause:** 10 wrong passwords in 15 minutes. Behind a proxy without `TRUST_PROXY`, all visitors count as one.
 - **Fix:** wait 15 minutes, or use a browser that signed in before. Behind a proxy, set `TRUST_PROXY`. A [recovery link](how-to/deploy-server.md#forgotten-password) also works while sign-in is blocked.
 
+### Every code from the authenticator app is refused
+
+- **Cause:** the clock of the phone is wrong, or the server's `SECRET_ENCRYPTION_KEYS` was changed or lost. In the second case the log says `저장된 인증 앱의 비밀값을 읽지 못했습니다`.
+- **Fix:** turn on automatic time on the phone. If the key changed, [put the old key back after the new one](how-to/deploy-server.md#keep-the-two-secrets). Until then, sign in with a passkey or a recovery code.
+
+### The passkey does not work after the address changed
+
+- **Cause:** a passkey belongs to the host name in `PUBLIC_URL`.
+- **Fix:** sign in with the authenticator app or a recovery code, then add a new passkey on the **계정 보안** (Account security) page.
+
 ### The setup link has expired
 
 - **Cause:** a link works once, within 24 hours. A restart of the server also replaces it.
@@ -83,10 +93,15 @@ Find an error message, its cause and the fix. This page is for people using the 
 - **Cause:** a 0.1.0 server ran again after the upgrade, or the database volume was lost. The server does not guess which data is right.
 - **Fix:** follow the choices in the message. Back up both the database and the data directory first.
 
-### `AUTH_SECRET is required`
+### `required variable AUTH_SECRET is missing a value`
 
-- **Cause:** version 0.3.0 needs a setting that is not in `.env` yet.
+- **Cause:** version 0.3.0 needs `AUTH_SECRET` and `SECRET_ENCRYPTION_KEYS`, and `.env` does not have them yet. Compose stops before it changes anything, so a server that was running keeps running.
 - **Fix:** follow [Upgrade from 0.2.x](how-to/deploy-server.md#upgrade-from-02x).
+
+### `migrate` stops with `설정 오류`
+
+- **Cause:** a value in `.env` has the wrong form. The lines after the message name the key, such as `SECRET_ENCRYPTION_KEYS: 1번째 키가 …`. The server stays down until it is corrected.
+- **Fix:** correct the value, check it with `docker compose run --rm --no-deps migrate config check`, then start again.
 
 ### The CLI or an agent fails with `이전 관리자 토큰이 만료되었습니다`
 
