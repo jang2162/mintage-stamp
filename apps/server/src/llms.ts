@@ -56,10 +56,12 @@ CLI 는 커밋하지 않는다. 받은 파일과 \`mintage-lock.json\` 은 사�
 - \`GET /api/v1/health\`: 인증 없음. \`{ ok, version, api, core, renderer, orgPaths }\`. \`orgPaths: true\` 면 위의 조직 주소를 받는 서버다.
 - \`POST /api/auth/setup/check\`: 사람의 초기 설정. 본문 \`{ "key" }\`. 서버 로그의 설정 키가 맞으면 200.
 - \`POST /api/auth/setup\`: 사람의 초기 설정. 조직 이름과 첫 관리자 계정을 만들고 로그인한다. 한 번만 된다.
-- \`POST /api/auth/sign-in\`: 사람의 로그인. 본문 \`{ "login", "password" }\`. 200 과 쿠키. 틀리면 401, 너무 많이 틀리면 429 와 \`Retry-After\`.
+- \`POST /api/auth/sign-in\`: 사람의 로그인. 본문 \`{ "login", "password" }\`. 200 과 쿠키. 틀리면 401, 너무 많이 틀리면 429 와 \`Retry-After\`. 200 이어도 \`status\` 가 \`signed_in\` 이 아니면 2단계 인증이 남은 것이고 로그인하지 않았다.
+- \`POST /api/auth/sign-in/second-factor\`, \`POST /api/auth/passkeys/sign-in/options\`, \`POST /api/auth/passkeys/sign-in\`: 사람의 2단계 인증과 패스키 로그인. 화면에서만 쓴다.
 - \`POST /api/auth/sign-out\`: 로그아웃. 204.
 - \`GET /api/auth/session\`: 쿠키. 로그인한 사람 \`{ user, expiresAt }\`. 로그인하지 않았으면 401.
 - \`POST /api/auth/change-password\`: 쿠키. 본문 \`{ "currentPassword", "newPassword" }\`. 다른 브라우저의 로그인이 모두 끊긴다. 204.
+- \`GET /api/auth/security\`, \`POST /api/auth/confirm\`, \`POST /api/auth/totp/setup\`, \`POST /api/auth/totp\`, \`POST /api/auth/totp/remove\`, \`POST /api/auth/passkeys/options\`, \`POST /api/auth/passkeys\`, \`POST /api/auth/passkeys/remove\`, \`POST /api/auth/recovery-codes\`: 쿠키. 로그인한 사람의 인증 앱, 패스키, 복구 코드. 화면에서만 쓴다.
 - \`POST /api/auth/recover/check\`: 복구 링크의 키를 확인한다. 본문 \`{ "key" }\`.
 - \`POST /api/auth/recover\`: 복구 링크로 비밀번호를 새로 정한다. 본문 \`{ "key", "password" }\`. 204.
 - \`GET /api/v1/tokens\`: admin, 모든 프로젝트. 폐기하지 않은 토큰 목록 \`[{ id, name, scope, project, createdAt, lastUsedAt, expiresAt }]\`(해시·평문은 없다). \`expiresAt\` 은 0.2.x 의 관리자 토큰(\`id\` 가 \`previous-admin-token\`)에만 있고 나머지는 null 이다. \`project\` 가 null 이면 모든 프로젝트 토큰, \`lastUsedAt\` 은 인증을 통과한 마지막 시각(분 단위로 갱신, 쓴 적이 없으면 null).

@@ -11,6 +11,7 @@
 | `LOG_FORMAT` | 아니오 | `json` | 아니오 | 아니오 | 로그 형식(json 또는 pretty). |
 | `TELEMETRY_DISABLED` | 아니오 | `false` | 아니오 | 아니오 | true면 익명 사용 통계 전송을 끈다. |
 | `AUTH_SECRET` | 예 | - | 예 | 아니오 | 로그인 쿠키에 서명하는 비밀 키(32글자 이상). 로그인에 쓰는 값이 아니다. 바꾸면 모두 다시 로그인한다. 만들기: `openssl rand -base64 32` |
+| `SECRET_ENCRYPTION_KEYS` | 예 | - | 예 | 아니오 | DB에 저장하는 비밀값을 암호화하는 키 목록(`id:base64 32바이트`, 쉼표 구분, 첫 키로 암호화). 키 만들기: `echo "k1:$(openssl rand -base64 32)"` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | 아니오 | - | 아니오 | 아니오 | OTLP 수집기 주소. 비우면 트레이스를 내보내지 않는다. |
 | `OTEL_SERVICE_NAME` | 아니오 | - | 아니오 | 아니오 | 트레이스에 표시할 서비스 이름. |
 | `DATABASE_URL` | 예 | - | 예 | 아니오 | PostgreSQL 접속 URL. 비밀번호를 담는다. |

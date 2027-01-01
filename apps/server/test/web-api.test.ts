@@ -20,7 +20,7 @@ import * as fontsRepoTx from '../src/repo/fonts.ts'
 import * as outputsTx from '../src/repo/outputs.ts'
 import { JobQueue } from '../src/worker.ts'
 import { onDb, rows, serverDb } from './pg.ts'
-import { SECRET } from './env.ts'
+import { SECRETS } from './env.ts'
 const fontsRepo = onDb(fontsRepoTx)
 const outputs = onDb(outputsTx)
 
@@ -39,7 +39,7 @@ const GENERATED = new TextEncoder().encode('generated-bytes')
 const TEMPLATE = JSON.parse(readFileSync(new URL('../../../packages/core/src/template/builtin/og-basic.json', import.meta.url), 'utf8'))
 
 async function setup() {
-  const config = loadConfig({ AUTH_SECRET: SECRET, PUBLIC_URL: 'https://stamp.example.com' })
+  const config = loadConfig({ ...SECRETS, PUBLIC_URL: 'https://stamp.example.com' })
   const db = await serverDb({ admin: ADMIN })
   const blobs = new BlobStorage(mkdtempSync(join(tmpdir(), 'mintage-web-api-')))
   const queue = new JobQueue({

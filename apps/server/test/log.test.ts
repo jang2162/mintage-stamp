@@ -7,7 +7,7 @@ import { createLogger } from '@sillplate/telemetry'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { log, useLogger } from '../src/log.ts'
 import { superPool, testDb } from './pg.ts'
-import { SECRET } from './env.ts'
+import { SECRET, SECRETS } from './env.ts'
 
 const SERVER = join(import.meta.dirname, '..')
 
@@ -80,7 +80,7 @@ describe('a server that cannot reach its database', () => {
         cwd: SERVER,
         env: {
           PATH: process.env.PATH,
-          AUTH_SECRET: SECRET,
+          ...SECRETS,
           PUBLIC_URL: 'https://stamp.example.com',
           MINTAGE_DATA_DIR: mkdtempSync(join(tmpdir(), 'mintage-log-')),
           DATABASE_URL: databaseUrl,

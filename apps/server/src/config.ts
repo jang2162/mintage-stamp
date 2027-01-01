@@ -1,7 +1,7 @@
 import { authConfig } from '@sillplate/auth/config'
 import type { AuthValues } from '@sillplate/auth/config'
-import { checkConfig, ConfigError, coreBase, env, mergeFragments, publicConfig } from '@sillplate/config'
-import type { CheckResult, ConfigFragment, CoreBaseValues } from '@sillplate/config'
+import { checkConfig, ConfigError, coreBase, encryptionConfig, env, mergeFragments, publicConfig } from '@sillplate/config'
+import type { CheckResult, ConfigFragment, CoreBaseValues, EncryptionValues } from '@sillplate/config'
 import { dbConfig } from '@sillplate/db'
 import type { DbValues } from '@sillplate/db'
 import { telemetryConfig } from '@sillplate/telemetry/config'
@@ -23,6 +23,8 @@ export type Config = {
   log: { level: string; format: 'json' | 'pretty' }
   /** `createAuth` 가 그대로 받는 것. */
   auth: Pick<CoreBaseValues, 'PUBLIC_URL' | 'DEPLOYMENT_MODE' | 'TRUST_PROXY'> & AuthValues
+  /** `SECRET_ENCRYPTION_KEYS`. 인증 앱의 비밀값을 암호화해 저장한다. */
+  encryptionKeys: string
 }
 
 type Env = Record<string, string | undefined>
@@ -45,7 +47,7 @@ const serviceConfig = z.object({
   }),
 })
 
-const appFragments: ConfigFragment[] = [coreBase, authConfig, telemetryConfig]
+const appFragments: ConfigFragment[] = [coreBase, authConfig, encryptionConfig, telemetryConfig]
 const allFragments: ConfigFragment[] = [...appFragments, dbConfig]
 export const schema: ConfigFragment = mergeFragments(allFragments, serviceConfig)
 
@@ -68,7 +70,7 @@ export function check(source: Env, opts: { database: boolean } = { database: fal
   return { ok: false, issues: [...extra, ...(result.ok ? [] : result.issues)], warnings: result.warnings }
 }
 
-type Values = z.output<typeof serviceConfig> & CoreBaseValues & AuthValues
+type Values = z.output<typeof serviceConfig> & CoreBaseValues & AuthValues & EncryptionValues
 
 export function loadConfig(source: Env, onWarning: (message: string) => void = () => undefined): Config {
   const result = check(source)
@@ -86,6 +88,7 @@ export function loadConfig(source: Env, onWarning: (message: string) => void = (
     publicValues: publicConfig(result.values, schema),
     log: { level: v.LOG_LEVEL, format: v.LOG_FORMAT },
     auth: { PUBLIC_URL: v.PUBLIC_URL, DEPLOYMENT_MODE: v.DEPLOYMENT_MODE, TRUST_PROXY: v.TRUST_PROXY, AUTH_SECRET: v.AUTH_SECRET },
+    encryptionKeys: v.SECRET_ENCRYPTION_KEYS,
     ...(v.MINTAGE_WEB_DIR ? { webDir: v.MINTAGE_WEB_DIR } : {}),
   }
 }

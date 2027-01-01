@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { runCli } from '../src/cli.ts'
 import { RETIRED, schema } from '../src/config.ts'
 import { superPool, testDb } from './pg.ts'
-import { SECRET } from './env.ts'
+import { SECRETS } from './env.ts'
 
 const ROOT = join(import.meta.dirname, '../../..')
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8')
@@ -27,7 +27,7 @@ describe('compose.yaml', () => {
   it('every value it takes is in .env.example or has a default', () => {
     const example = read('.env.example')
     const required = new Set([...compose.matchAll(/\$\{([A-Z0-9_]+):\?/g)].map((m) => m[1]!))
-    expect([...required].sort()).toEqual(['AUTH_SECRET', 'DATA_HOST_DIR', 'POSTGRES_PASSWORD', 'PUBLIC_URL'])
+    expect([...required].sort()).toEqual(['AUTH_SECRET', 'DATA_HOST_DIR', 'POSTGRES_PASSWORD', 'PUBLIC_URL', 'SECRET_ENCRYPTION_KEYS'])
     for (const name of required) expect(example, name).toContain(name)
   })
 
@@ -56,7 +56,7 @@ describe('compose.yaml', () => {
 
   it('migrate names PUBLIC_URL when it is empty', async () => {
     const lines: string[] = []
-    const env = { PUBLIC_URL: '', AUTH_SECRET: SECRET, DATABASE_URL: 'postgres://x@127.0.0.1:1/x' }
+    const env = { PUBLIC_URL: '', ...SECRETS, DATABASE_URL: 'postgres://x@127.0.0.1:1/x' }
     const code = await runCli(['migrate'], env, { out: (l) => void lines.push(l), err: (l) => void lines.push(l) })
     expect(code).toBe(1)
     expect(lines.join('\n')).toMatch(/PUBLIC_URL: .*필수/)
@@ -68,7 +68,7 @@ describe('compose.yaml', () => {
 })
 
 describe('grant-app-login', () => {
-  const env = (url: string) => ({ PUBLIC_URL: 'http://localhost', AUTH_SECRET: SECRET, DATABASE_URL: url })
+  const env = (url: string) => ({ PUBLIC_URL: 'http://localhost', ...SECRETS, DATABASE_URL: url })
   const run = async (args: string[], url: string) => {
     const lines: string[] = []
     const code = await runCli(args, env(url), { out: (l) => void lines.push(l), err: (l) => void lines.push(l) })

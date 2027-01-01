@@ -3,9 +3,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { loadConfig } from '../src/config.ts'
 import { bareApp } from './bare-app.ts'
 import { rows, serverDb } from './pg.ts'
-import { SECRET } from './env.ts'
+import { SECRETS } from './env.ts'
 
-const config = loadConfig({ AUTH_SECRET: SECRET, PUBLIC_URL: 'https://stamp.example.com' })
+const config = loadConfig({ ...SECRETS, PUBLIC_URL: 'https://stamp.example.com' })
 
 describe('GET /api/v1/health', () => {
   it('health is public and reports api level', async () => {

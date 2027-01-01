@@ -9,6 +9,7 @@ cd "$(dirname "$0")/.."
 
 export COMPOSE_PROJECT_NAME=mintage-image-check
 export AUTH_SECRET=fixture-cookie-secret-0123456789abcdef
+export SECRET_ENCRYPTION_KEYS=k1:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
 export MINTAGE_PORT="${MINTAGE_PORT:-18473}"
 export PUBLIC_URL="http://127.0.0.1:$MINTAGE_PORT"
 # 주소에 그대로 넣으면 깨지는 글자를 일부러 쓴다.

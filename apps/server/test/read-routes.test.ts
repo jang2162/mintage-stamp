@@ -13,7 +13,7 @@ import * as reconcileModule from '../src/reconcile.ts'
 import * as outputsTx from '../src/repo/outputs.ts'
 import { JobQueue } from '../src/worker.ts'
 import { onDb, serverDb } from './pg.ts'
-import { SECRET } from './env.ts'
+import { SECRETS } from './env.ts'
 const outputs = onDb(outputsTx)
 const { loadProjectTemplates, sourceIndex } = onDb(reconcileModule)
 
@@ -27,7 +27,7 @@ const PNG = fixture('images/logo.png')
 const GENERATED = new TextEncoder().encode('generated-bytes')
 
 async function setup() {
-  const config = loadConfig({ AUTH_SECRET: SECRET, PUBLIC_URL: 'https://stamp.example.com' })
+  const config = loadConfig({ ...SECRETS, PUBLIC_URL: 'https://stamp.example.com' })
   const db = await serverDb({ admin: ADMIN })
   const blobs = new BlobStorage(mkdtempSync(join(tmpdir(), 'mintage-read-')))
   const queue = new JobQueue({

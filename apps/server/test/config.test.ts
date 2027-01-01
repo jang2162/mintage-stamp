@@ -5,17 +5,18 @@ import { formatConfigCheck } from '@sillplate/config'
 import { describe, expect, it } from 'vitest'
 import { check, ConfigError, loadConfig, schema } from '../src/config.ts'
 import { configFiles } from '../src/config-files.ts'
-import { SECRET } from './env.ts'
+import { SECRET, SECRETS } from './env.ts'
 
 const base = {
-  AUTH_SECRET: SECRET,
+  ...SECRETS,
   PUBLIC_URL: 'https://stamp.example.com',
 }
 
 describe('loadConfig', () => {
-  it('requires the cookie secret and the public url', () => {
-    expect(() => loadConfig({ PUBLIC_URL: base.PUBLIC_URL })).toThrow(/AUTH_SECRET/)
-    expect(() => loadConfig({ AUTH_SECRET: SECRET })).toThrow(/PUBLIC_URL/)
+  it('requires the two secrets and the public url', () => {
+    for (const name of ['AUTH_SECRET', 'SECRET_ENCRYPTION_KEYS', 'PUBLIC_URL']) {
+      expect(() => loadConfig({ ...base, [name]: '' }), name).toThrow(new RegExp(name))
+    }
     expect(() => loadConfig({})).toThrow(ConfigError)
   })
 
@@ -43,6 +44,7 @@ describe('loadConfig', () => {
       publicValues: { deploymentMode: 'selfhost', publicUrl: 'https://stamp.example.com' },
       log: { level: 'info', format: 'json' },
       auth: { PUBLIC_URL: 'https://stamp.example.com', DEPLOYMENT_MODE: 'selfhost', TRUST_PROXY: undefined, AUTH_SECRET: SECRET },
+      encryptionKeys: SECRETS.SECRET_ENCRYPTION_KEYS,
     })
   })
 
@@ -84,7 +86,7 @@ describe('loadConfig', () => {
   })
 
   it('refuses a renamed variable and names the new one, together with every other problem', () => {
-    const old = { AUTH_SECRET: SECRET, MINTAGE_PUBLIC_URL: 'https://a.example' }
+    const old = { ...SECRETS, MINTAGE_PUBLIC_URL: 'https://a.example' }
     expect(() => loadConfig(old)).toThrow('MINTAGE_PUBLIC_URL의 이름이 PUBLIC_URL로 변경됐습니다')
     // 새 이름이 함께 있어도 멈춘다. 둘 가운데 무엇을 쓰는지 짐작하게 두지 않는다.
     expect(() => loadConfig({ ...base, ...old })).toThrow('MINTAGE_PUBLIC_URL의 이름이 PUBLIC_URL로 변경됐습니다')
@@ -101,7 +103,8 @@ describe('loadConfig', () => {
     expect(run).not.toThrow(new RegExp(token))
     const shown = formatConfigCheck(check(base), schema).text
     expect(shown).toContain('AUTH_SECRET=****')
-    expect(shown).not.toContain(SECRET)
+    expect(shown).toContain('SECRET_ENCRYPTION_KEYS=****')
+    for (const secret of Object.values(SECRETS)) expect(shown).not.toContain(secret)
   })
 
   it('refuses cloud mode', () => {
@@ -111,7 +114,8 @@ describe('loadConfig', () => {
   it('reads the secret from a file', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'mintage-config-')), 'token')
     writeFileSync(file, `${SECRET}\n`)
-    expect(loadConfig({ PUBLIC_URL: 'http://localhost', AUTH_SECRET_FILE: file }).auth.AUTH_SECRET).toBe(SECRET)
+    const { AUTH_SECRET: _, ...rest } = base
+    expect(loadConfig({ ...rest, AUTH_SECRET_FILE: file }).auth.AUTH_SECRET).toBe(SECRET)
   })
 
   it('generated settings files are up to date', () => {

@@ -10,7 +10,7 @@ import { BlobStorage } from '../src/blobs.ts'
 import { loadConfig } from '../src/config.ts'
 import { JobQueue } from '../src/worker.ts'
 import { rows, serverDb } from './pg.ts'
-import { SECRET } from './env.ts'
+import { SECRETS } from './env.ts'
 
 const FIXTURES = new URL('../../../packages/core/test/fixtures/', import.meta.url)
 const fixture = (path: string): Uint8Array<ArrayBuffer> => new Uint8Array(readFileSync(new URL(path, FIXTURES)))
@@ -21,7 +21,7 @@ const B = 'proj-b'
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
 
 async function setup() {
-  const config = loadConfig({ AUTH_SECRET: SECRET, PUBLIC_URL: 'https://stamp.example.com' })
+  const config = loadConfig({ ...SECRETS, PUBLIC_URL: 'https://stamp.example.com' })
   const db = await serverDb({ admin: ADMIN })
   const blobs = new BlobStorage(mkdtempSync(join(tmpdir(), 'mintage-tokens-')))
   const queue = new JobQueue({

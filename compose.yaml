@@ -10,9 +10,10 @@ x-image: &image
   image: mintage-stamp:local
   pull_policy: never
 
-# AUTH_SECRET 은 로그인 쿠키에 서명한다. 로그인에 쓰는 값이 아니다.
+# AUTH_SECRET 은 로그인 쿠키에 서명하고, SECRET_ENCRYPTION_KEYS 는 인증 앱의 비밀값을 암호화한다. 둘 다 로그인에 쓰는 값이 아니다.
 x-env: &env
   AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET is required. Create one with openssl rand -base64 32}
+  SECRET_ENCRYPTION_KEYS: ${SECRET_ENCRYPTION_KEYS:?SECRET_ENCRYPTION_KEYS is required. .env.example shows how to create one}
   PUBLIC_URL: ${PUBLIC_URL:?PUBLIC_URL is required. MINTAGE_PUBLIC_URL was renamed to PUBLIC_URL}
   MINTAGE_WORKERS: ${MINTAGE_WORKERS:-2}
   TRUST_PROXY: ${TRUST_PROXY:-}

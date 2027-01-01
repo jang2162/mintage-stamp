@@ -17,7 +17,7 @@ import { createLogin } from '../src/login.ts'
 import { start } from '../src/main.ts'
 import { migrate } from '../src/pg/migrate.ts'
 import { JobQueue } from '../src/worker.ts'
-import { SECRET } from './env.ts'
+import { SECRETS } from './env.ts'
 import { fixtureDir } from './fixture-data.ts'
 import { ownerPg, rows, serverDb, testDb } from './pg.ts'
 
@@ -52,7 +52,7 @@ function browser(app: ReturnType<typeof createApp>) {
 
 /** admin 을 주면 0.2.x 에서 막 올린 서버, 아니면 새로 설치한 서버다. */
 async function setup(opts: { admin?: string } = {}) {
-  const config = loadConfig({ AUTH_SECRET: SECRET, PUBLIC_URL: SELF })
+  const config = loadConfig({ ...SECRETS, PUBLIC_URL: SELF })
   const db = await serverDb(opts)
   const queue = new JobQueue({ db, blobs: new BlobStorage('/nonexistent'), concurrency: 1, generate: async () => [] })
   const auth = createLogin(config, db.pg)
@@ -275,7 +275,7 @@ describe('a server that came straight from 0.1.0', () => {
     expect(again.join('\n')).not.toContain('MINTAGE_ADMIN_TOKEN')
 
     const printed: string[] = []
-    const env = { AUTH_SECRET: SECRET, PUBLIC_URL: SELF, MINTAGE_DATA_DIR: dataDir, DATABASE_URL: target.ownerUrl }
+    const env = { ...SECRETS, PUBLIC_URL: SELF, MINTAGE_DATA_DIR: dataDir, DATABASE_URL: target.ownerUrl }
     const server = await start(env, { port: 0, generate: async () => [], print: (line) => printed.push(line) })
     onTestFinished(() => server.close())
     expect(printed[0]).toBe('mintage-stamp의 로그인 계정을 만들어야 합니다.')
@@ -306,7 +306,7 @@ describe('the running process', () => {
     })
     const env = {
       PATH: process.env.PATH,
-      AUTH_SECRET: SECRET,
+      ...SECRETS,
       PUBLIC_URL: SELF,
       HOST: '127.0.0.1',
       PORT: String(port),
@@ -337,6 +337,7 @@ describe('the running process', () => {
       // 옛 주소(`/api/v1/tokens` 등)의 오류는 0.1.0 의 모양이라 계약의 대상이 아니다.
       protectedPaths: ['/api/v1/orgs/default/projects', '/api/v1/orgs/default/presets'],
     })
-    expect(checked.length).toBeGreaterThanOrEqual(15)
+    expect(checked).toContain('2단계 인증을 켜면 비밀번호만으로 열리지 않는다')
+    expect(checked).toContain('로그인 방식을 바꾸면 도는 서버가 따른다')
   }, 90_000)
 })

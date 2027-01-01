@@ -9,7 +9,7 @@
   "dependencies": {
     "@hono/node-server": "2.1.11",
     "@mintage/core": "workspace:*",
-    "@sillplate/auth": "file:../../vendor/sillplate-auth-0.0.0.tgz",
+    "@sillplate/auth": "file:../../vendor/sillplate-auth-0.2.0-dev.1.tgz",
     "@sillplate/config": "0.3.2",
     "@sillplate/db": "0.2.3",
     "@sillplate/http": "0.3.0",
@@ -19,7 +19,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@sillplate/testing": "0.1.5",
+    "@sillplate/testing": "file:../../vendor/sillplate-testing-0.1.5-dev.1.tgz",
     "@types/pg": "8.23.1",
     "pg": "8.23.1",
     "sharp": "0.35.6"

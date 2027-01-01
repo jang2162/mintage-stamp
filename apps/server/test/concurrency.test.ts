@@ -11,7 +11,7 @@ import type { JobQueueDeps } from '../src/worker.ts'
 import { JobQueue } from '../src/worker.ts'
 import { fixtureDir } from './fixture-data.ts'
 import { ownerPg, rows, serverDb, superPool, testDb } from './pg.ts'
-import { SECRET } from './env.ts'
+import { SECRETS } from './env.ts'
 
 vi.mock('@hono/node-server', () => import('./loopback.ts'))
 
@@ -28,7 +28,7 @@ const PRESET = {
 const FAVICON = { locales: ['en'], profiles: { f: { preset: 'favicon', sources: { icon: 'logo' } } } }
 
 async function setup(generate?: JobQueueDeps['generate']) {
-  const config = loadConfig({ AUTH_SECRET: SECRET, PUBLIC_URL: 'https://stamp.example.com' })
+  const config = loadConfig({ ...SECRETS, PUBLIC_URL: 'https://stamp.example.com' })
   const db = await serverDb({ admin: ADMIN })
   const blobs = new BlobStorage(mkdtempSync(join(tmpdir(), 'mintage-concurrency-')))
   const queue = new JobQueue({ db, blobs, concurrency: 2, generate })
@@ -159,7 +159,7 @@ describe('first start after moving from SQLite', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
     onTestFinished(() => void vi.restoreAllMocks())
     const env = {
-      AUTH_SECRET: SECRET,
+      ...SECRETS,
       PUBLIC_URL: 'https://stamp.example.com',
       MINTAGE_DATA_DIR: dataDir,
       DATABASE_URL: target.appUrl,

@@ -8,7 +8,7 @@ import { BlobStorage } from '../src/blobs.ts'
 import { loadConfig } from '../src/config.ts'
 import { JobQueue } from '../src/worker.ts'
 import { serverDb } from './pg.ts'
-import { SECRET } from './env.ts'
+import { SECRETS } from './env.ts'
 
 const FIXTURES = new URL('../../../packages/core/test/fixtures/', import.meta.url)
 const file = (path: string) => new Uint8Array(readFileSync(new URL(path, FIXTURES)))
@@ -34,7 +34,7 @@ type Init = { token?: string | null; json?: unknown; bytes?: Uint8Array; headers
 
 /** 기본 조직에 모든 종류의 자료가 하나씩 있는 앱. params 는 라우트의 자리를 실제로 있는 것으로 채운다. */
 export async function seeded(over: Partial<AppDeps> = {}) {
-  const config = loadConfig({ AUTH_SECRET: SECRET, PUBLIC_URL: 'https://stamp.example.com' })
+  const config = loadConfig({ ...SECRETS, PUBLIC_URL: 'https://stamp.example.com' })
   const db = await serverDb({ admin: ADMIN })
   const blobs = new BlobStorage(mkdtempSync(join(tmpdir(), 'mintage-seeded-')))
   const generate = async () => [{ name: 'out.png', bytes: PNG, contentType: 'image/png' }]

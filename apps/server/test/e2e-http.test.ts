@@ -6,7 +6,7 @@ import type { ConfigSaveResponse, JobsResponse, OutputInfo } from '@mintage/core
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { start, type Running } from '../src/main.ts'
 import { createTestDb, testDb } from './pg.ts'
-import { SECRET } from './env.ts'
+import { SECRETS } from './env.ts'
 
 vi.mock('@hono/node-server', () => import('./loopback.ts'))
 
@@ -60,7 +60,7 @@ beforeAll(async () => {
   database = await createTestDb('roles', { admin: ADMIN })
   server = await start(
     {
-      AUTH_SECRET: SECRET,
+      ...SECRETS,
       PUBLIC_URL: 'https://stamp.example.com',
       MINTAGE_DATA_DIR: dataDir,
       DATABASE_URL: database.appUrl,
@@ -78,7 +78,7 @@ describe('startup', () => {
   it('refuses a web dir without index.html', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'mintage-noweb-'))
     const env = {
-      AUTH_SECRET: SECRET,
+      ...SECRETS,
       PUBLIC_URL: 'https://stamp.example.com',
       MINTAGE_DATA_DIR: dir,
       MINTAGE_WEB_DIR: dir,
@@ -142,7 +142,7 @@ describe('start', () => {
     const dataDir = mkdtempSync(join(tmpdir(), 'mintage-ro-'))
     chmodSync(dataDir, 0o555)
     const env = {
-      AUTH_SECRET: SECRET,
+      ...SECRETS,
       PUBLIC_URL: 'https://stamp.example.com',
       MINTAGE_DATA_DIR: dataDir,
       DATABASE_URL: database.appUrl,
@@ -160,7 +160,7 @@ describe('shutdown', () => {
       return [{ name: 'x.png', bytes: new Uint8Array([1]), contentType: 'image/png' }]
     }
     const env = {
-      AUTH_SECRET: SECRET,
+      ...SECRETS,
       PUBLIC_URL: 'https://stamp.example.com',
       MINTAGE_DATA_DIR: dataDir,
       MINTAGE_WORKERS: '1',
