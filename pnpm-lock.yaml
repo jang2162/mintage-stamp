@@ -74,8 +74,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/core
       '@sillplate/auth':
-        specifier: 0.2.0
-        version: 0.2.0(@opentelemetry/api@1.10.0)(hono@4.13.23)(react@19.3.1)
+        specifier: 0.3.0
+        version: 0.3.0(@opentelemetry/api@1.10.0)(hono@4.13.23)(react@19.3.1)
       '@sillplate/config':
         specifier: 0.3.2
         version: 0.3.2
@@ -126,8 +126,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/core
       '@sillplate/auth':
-        specifier: 0.2.0
-        version: 0.2.0(@opentelemetry/api@1.10.0)(hono@4.13.23)(react@19.3.1)
+        specifier: 0.3.0
+        version: 0.3.0(@opentelemetry/api@1.10.0)(hono@4.13.23)(react@19.3.1)
       '@tanstack/react-query':
         specifier: 5.108.0
         version: 5.108.0(@types/react@19.3.0)(react@19.3.1)
@@ -1673,8 +1673,8 @@ packages:
     engines: {node: '>= 8.0.0'}
     hasBin: true
 
-  '@sillplate/auth@0.2.0':
-    resolution: {integrity: sha512-GHW441Oudt9M42wUnC+vo6dp2658q2vbobT0EC9uHTfei6dGWiEicW61mpJjUvng3PniKvwi3n3mztbKjzlxGA==}
+  '@sillplate/auth@0.3.0':
+    resolution: {integrity: sha512-UPtVv8J/JO9UiXpTErEn0Z+Z8jrvIAVtiTuWMBMSouDbhXggunzkNnX51abmZJxK4K+QxuyIXY+YA4HwedbHWg==}
     engines: {node: '>=24'}
     peerDependencies:
       fastify: ^5.0.0
@@ -5452,7 +5452,7 @@ snapshots:
       fflate: 0.7.5
       string.prototype.codepointat: 0.2.1
 
-  '@sillplate/auth@0.2.0(@opentelemetry/api@1.10.0)(hono@4.13.23)(react@19.3.1)':
+  '@sillplate/auth@0.3.0(@opentelemetry/api@1.10.0)(hono@4.13.23)(react@19.3.1)':
     dependencies:
       '@sillplate/config': 0.3.2
       '@sillplate/db': 0.2.3
