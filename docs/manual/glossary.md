@@ -17,6 +17,9 @@ Use one name for one thing in every document. Screen names follow the web admin,
 | project configuration | 프로젝트 설정 | The locales and profiles of a project, kept on the server |
 | version | 버전 | The number that goes up each time a configuration, template or source changes |
 | lock file | 잠금 파일 | `mintage-lock.json`, the record of downloaded files |
-| admin token | 관리 토큰 | The server operator's token, `MINTAGE_ADMIN_TOKEN` |
+| account | 계정 | The username and password a person signs in with |
+| admin token | 관리자 토큰 | The operator's token up to 0.2.x, `MINTAGE_ADMIN_TOKEN` |
+| setup link | 설정 링크 | The link in a new server's log that creates the first account |
+| recovery link | 복구 링크 | The link that sets a new password |
 | web admin | 웹 관리 화면 | The screens at the server's address |
 | repository | 저장소 | The Git repository that holds `mintage.json` |

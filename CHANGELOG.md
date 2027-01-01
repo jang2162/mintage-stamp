@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.3.0 - Unreleased
+
+People now sign in to the web admin with an account instead of the admin token. The CLI is the same as 0.2.2 and works with this server.
+
+### Upgrading the server
+
+Follow [Upgrade from 0.2.x](https://github.com/jang2162/mintage-stamp/blob/v0.3.0/docs/manual/en/how-to/deploy-server.md#upgrade-from-02x). You can go back to 0.2.x without losing data.
+
+- Add `AUTH_SECRET` to `.env`. Behind a reverse proxy, add `TRUST_PROXY` too.
+- Open the server's address, enter the current admin token and create your account.
+- The value of `MINTAGE_ADMIN_TOKEN` keeps working as a token for 90 days after the upgrade. Replace it with new tokens before then.
+
+### Added
+
+- Accounts with a username and a password. A new server writes a setup link to its log, which works once within 24 hours.
+- `mintage-server setup key` creates a new setup link. `mintage-server admin` creates, lists and recovers accounts.
+- Tokens with the `admin` scope, for custom presets, fonts and deleting projects.
+- The **토큰** (Tokens) page shows when the old admin token expires and when it was last used.
+
+### Changed
+
+- Everyone who was signed in to the web admin must sign in again.
+- Only people who are signed in can issue and revoke tokens. A token can no longer do it, except the old admin token until it expires.
+- A new server refuses every API request until the setup is finished.
+- Ten wrong passwords in 15 minutes block sign-in. Browsers that signed in before are counted separately.
+- With an `https` address in `PUBLIC_URL`, pages opened over `http` move to `https` before they show a password field.
+
+### Removed
+
+- `MINTAGE_ADMIN_TOKEN` and `MINTAGE_TRUST_PROXY`. The server starts with them in `.env` and names them in its log.
+- `/api/v1/session`. The web admin uses `/api/auth`.
+
 ## 0.2.2 - 2026-12-27
 
 The CLI is the same as 0.2.1. No settings or database changes on the server.

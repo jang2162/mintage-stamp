@@ -47,9 +47,6 @@
 - [ ] CLI pull 테스트 스텁이 `/blobs/<hash>` 로 끝나는 모든 URL 을 받아, 전역 라우트로 회귀해도 못 잡는다(`apps/cli/test/pull.test.ts`).
 - [ ] `routes/tokens.ts` 응답의 `project` 를 `row.project` 로.
 - [ ] `touch`(마지막 사용 시각)가 `existingProject` 404 검사보다 먼저 돈다.
-- [ ] 로그인 제한기가 실패마다 모든 IP 키를 훑는다 — O(#IP).
-- [ ] 로그인 제한의 check-then-act 경쟁으로 같은 IP 가 몇 번 더 시도할 수 있다. 관리 토큰 엔트로피가 커서 실해는 없다.
-- [ ] 세션 테스트 공백: 쿠키 `HEAD` 의 CSRF 면제, 쿠키 `DELETE`·`POST` 의 CSRF 검사, 잘못된 로그인 본문이 제한에 세지 않음.
 - [ ] `usersByTemplate` 이 전개 규칙을 다시 구현하며 `kind` 가드를 빠뜨려 화면 표시만 어긋난다.
 - [ ] 잘못된 템플릿 이름이 GET 404·PUT 400 으로 갈린다.
 - [ ] 번들 글꼴 `hash` 가 llms·`FontInfo` 에 「null 일 수 있음」 으로 적혀 있다.

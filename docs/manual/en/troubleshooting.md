@@ -41,15 +41,20 @@ Find an error message, its cause and the fix. This page is for people using the 
 
 ## Web admin
 
-### Sign-in works but every change fails with `csrf`
+### The page opens another address, or that address does not open
 
-- **Cause:** `PUBLIC_URL` differs from the address in the browser, often `http` instead of `https`.
-- **Fix:** set it to the exact address, then run `docker compose up -d --build --wait`.
+- **Cause:** `PUBLIC_URL` is an `https` address, so the web admin leaves `http` before it shows a password field. The address in `PUBLIC_URL` is wrong or does not answer.
+- **Fix:** set `PUBLIC_URL` to the exact address people open, then run `docker compose up -d --build --wait`.
 
-### Sign-in fails with `too_many_attempts`
+### Sign-in is blocked because of too many attempts
 
-- **Cause:** more than 10 sign-in attempts failed in a minute. Behind a proxy, all visitors may count as one.
-- **Fix:** wait a minute. Behind a proxy, set `MINTAGE_TRUST_PROXY=1`.
+- **Cause:** 10 wrong passwords in 15 minutes. Behind a proxy without `TRUST_PROXY`, all visitors count as one.
+- **Fix:** wait 15 minutes, or use a browser that signed in before. Behind a proxy, set `TRUST_PROXY`. A [recovery link](how-to/deploy-server.md#forgotten-password) also works while sign-in is blocked.
+
+### The setup link has expired
+
+- **Cause:** a link works once, within 24 hours. A restart of the server also replaces it.
+- **Fix:** run `docker compose exec mintage mintage-server setup key` and open the new link.
 
 ## Server
 
@@ -78,10 +83,15 @@ Find an error message, its cause and the fix. This page is for people using the 
 - **Cause:** a 0.1.0 server ran again after the upgrade, or the database volume was lost. The server does not guess which data is right.
 - **Fix:** follow the choices in the message. Back up both the database and the data directory first.
 
-### `migrate` stops and names `MINTAGE_ADMIN_TOKEN`
+### `AUTH_SECRET is required`
 
-- **Cause:** the admin token is shorter than 32 characters.
-- **Fix:** set a longer one, such as the output of `openssl rand -base64 48`.
+- **Cause:** version 0.3.0 needs a setting that is not in `.env` yet.
+- **Fix:** follow [Upgrade from 0.2.x](how-to/deploy-server.md#upgrade-from-02x).
+
+### The CLI or an agent fails with `이전 관리자 토큰이 만료되었습니다`
+
+- **Cause:** it still uses the admin token of 0.2.x, and the 90 days are over.
+- **Fix:** issue a new token on the **토큰** (Tokens) page and replace it. For the CLI, run `mintage login`.
 
 ## Next
 
